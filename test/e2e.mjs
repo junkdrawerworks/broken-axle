@@ -550,6 +550,11 @@ for (const [way, close] of [['Escape', () => p.keyboard.press('Escape')], ['Clos
   await p.locator('#sheet button').focus(); await p.waitForTimeout(300); await close(); await p.waitForTimeout(80); assert.equal(await p.isHidden('#sheet'), true); assert.equal(await focus(p), 'Roll out', `the focus after ${way}`);
 }
 await begin(p, 77, 'banker'); await outfit(p); await p.evaluate(() => axle.place());
+// Space presses the button it's on. On the trail's main button, or on none, it stops and starts the wagon.
+await onTheTrail(p); await p.evaluate(() => { axle.g.lastEv = 99; }); const heads = () => p.evaluate(() => document.querySelector(document.querySelector('#sheet').hidden ? '#panel h2' : '#sheet h2').textContent);
+for (const [what, head] of [['Hunt', 'Hunting'], ['Rest', 'How long will you rest?'], ['Wagon', 'The wagon'], ['#b-map', 'Your map'], ['#b-menu', 'Broken Axle']]) { await p.evaluate(() => { axle.pause(); axle.place(); }); await hit(what[0] === '#' ? what : `#panel button:text-is("${what}")`, 'Space', p); assert.equal(await heads(), head, `Space on ${what}`); await p.keyboard.press('Escape'); }
+await p.evaluate(() => { axle.pause(); axle.place(); }); for (const says of ['Stop', 'Go on', 'Stop', 'Go on']) { if (says === 'Go on') await p.waitForFunction(d => axle.g.day > d, await day(p)); await hit('.trail .go', 'Space', p); assert.match(await p.textContent('.trail .go'), says === 'Stop' ? /Stop/ : /Go on|Roll out/, 'Space on the main button'); }
+await begin(p, 77, 'banker'); await outfit(p); await p.evaluate(() => axle.place());
 for (const [what, name] of [['#b-map', 'Map'], ['#b-menu', 'Menu'], ['#panel button:has-text("Wagon")', 'Wagon']]) { await hit(what, 'Enter', p); await p.keyboard.press('Escape'); await p.waitForTimeout(80); assert.equal(await focus(p), name, `the focus after closing what ${name} opened`); }
 await p.context().close();
 // Medicine can be given at a stop, from the same sheet as on the trail, and the stop shows it when that closes.

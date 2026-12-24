@@ -431,6 +431,7 @@ async function posterSheet(start, to) {
 $('#b-map').onclick = mapSheet; $('#b-menu').onclick = menu;
 addEventListener('keydown', e => {
   if (busy || /INPUT|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return; if (!sheet.hidden) { if (e.key === 'Escape') closeSheet(); return; }
+  if (e.key === ' ' && e.target.closest('button') && e.target.closest('button') !== parts.main) return; // it presses the button it's on
   if (e.key === ' ' && mode === 'trail') { e.preventDefault(); running ? (pause(), refresh()) : play(); } else if (e.key.toLowerCase() === 'm' && g && mode !== 'title') mapSheet(); else if (/^[1-9]$/.test(e.key) && ['event', 'ways', 'stop', 'title', 'setup'].includes(mode)) { const b = panel.querySelectorAll('.opts button')[+e.key - 1]; if (b && !b.disabled) b.click(); }
 });
 function readLink() {
