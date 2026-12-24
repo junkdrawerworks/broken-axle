@@ -180,7 +180,7 @@ function stopScreen() {
 }
 function talkScreen() { show(h('h2', {}, 'What people say'), h('div.talk', {}, Q.talk(g).map(t => h('p', {}, h('b', {}, t.who[0].toUpperCase() + t.who.slice(1) + ': '), t.t))), h('div.opts', {}, btn('Back', stopScreen, { go: 1 }))); save(); }
 const WARES = { food: ['Food', 'lb'], oxen: ['Oxen', ''], clothes: ['Clothes', ''], bullets: ['Bullets', ''], wheels: ['Spare wheels', ''], axles: ['Spare axles', ''], tongues: ['Spare tongues', ''], medicine: ['Medicine', ''] };
-const EACH = { food: 'for 50 lb', oxen: 'a pair', clothes: 'a warm set, one each', bullets: 'for a box of 20', wheels: 'each', axles: 'each', tongues: 'each. The pole the oxen pull by', medicine: 'a box, for one person' };
+const EACH = { food: 'for 50 lb', oxen: 'a pair. Four go full speed', clothes: 'a warm set, one each', bullets: 'for a box of 20', wheels: 'each', axles: 'each', tongues: 'each. The pole the oxen pull by', medicine: 'a box, for one person' };
 const FULL = { food: `The wagon holds ${fmtInt(G.FOOD_MAX)} lb`, oxen: 'Twelve oxen is the most' };
 function shop() {
   // Until the party leaves the first stop everything can go back, at what it cost. After that, only what was bought on this visit.
@@ -206,7 +206,7 @@ function shop() {
   for (const k of Object.keys(WARES)) { if (!(k in p)) continue; const r = rows[k] = { n: h('span.n', {}, ''), less: stepper(k, -1), more: stepper(k, 1) }; body.append(h('tr', {}, h('td', {}, h('b', {}, WARES[k][0]), h('span', {}, `${price(Math.round(G.lotPrice(k, p[k]) * 100) / 100)} ${EACH[k]}`), k === 'food' && lasts), h('td', {}, h('span.step', {}, r.less, r.n, r.more)))); }
   const usual = () => { G.packUsual(g); why.textContent = ''; sync(); sfx.coin(); now(`Packed. ${Object.keys(WARES).filter(k => g[k]).map(holds).join(', ')}`); };
   const missing = Object.keys(WARES).filter(k => !(k in p)).map(k => WARES[k][0].toLowerCase());
-  show(h('h2', {}, first ? 'The outfitter' : 'Supplies'), first ? h('p', {}, `“${fmtInt(T.trail.miles)} miles to ${T.stops[T.trail.end].name}? Call it six months. A thousand pounds of food feeds five for about two, so buy bullets. Six oxen, a set of clothes each, and an axle. Everyone laughs about the axle.”`) : h('p', {}, missing.length ? `They’re out of ${G.list(missing)}.` : 'They have everything, at a price.'), first && !kept && h('p.dim', {}, UNKEPT), first && g.oxen < 2 && h('div.opts', { style: 'margin:0 auto 10px' }, btn('Pack me the usual', usual, { hint: 'Fits your money. You can change it' })), body,
+  show(h('h2', {}, first ? 'The outfitter' : 'Supplies'), first ? h('p', {}, `“${fmtInt(T.trail.miles)} miles to ${T.stops[T.trail.end].name}? Call it six months. It all costs more farther west. A thousand pounds of food feeds five for two months, so buy bullets and hunt. Four oxen at least, clothes for five, and an axle. Everyone laughs about the axle.”`) : h('p', {}, missing.length ? `They’re out of ${G.list(missing)}.` : 'They have everything, at a price.'), first && !kept && h('p.dim', {}, UNKEPT), first && g.oxen < 2 && h('div.opts', { style: 'margin:0 auto 10px' }, btn('Pack me the usual', usual, { hint: 'Fits your money. You can change it' })), body,
     h('div.purse', {}, purse, why, btn(first ? 'Load the wagon' : 'Done', () => { still(); if (first && g.oxen < 2) return note('No oxen', 'The outfitter looks at your wagon, and then at the place in front of it where the oxen go. Put something back if you need the money.', shop); stopScreen(); }, { go: 1 }))); sync();
 }
 function ways() {

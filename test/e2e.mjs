@@ -86,6 +86,7 @@ await page.waitForSelector('text=The outfitter', { timeout: 20000 });
 await press('Load the wagon');
 assert.match(await page.textContent('#panel'), /where the oxen go/, 'you can set out with no oxen');
 await press('Go on');
+{ const said = await page.textContent('#panel'); for (const fact of [/It all costs more farther west/, /Four oxen at least/, /\$40 a pair\. Four go full speed/]) assert.match(said, fact, 'the outfitter leaves out something that matters'); }
 await press('Pack me the usual');
 await fits('the outfitter');
 const packed = await page.evaluate(() => ({ ...axle.g }));
@@ -266,11 +267,12 @@ await begin(p, 77, 'farmer');
 const finger = await p.context().newCDPSession(p), touch = (type, x, y) => finger.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
 const middle = async name => { const b = await p.locator(`button[aria-label="${name}"]`).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
 const inShop = () => p.evaluate(() => ({ money: axle.g.money, food: axle.g.food, oxen: axle.g.oxen, clothes: axle.g.clothes, scroll: document.querySelector('#panel').scrollTop }));
+await p.evaluate(() => { document.querySelector('#panel').scrollTop = 120; }); // up from under the purse
 let [x, y] = await middle('More clothes');
 await touch('touchStart', x, y); for (let k = 1; k <= 8; k++) { await touch('touchMove', x, y - k * 15); await p.waitForTimeout(16); } await touch('touchEnd');
 await p.waitForTimeout(300);
 let shopped = await inShop();
-assert.ok(shopped.scroll > 60, 'a swipe from a + did not scroll the shop');
+assert.ok(shopped.scroll > 180, 'a swipe from a + did not scroll the shop');
 assert.deepEqual([shopped.money, shopped.clothes], [500, 0], 'a swipe that started on a + bought something');
 await p.touchscreen.tap(...await middle('More clothes'));
 assert.equal((await inShop()).clothes, 1, 'a tap on + should buy one');
