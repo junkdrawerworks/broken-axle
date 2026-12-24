@@ -304,7 +304,7 @@ function deathScreen(d) {
 async function minigame(run) { busy = true; chrome(); $('#app').classList.add('playing'); scene.classList.add('play'); $('#hud').hidden = false; context(scene); const size = () => { context(scene); return sizeOf(scene); }; try { return await run(size); } finally { busy = false; $('#app').classList.remove('playing'); scene.classList.remove('play'); $('#hud').hidden = true; chrome(); } }
 async function float(t, head) {
   const name = G.riverHere(g, t.k).name, was = G.snap(g), hud = $('#hud');
-  show(h('h2', {}, 'Afloat'), h('p', {}, 'Slide a finger up and down the picture to steer, or use the arrow keys. Keep off the rocks and the timber until you reach the far bank. Every knock may cost you something.'));
+  show(h('h2', {}, 'Afloat'), h('p', {}, 'Slide a finger up and down the picture to steer, or use the arrow keys. Keep off the rocks and timber until the far bank. Every knock may cost you something, and several may cost you somebody.'));
   const across = h('span', {}); let hits = 0, knocks = h('span', {}, 'No knocks'); hud.replaceChildren(across, knocks);
   const r = await minigame(size => raft({ canvas: scene, view, depth: t.depth, sfx, size, hud: s => { if (!busy) return; hud.hidden = false; across.textContent = `${Math.round(s.go * 100)}% across`;
     if (s.hits !== hits) { hits = s.hits; const now = h(hits > 1 ? 'span.knock.hot' : 'span.knock', {}, plural(hits, 'knock')); knocks.replaceWith(now); knocks = now; } } })); // a new one each time, to flash

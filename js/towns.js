@@ -1,7 +1,7 @@
 // What a stop looks like, what people there say, and what there is to find. The advice is true: it is read off the road ahead.
 import { D, B, GOODS, BIOME_NAME, makeName, realmDisplay, clamp, hash3, fmtInt, world } from './world.js';
 import { stops, trail, waysOn, xOf, yOf } from './trail.js';
-import { rnd, one, chance, between, gain, hurt, lose, alive, riverNow, usual, dateOf, sicken, push, snap, tell } from './game.js';
+import { rnd, one, chance, between, gain, hurt, lose, alive, riverNow, howDeep, usual, dateOf, sicken, push, snap, tell } from './game.js';
 import { POSTS } from './trail.js';
 
 export const FT = 3.2808;
@@ -27,16 +27,21 @@ const WHO = ['a carter', 'a woman mending a net', 'the smith', 'a boy on a fence
 const IDLE = ['“You’ve got the look of someone who bought one spare axle.”', '“My brother went west. He writes to say it’s mostly more east.”', '“Don’t name the oxen. Well, you can name them.”', '“If a man called Pell offers you a cutoff, it isn’t one.”', '“The trick with dysentery is not to have it.”', '“Everyone asks how far it is. Nobody asks how I am.”', '“I’d come with you, only I’ve just sat down.”', '“Rest your people when they’re tired, not when they fall over. You’d be surprised who gets that wrong.”', '“You can’t eat bullets. I’ve looked into it.”', '“Ice wants a week of hard frost before it’ll take a wagon. I’ve seen it given six days.”', '“A steady pace gets there. A grueling one gets there with fewer people.”', '“There’s good land out west, they say. They said that about here.”', '“I had a wagon once. Now I have a shed, on wheels, that doesn’t move.”', '“Buy clothes before the mountains. In the mountains they know why you’re asking.”', '“Never ford anything you can’t see the bottom of. Never look too hard at the bottom, either.”', '“You’ll want two axles. You’ll want three, but you’ll want two first.”', '“The last party had a piano. You’ll pass it.”', '“Medicine costs a lot because it works. The cheap stuff costs a lot as well.”', '“Oxen are slower than mules and smarter than horses, and they know it.”', '“I tell everyone the same thing, and none of them write it down.”', '“Grass is free. Stop now and then and let them have some.”', '“Hunting’s poor if you stay put. They hear about you.”', '“My cousin drew a map of all this. He’d never been. It was a lovely map.”', '“If you see a hat in the road, there’s sometimes a man under it.”', '“Wait a day at a high river. It’ll be lower. Or higher. But you’ll have had a day.”', '“Everybody waves going out.”'];
 export function talk(g) {
   if (g.said && g.said.at === g.at && g.said.day === g.day) return g.said.t;
-  const s = stops[g.at], seed = hash3(s.i, g.been.length, world.seed), ways = waysOn(g.at, g.been), facts = [];
+  const s = stops[g.at], seed = hash3(s.i, g.been.length, world.seed), ways = waysOn(g.at, g.been), facts = [], rivers = [];
   ways.forEach((l, k) => {
-    const to = stops[l.to].name, r = l.crossings.map(c => ({ c, r: riverNow(g, c) })).sort((a, b) => b.r.depth - a.r.depth)[0];
-    if (r && r.r.depth > 2.1) facts.push([3 + r.r.depth / 4, `“Going to ${to}? Then you’ll meet ${r.c.name}, ${Math.round(r.c.at)} miles out. It was running ${r.r.depth.toFixed(1)} feet deep this week${r.r.depth > 4.5 ? ', and I wouldn’t walk it for money' : r.r.depth < 3 ? '. You’ll get your knees wet' : ''}.”`]);
+    const to = stops[l.to].name, deepest = l.crossings.map(c => ({ name: c.name, at: Math.round(c.at), ...riverNow(g, c) })).sort((a, b) => b.depth - a.depth)[0];
+    if (deepest && deepest.depth > 2.1) { const k = rivers.findIndex(r => r.name === deepest.name && r.at === deepest.at); if (k < 0) rivers.push(deepest); else if (rivers[k].depth < deepest.depth) rivers[k] = deepest; }
     if (l.top > 900) { let m = -1; const cell = l.cells[l.at.indexOf(l.topAt)], now = g.doy + g.day; for (let d = 0; d < 200; d += 5) if (usual(cell, (now + d) % 365) < 0) { m = d; break; } facts.push([4, `“The way to ${to} climbs to ${fmtInt(Math.round(l.top * FT / 100) * 100)} feet. ${m < 0 ? 'It’s open now, and it’ll stay open a good while.' : m < 20 ? 'There’s snow up there already.' : `You want to be over it before ${dateOf(g, g.day + m).month}. After that it’s snow.`}”`]); }
     const dry = (l.land[B.DESERT] || 0) * 6.2; if (dry > 25) facts.push([3.5, `“There’s ${Math.round(dry / 5) * 5} miles of desert before ${to}. Fill everything that holds water. Fill the hats.”`]);
     const dark = ['JUNGLE', 'TRAIN', 'MARSH'].reduce((t, b) => t + (l.land[B[b]] || 0), 0) * 6.2; if (dark > 40) facts.push([2.5, `“${to}’s ${Math.round(l.miles)} miles, and most of it’s trees and wet. You’ll wish it was farther and drier.”`]);
     for (const b of l.borders) facts.push([2, `“You’ll cross into ${ofRealm(D.realms[b.realm])} on the way to ${to}. They charge for it. Be polite about the hat.”`]);
     if (stops[l.to].kind === 'landmark') facts.push([1.6, `“${to}? There’s nothing to buy there. Go and look anyway.”`]);
   });
+  // The deepest river on each way, once, with every way that meets it there. The remark goes with what fording it says.
+  for (const { name, at, depth, ice } of rivers) {
+    const on = ways.filter(l => l.crossings.some(c => c.name === name && Math.round(c.at) === at)).map(l => stops[l.to].name), all = on.length > 1 && on.length === ways.length;
+    facts.push([3 + depth / 4, `“${all ? 'Whichever way you go, you’ll' : `Going to ${on.join(' or ')}? Then you’ll`} ${at ? `meet ${name}, ${at} ${at > 1 ? 'miles' : 'mile'} out` : `have ${name} to cross first, right here`}. ${ice ? 'It’s frozen from bank to bank this week' : `It was running ${depth.toFixed(1)} feet deep this week${['. You’ll get your knees wet', '. That’s over your axles', '. That’s too deep to drive through'][howDeep(depth)] || ', and I wouldn’t walk it for money'}`}.”`]);
+  }
   if (ways.length > 1 && g.been.length % 3 === 1) { const q = ways.slice().sort((a, b) => a.days - b.days)[0]; facts.push([2.4, `“Quickest is ${stops[q.to].name}, if quick’s what you want. People who come through here always say it is.”`]); }
   facts.sort((a, b) => b[0] - a[0]);
   const heard = g.heard || (g.heard = []), fresh = t => !heard.includes(t);

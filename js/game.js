@@ -282,6 +282,9 @@ export function riverNow(g, r) {
   const depth = (1.45 + 1.0 * Math.log2(r.flow / 24)) * melt * (.78 + g.wet * .55) * ((g.leg && g.leg.shoal && g.leg.shoal[r.k]) || 1);
   return { name: r.name, depth: Math.max(.6, depth), width: Math.round(55 * Math.sqrt(r.flow / 24) * (.9 + g.wet * .3) / 5) * 5, ice: g.cold > 6 && r.flow < 700, flow: r.flow };
 }
+// How deep that is for a wagon: 0, it can drive through, 1, over the axles, 2, too deep, and somebody can drown from here on
+// (see wreck), 3, much too deep, or 4, over the wagon. It goes by the depth as it is shown, so one number is one answer.
+export const howDeep = depth => [2.6, 3.2, 4.5, 6].filter(ft => +depth.toFixed(1) >= ft).length;
 export const riverHere = (g, k) => legOf(g).crossings.find(c => c.k === k);
 export function crossed(g, k) { g.leg.over.push(k); g.stats.rivers++; }
 // A crossing that went wrong: how bad runs from 0 to 1.

@@ -72,6 +72,11 @@ for (const [label, most] of [['Wait a day', 1], ['Look for a better ford', 2]]) 
   for (const kind of ['dry 0', 'dry 1', 'dry 2', 'dry 3', 'dry 1 ill', 'sank 0', 'sank 3']) assert.ok(kinds[kind], `no ferry was ${kind}`);
   // From six feet, where it goes wrong three times in four, fording says it probably will.
   for (const ft of [2.3, 3, 4, 5, 5.9, 6.1, 8]) { const g = G.newGame({ ...f0, names, job: 'banker' }); G.setOut(g, G.waysOn(g.at, g.been)[0].to); const c = G.legOf(g).crossings[0]; g.leg.shoal = { [c.k]: ft / G.riverNow(g, c).depth }; G.push(g, 'river', { k: c.k }); assert.equal(/probably/.test(G.answers(g).opts[0].hint), ft > 6, `${ft} feet: ${G.answers(g).opts[0].hint}`); }
+  // What the crossings can cost is in the hints: from the depth at which somebody can drown, and on the ferry, though it seldom sinks.
+  const river = ft => { const g = G.newGame({ ...f0, names, job: 'banker' }); G.setOut(g, G.waysOn(g.at, g.been)[0].to); const c = G.legOf(g).crossings[0]; g.leg.shoal = { [c.k]: ft / G.riverNow(g, c).depth }; G.push(g, 'river', { k: c.k }); return G.answers(g); };
+  for (const [ft, hint] of [[2.5, 'Drive through. It should be all right'], [2.6, 'Over the axles. You may lose food or an ox'], [3.1, 'Over the axles. You may lose food or an ox'], [3.16, 'Too deep. You may lose an ox, or somebody'], [3.2, 'Too deep. You may lose an ox, or somebody'], [4.4, 'Too deep. You may lose an ox, or somebody'], [4.5, 'Much too deep. Somebody may drown'], [5.9, 'Much too deep. Somebody may drown'], [6, 'Over the wagon. You’ll probably lose a lot, and maybe somebody']]) assert.equal(river(ft).opts[0].hint, hint, `${ft} feet`);
+  for (let k = 0; k < 4000; k++) { const g = G.newGame({ ...f0, names, job: 'banker' }); g.rs = k * 7919; G.wreck(g, .15 + (3.1499 - 2) * .17, 'the river'); assert.equal(g.graves.length, 0, 'somebody drowned in a river that only came over the axles'); }
+  assert.match(river(3).opts.find(o => /float/.test(o.label)).hint, /lives/); { const g = G.packUsual(G.newGame({ ...f0, names, job: 'banker' })); G.setOut(g, G.waysOn(g.at, g.been)[0].to); const c = G.legOf(g).crossings[0], was = c.flow; c.flow = 200; G.push(g, 'river', { k: c.k }); assert.match(G.answers(g).opts.find(o => o.label === 'Take the ferry').hint, /^\$\d+, up to three days in line\. It rarely sinks$/); c.flow = was; }
   let dried = 0; for (let k = 0; k < 60; k++) { const { g, said, over } = at(k, 60, 'Ford it', { wet: .5 }); assert.ok(over); assert.deepEqual([g.day, g.halt], [/spent a day drying/.test(said) ? 1 : 0, 0], said); dried += g.day; } assert.ok(dried);
   // Everybody can die in the line. Nobody has crossed then, and nothing more happens to them.
   let last; for (let k = 0; !last?.g.day; k++) last = at(k, 200, 'Take the ferry', { food: 0, starved: 1, party: names.map(name => ({ name, hp: .1, ail: 'cholera', left: 9, bad: 4, alive: true })) }); const { g, said, over } = last;
@@ -126,9 +131,9 @@ const changes = (b, g) => { // what is different after an answer, but for what d
 const told = (what, n, name, text) => what === 'days' ? TIME[n].test(text) : what === 'weaker' || what === 'better' ? new RegExp(SAID[what].source.replaceAll('NAME', name)).test(text) : SAID[what].test(text);
 const silent = new Set(); let answered = 0;
 // And no choice is a trap: whatever an answer can cost is in its hint, or in its label, before it is tapped. (A river can
-// take anything, so there the hint has only to be there. Oxen getting weaker goes under hard on everyone.)
+// take anything, so there the hint has to say if that can be somebody, and is otherwise only there. Oxen getting weaker goes under hard on everyone.)
 const COST = { days: /day/i, food: /food|\d lb|usually works/, money: /\$|money/, bullets: /bullet/, medicine: /box/, oxen: /\box/i, clothes: /clothes/, wheels: /spare/, axles: /spare/, tongues: /spare/, weaker: /[Ee]veryone|[Ss]omebody|tiring|bad night|hurt you|NAME will/, ill: /dysentery|fever/, broken: /break/ }, traps = new Set();
-const warned = (id, o, what, n, name) => !COST[what] || (n < 0) === ['days', 'ill', 'broken'].includes(what) || (id === 'river' ? !!o.hint : new RegExp(COST[what].source.replace('NAME', name), COST[what].flags).test(`${o.label}. ${o.hint || ''}`));
+const warned = (id, o, what, n, name) => !COST[what] || (n < 0) === ['days', 'ill', 'broken'].includes(what) || (id === 'river' ? (what === 'weaker' ? /[Ss]omebody|sinks|lives|breaks/ : /./).test(o.hint) : new RegExp(COST[what].source.replace('NAME', name), COST[what].flags).test(`${o.label}. ${o.hint || ''}`));
 { const f = T.findTrail(77, 'continent'), g0 = G.newGame({ ...f, names, job: 'banker' }); g0.rs = 5; Object.assign(g0, { oxen: 6, food: 600, clothes: 5, bullets: 60, wheels: 1, axles: 1, tongues: 1, medicine: 2, money: 200, ox: 60 });
   const queue = [g0.at]; let to = -1; while (to < 0) { const k = queue.shift(); for (const l of G.waysOn(k, [])) { if (l.crossings.length && l.miles > 90) { g0.at = k; to = l.to; break; } queue.push(l.to); } }
   G.setOut(g0, to); g0.leg.gone = 5; g0.party.forEach((p, k) => { p.hp = 70 - k; }); const river = G.legOf(g0).crossings[0].k, realm = (await import('../js/world.js')).D.realms.findIndex(Boolean), ILLS = Object.keys(G.AILMENTS);
@@ -152,6 +157,17 @@ const warned = (id, o, what, n, name) => !COST[what] || (n < 0) === ['days', 'il
   assert.deepEqual([...silent].slice(0, 9), [], `${silent.size} answers changed something and didn’t say so`);
   assert.deepEqual([...traps], [], 'a hint doesn’t say what the answer can cost');
 }
+
+// What people say about a river: each once, with every way that meets it there, how far off it is, and what fording it says
+// of the same depth. At every stop in five countries, dry and wet.
+{ let said = 0; const REMARK = { 'You’ll get your knees wet': 'Drive through', 'That’s over your axles': 'Over the axles', 'That’s too deep to drive through': 'Too deep', 'I wouldn’t walk it for money': '(Much too deep|Over the wagon)' }, seen = {};
+  for (const [seed, shape] of [...KNOWN.map(([seed, shape]) => [seed, shape]), [4021, 'continent']]) { const f = T.findTrail(seed, shape);
+    T.stops.forEach((s, k) => { if (k === T.trail.end || !(T.trail.rem[T.stopCell(k)] < Infinity)) return; for (const wet of [.1, .5, 1]) { const g = Object.assign(G.newGame({ ...f, names, job: 'banker' }), { at: k, wet }), ways = G.waysOn(k, []), met = new Set(); if (!ways.length) return;
+      for (const { t } of Q.talk(g)) { assert.doesNotMatch(t, /\b0 miles|\b1 miles|undefined/); const m = /^“(?:(Whichever way you go), you’ll|Going to (.*)\? Then you’ll) (?:meet (.*), (\d+) miles? out|have (.*) to cross first, right here)\. It was running ([\d.]+) feet deep this week(?:\.|, and) (.*)\.”$/.exec(t); if (!m) { assert.doesNotMatch(t, /feet deep/); continue; }
+        said++; const [, all, to, name = m[5], at = 0, , ft, remark] = m, on = ways.filter(l => l.crossings.some(c => c.name === name && Math.round(c.at) === +at)).map(l => T.stops[l.to].name); assert.ok(!met.has(name + at), `“${t}” is said twice`); met.add(name + at);
+        assert.deepEqual(all ? ways.map(l => T.stops[l.to].name) : to.split(' or '), on, `“${t}”, and it is on the way to ${on}`); seen[remark] = 1; assert.ok(REMARK[remark], t);
+        const h = Object.assign(G.newGame({ ...f, names, job: 'banker' }), { at: k }); G.setOut(h, ways.find(l => l.crossings.length).to); const c = G.legOf(h).crossings[0]; h.leg.shoal = { [c.k]: ft / G.riverNow(h, c).depth }; G.push(h, 'river', { k: c.k }); assert.match(G.answers(h).opts[0].hint, new RegExp(`^${REMARK[remark]}`), `${ft} feet: “${remark}”`); } } }); }
+  assert.ok(said > 500 && Object.keys(seen).length === 4, `${said} rivers, ${Object.keys(seen)}`); }
 
 // A way says which boards are still to be found on it, by the same rule that finds them: going that way finds all of those,
 // and no others. At every stop on the way across, with boards all along each way on, a few cells apart.
