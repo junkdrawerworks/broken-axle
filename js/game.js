@@ -245,7 +245,7 @@ export function crossed(g, k) { g.leg.over.push(k); g.stats.rivers++; }
 // A crossing that went wrong: how bad runs from 0 to 1.
 export function wreck(g, how, name) {
   const lost = []; g.stats.wrecks++;
-  const f = lose(g, 'food', g.food * how * (.4 + rnd(g) * .4)); if (f > 4) lost.push(`${f} lb of food`);
+  const f = lose(g, 'food', g.food * how * (.4 + rnd(g) * .4)); if (f) lost.push(`${f} lb of food`);
   for (const [w, s, m] of [['clothes', 'set of clothes', 'sets of clothes'], ['wheels', 'wheel', 'wheels'], ['axles', 'axle', 'axles'], ['medicine', 'box of medicine', 'boxes of medicine']]) if (g[w] && chance(g, how * .75)) { const n = lose(g, w, 1 + rnd(g) * g[w] * how); if (n) lost.push(`${n} ${n > 1 ? m : s}`); }
   if (g.bullets && chance(g, how)) { const n = lose(g, 'bullets', g.bullets * how * .6); if (n) lost.push(`${n} bullets`); }
   if (g.oxen > 1 && chance(g, how * .8)) { const n = lose(g, 'oxen', 1 + (how > .6 ? 1 : 0)); if (n) lost.push(n > 1 ? `${n} oxen` : 'an ox'); }

@@ -53,10 +53,10 @@ export function explore(g) {
   g.looked = (g.looked || []).concat(g.at);
   const best = () => { for (const q of c) q.hp = Math.min(100, q.hp + 9); };
   const T = {
-    ruin: () => good ? (g.money += 35, `${n} moved a loose stone, and there was a jar behind it with $35 in old coins inside. You put the stone back.`) : (p.hp = Math.max(1, p.hp - 12), `${n} went to see what was down the stairs. What was down there was the rest of the stairs, all at once.`),
+    ruin: () => good ? (g.money += 35, `${n} moved a loose stone, and there was a jar behind it with $35 in old coins inside. You put the stone back.`) : (p.hp = Math.max(1, p.hp - 12), `${n} went to see what was down the stairs, and fell. What was down there was the rest of the stairs, all at once.`),
     tower: () => (g.maps !== 'all' && g.maps.push([s.i, 46]), 'You climbed to the top and could see for days. You drew all of it. It’s on your map.'),
     temple: () => (best(), 'The one with the broom brought out soup and asked no questions. You slept on a stone floor, better than you have in weeks.'),
-    cave: () => good ? (gain(g, 'medicine', 2), `Someone has been living in here, neatly. They’ve gone, and left a shelf of bottles. Two of them are medicine.`) : (push(g, 'sick', { who: n, ail: 'fever' }), sicken(g, p, 'fever'), `It goes back a long way, and it’s wet. ${n} came out shivering.`),
+    cave: () => good ? (gain(g, 'medicine', 2), `Someone has been living in here, neatly. They’ve gone, and left a shelf of bottles. Two of them are medicine.`) : (push(g, 'sick', { who: n, ail: 'fever' }), sicken(g, p, 'fever'), `It goes back a long way, and it’s wet. ${n} came out shivering, with a fever.`),
     battle: () => good ? (gain(g, 'bullets', 40), 'You found forty good bullets in the grass, and walked out more quietly than you walked in.') : 'You read the names on what’s left of the flags. Neither side is anyone you’ve heard of.',
     monument: () => (best(), `Everyone added their name. ${n}’s is the largest and has a drawing of an ox.`),
   };

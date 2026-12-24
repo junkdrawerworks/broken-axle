@@ -93,6 +93,7 @@ const warned = (id, o, what, n, name) => !COST[what] || (n < 0) === ['days', 'il
     const a = G.answers(g); a.opts.forEach((o, k) => {
       if (o.off) return; const h = copy(g); h.rs = s * 104729 + k * 31 + 7; const b = copy(h), n = h.log.length, res = G.answer(h, k); if (typeof res !== 'string') return; answered++;
       const last = h.log.length > n ? h.log.at(-1) : [], text = [res, last[3], h.pend.at(-1)?.d.said, h.pend[0] && G.answers(copy(h)).text].filter(Boolean).join(' '), at = `${a.title}, ${o.label}: “${text}”`;
+      if (/\b0 (lb|bullets|sets)/.test(text)) silent.add(`${at} is nothing`);
       for (const [what, d, name] of changes(b, h)) { if (!told(what, d, name, text)) silent.add(`${at} doesn’t say ${name || what} ${d}`); if (!warned(id, o, what, d, name)) traps.add(`${a.title}, ${o.label} (${o.hint || 'no hint'}): it can cost ${what}`); }
       if (res) assert.deepEqual([last[1], last[2]], [res, a.title], `${at} isn’t in the journal`);
     });
