@@ -118,7 +118,7 @@ for (const [cause, fate] of [['drowning in the River Silverton', 'drowned in the
 // next to nothing: whatever it changed is in what it says, or in the line under that.
 const { EVENTS } = await import('../js/events.js'), Q = await import('../js/towns.js'), copy = o => JSON.parse(JSON.stringify(o));
 const SAID = { // what counts as saying it, for each thing that can change
-  food: /\d lb\b|pounds/, money: /\$\d/, bullets: /bullet/, medicine: /medicine/, oxen: /\b(an|one|\w+ elderly) ox\b|two oxen|took [^.]*\d oxen/, clothes: /clothes/, wheels: /wheel/, axles: /axle/, tongues: /tongue/,
+  food: /\d lb\b|pounds/, money: /\$\d/, bullets: /bullet/, medicine: /medicine/, oxen: /\b(an|one|\w+ elderly) ox\b|two oxen|took [^.]*\d oxen|That leaves|last one|went on with|One bolted/, clothes: /clothes/, wheels: /wheel/, axles: /axle/, tongues: /tongue/,
   weaker: /Everyone is weaker|NAME is (weaker|hurt)|NAME drowned/, better: /[Ee]veryone feels better|NAME.* feels? better|NAME should (get over it now|live)|still a very bad .*rest as well, NAME/, ox: /oxen are (weaker|stronger)|so are the oxen|pulling much better/, map: /map|drew/, ill: /dysentery|fever/, broken: /(wheel|axle|tongue) (broke|is broken)|broke an? (wheel|axle|tongue)/,
 };
 const TIME = ['', /\b(1|a|all|whole) day/i, /\b(2|two) days/i, /\b(3|three) days/, /\b(4|four) days/, /\b(5|five) days/];
@@ -179,6 +179,14 @@ const warned = (id, o, what, n, name) => !COST[what] || (n < 0) === ['days', 'il
     G.setOut(g, l.to); for (let n = 0; g.leg && n < 400; n++) { Object.assign(g, { oxen: 8, food: 900, ox: 100, halt: 0, cold: 0, pend: [] }); g.leg.over = l.crossings.map(c => c.k); g.party.forEach(p => { p.hp = 100; p.ail = null; }); G.tick(g); }
     assert.equal(g.leg, null); assert.deepEqual(g.marks.filter(m => m.found), said, `the boards found on the way to ${T.stops[l.to].name} aren’t the ones it said`); assert.deepEqual(G.boardsOn(g, l), [], 'a board that has been found is still said to be there'); }
   assert.ok(on > 50 && off > 20, `${on} boards passed, ${off} not`); }
+
+// One of a thing is one of it, a warning counts who is left, and the line under a result doesn't lose an ox a second time.
+{ const f = T.findTrail(77, 'continent'), after = (id, label, more = {}, rs = 1) => { const g = Object.assign(G.packUsual(G.newGame({ ...f, names, job: 'banker' })), more, { rs }); G.setOut(g, G.waysOn(g.at, g.been)[0].to); G.push(g, id, {}); const said = G.answer(g, G.answers(g).opts.findIndex(o => o.label === label)); return [said, g.log.at(-1)[3], g.oxen]; };
+  assert.equal(after('fire', 'Save the food', { clothes: 0, bullets: 3 })[0], 'You got the food out. The fire got 1 bullet.'); assert.equal(after('fire', 'Save the food', { clothes: 1, bullets: 20 })[0], 'You got the food out. The fire got 1 set of clothes and 6 bullets, all at once.');
+  { let one = 0; for (let rs = 0; rs < 60; rs++) { const g = Object.assign(G.newGame({ ...f, names, job: 'banker' }), { bullets: 1, rs: rs * 7919 }), said = G.wreck(g, .9, 'the river'); assert.doesNotMatch(said, /\b1 bullets/); one += / 1 bullet\b/.test(said); } assert.ok(one); }
+  for (const [oxen, left] of [[1, 'no oxen'], [2, 'one ox'], [3, '2 oxen']]) assert.deepEqual(after('oxstray', 'Leave it', { oxen }).slice(0, 2), [`You went on with ${left}.`, '']);
+  for (const [id, label, oxen] of [['oxlame', 'Keep moving', 7], ['oxlame', 'Keep moving', 1], ['hail', 'Get under the wagon', 7]]) { let lost = 0; for (let rs = 0; rs < 60; rs++) { const [said, line, left] = after(id, label, { oxen }, rs * 7919); if (left < oxen) { lost++; assert.equal(line, '', `“${said}” and then “${line}”`); } } assert.ok(lost, `no ox was lost to ${id}`); }
+  for (let n = 1; n <= 5; n++) { const g = G.newGame({ ...f, names, job: 'banker' }), heard = new Set(); g.party.slice(n).forEach(p => { p.alive = false; }); G.push(g, 'preacher'); for (let k = 0; k < 40; k++) for (const q of G.answers(g).text.match(/“\w+ of you,”/g) || []) heard.add(q); assert.deepEqual([...heard], [`“${['One', 'Two', 'Three', 'Four', 'Five'][n - 1]} of you,”`]); } }
 
 // The score lists only what counts for something, one of a thing by its own name, and adds up.
 {

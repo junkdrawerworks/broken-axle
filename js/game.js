@@ -244,7 +244,7 @@ export function answer(g, k) {
 // story has said already. Take snap(g) first, then tell() writes both in the journal and gives back the line.
 export const snap = g => ({ ...g, party: g.party.map(p => ({ ...p })), pend: g.pend.slice() });
 export function tell(g, was, title, text) { const line = tally(was, g, text); if (text || line) say(g, text, title, line); return line; }
-const COUNT = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'], many = (n, a, b) => n > 1 ? `${n} ${b}` : `${/^[aeiou]/.test(a) ? 'an' : 'a'} ${a}`;
+export const COUNT = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'], many = (n, a, b) => n > 1 ? `${n} ${b}` : `${/^[aeiou]/.test(a) ? 'an' : 'a'} ${a}`;
 export const days = n => n === 1 ? 'a day' : `${COUNT[n] || n} days`;
 // Each thing in the wagon: how to say that n of it went, or came, and what in the story means that it has been said.
 const THINGS = {
@@ -252,7 +252,7 @@ const THINGS = {
   money: [n => `$${n} spent`, n => `You gained $${n}`, /\$\d/],
   bullets: [n => `${n} ${n > 1 ? 'bullets' : 'bullet'} used`, n => `You gained ${many(n, 'bullet', 'bullets')}`, /bullet/],
   medicine: [n => `${n} ${n > 1 ? 'boxes' : 'box'} of medicine used`, n => `You gained ${many(n, 'box of medicine', 'boxes of medicine')}`, /medicine/],
-  oxen: [n => `You lost ${many(n, 'ox', 'oxen')}`, n => `You gained ${many(n, 'ox', 'oxen')}`, /\b(an|one|\w+ elderly) ox\b|two oxen|\btook [^.]* oxen\b/],
+  oxen: [n => `You lost ${many(n, 'ox', 'oxen')}`, n => `You gained ${many(n, 'ox', 'oxen')}`, /\b(an|one|\w+ elderly) ox\b|two oxen|\btook [^.]* oxen\b|That leaves|last one|went on with|One bolted/],
 };
 for (const [k, a, b] of [['clothes', 'set of clothes', 'sets of clothes'], ['wheels', 'wheel', 'wheels'], ['axles', 'axle', 'axles'], ['tongues', 'tongue', 'tongues']]) THINGS[k] = [n => `You lost ${many(n, a, b)}`, n => `You gained ${many(n, a, b)}`, new RegExp(a.split(' ').pop())];
 export function tally(was, g, text = '') {
@@ -294,7 +294,7 @@ export function wreck(g, how, name) {
   const lost = []; g.stats.wrecks++;
   const f = lose(g, 'food', g.food * how * (.4 + rnd(g) * .4)); if (f) lost.push(`${f} lb of food`);
   for (const [w, s, m] of [['clothes', 'set of clothes', 'sets of clothes'], ['wheels', 'wheel', 'wheels'], ['axles', 'axle', 'axles'], ['medicine', 'box of medicine', 'boxes of medicine']]) if (g[w] && chance(g, how * .75)) { const n = lose(g, w, 1 + rnd(g) * g[w] * how); if (n) lost.push(`${n} ${n > 1 ? m : s}`); }
-  if (g.bullets && chance(g, how)) { const n = lose(g, 'bullets', g.bullets * how * .6); if (n) lost.push(`${n} bullets`); }
+  if (g.bullets && chance(g, how)) { const n = lose(g, 'bullets', g.bullets * how * .6); if (n) lost.push(n > 1 ? `${n} bullets` : '1 bullet'); }
   if (g.oxen > 1 && chance(g, how * .8)) { const n = lose(g, 'oxen', 1 + (how > .6 ? 1 : 0)); if (n) lost.push(n > 1 ? `${n} oxen` : 'an ox'); }
   let t = lost.length ? `The river took ${list(lost)}.` : 'Everything got wet, and nothing was lost.';
   if (chance(g, (how - .35) * .55)) { const p = one(g, alive(g)); die(g, p, `drowning in ${name}`); t += ` ${p.name} drowned.`; }
