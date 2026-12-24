@@ -54,5 +54,16 @@ for (const [ashore, hits] of [[60, 0], [30, 1]]) {
   assert.equal(r.now.hits, 0); junk.length = 0; junk.push({ log: false, x: W * .7 - ashore * S, y: r.y * H, r: 30 * S, a: 0, s: 5, vy: 0 }); await run(.05); assert.equal(r.now.hits, hits, `a rock ${ashore > 45 ? 'on the land' : 'still in the water'}: ${r.now.hits} knocks`);
   while (!r.res) await run(.5);
 }
+
+// Once the result is up nothing more of the hunt or the raft is drawn, or asked for: the picture is the trail's again. The
+// weight of a last kill is left up long enough to read first.
+const still = async (what, h) => { const had = calls; await run(1.5); assert.equal(calls - had, 0, `${what} was still being drawn under the result`); assert.equal(frames.length, 0, `${what} still wants frames`); };
+{ const r = await afloat(); while (!r.res) await run(1 / 60); await still('the raft'); }
+for (const [kill, least, most] of [[false, .5, .55], [true, .9, .95]]) {
+  const q = await hunting(B.GRASS), S = H / 400; Object.assign(q.beast, { x: W / 2, y: H * .72 + 40 * S, v: 0, hp: 1 }); const z = q.beast.b.s * q.beast.sc * S;
+  if (kill) { await q.shoot(W / 2, q.beast.y - 30 * z, .2); assert.ok(q.now.lb); } else await run(.2);
+  q.quit(); const from = clock; while (!q.res) await run(1 / 60); const took = (clock - from) / 1000; assert.ok(took >= least && took <= most, `the result came ${took.toFixed(2)} s after ${kill ? 'a kill' : 'heading back'}`); assert.equal(q.res.lb > 0, kill);
+  await still('the hunt');
+}
 Math.random = random;
 console.log('the hunt and the raft: all good');

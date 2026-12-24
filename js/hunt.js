@@ -33,14 +33,17 @@ const RELOAD = .62; // seconds before it will fire again
 export function hunt({ canvas, view, bullets, scarce = 0, sfx, hud, stop, size }) {
   return new Promise(done => {
     const c = canvas.getContext('2d'), v = { ...view, inks: { ...view.inks }, wagon: false, river: 0, grave: 0, camp: 0, stop: null, going: 0, dark: 0 }, kinds = LIVES[v.biome] || LIVES[B.GRASS];
-    let left = 30, t = 0, last = performance.now(), next = .3, shots = 0, lb = 0, reload = 0, over = false, aim = [0, 0]; const herd = [], fly = [], fx = [], got = {};
+    let left = 30, t = 0, last = performance.now(), next = .3, shots = 0, lb = 0, reload = 0, over = false, gone = false, waited = false, aim = [0, 0]; const herd = [], fly = [], fx = [], got = {};
     const trees = []; for (let k = 0; k < 4; k++) trees.push({ x: .08 + k * .26 + Math.random() * .12, s: .8 + Math.random() * .4 });
     const kind = { [B.TAIGA]: 'pine', [B.TRAIN]: 'tall', [B.TROP]: 'broad', [B.JUNGLE]: 'jungle', [B.SAVANNA]: 'acacia', [B.DESERT]: 'cactus', [B.MARSH]: 'reed', [B.ALPINE]: 'pine', [B.STEPPE]: 'bush', [B.TUNDRA]: 'bush', [B.GRASS]: 'bush', [B.ICE]: 'none', [B.SNOW]: 'none' }[v.biome] || 'round';
     const at = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     const fire = e => { e.preventDefault(); if (over || reload > 0) return; if (shots >= bullets) return; const [x, y] = at(e); shots++; reload = RELOAD; aim = [x, y]; fly.push({ x, y, t: .14 }); fx.push({ x, y, t: 0, k: 'aim' }); sfx.shot(); };
-    const quit = () => { if (over) return; over = true; canvas.removeEventListener('pointerdown', fire); setTimeout(() => done({ lb, shots, got }), 500); };
+    const quit = () => { if (over) return; over = true; canvas.removeEventListener('pointerdown', fire); setTimeout(leave, 500); };
+    // A last kill's weight is read before the result comes up. After that the picture is the trail's again.
+    const leave = () => { if (!waited && fx.some(f => / lb$/.test(f.s))) { waited = true; return setTimeout(leave, 400); } gone = true; done({ lb, shots, got }); };
     canvas.addEventListener('pointerdown', fire); stop(quit);
     (function frame(now) {
+      if (gone) return;
       const dt = Math.min(.05, (now - last) / 1000); last = now; t += dt; reload = Math.max(0, reload - dt); if (!over) left -= dt; const { w, h } = size(), S = h / 400, gy = h * .72, foot = gy + 34 * S; // foot: where the trees stand
       next -= dt; if (next <= 0 && !over && left > 2) { const b = BEASTS[kinds[Math.floor(Math.random() * kinds.length)]], name = Object.keys(BEASTS).find(k => BEASTS[k] === b), dir = Math.random() < .5 ? -1 : 1, deep = Math.random(); herd.push({ b, name, dir, x: dir > 0 ? -70 * S : w + 70 * S, y: b.fly ? h * (.2 + Math.random() * .3) : gy + (8 + deep * 72) * S, sc: .78 + deep * .42, a: Math.random() * 6, hp: b.hits, v: b.v * (.8 + Math.random() * .5) }); next = (.55 + Math.random() * 1.5) * (1 + scarce * 1.6); }
       for (const q of herd) { if (q.dead) { q.dead += dt; continue; } q.x += q.dir * q.v * S * dt * (q.scared ? 1.7 : 1); q.a += dt * (q.b.hop ? 7 : 8) * (q.scared ? 1.5 : 1); if (q.b.fly) q.y += Math.sin(t * 2 + q.a) * 9 * dt * S; }
@@ -62,7 +65,7 @@ export function hunt({ canvas, view, bullets, scarce = 0, sfx, hud, stop, size }
       if (reload > 0 && !over && shots < bullets) { const k = 1 - reload / RELOAD; c.lineWidth = 3.5; c.strokeStyle = 'rgba(28,24,20,.35)'; c.beginPath(); c.arc(aim[0], aim[1], 27, 0, 7); c.stroke(); c.strokeStyle = CREAM; c.beginPath(); c.arc(aim[0], aim[1], 27, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); c.stroke(); }
       hud({ left: Math.max(0, left), bullets: bullets - shots, lb, reload, got, herd });
       if (!over && (left <= 0 || (shots >= bullets && !fly.length))) quit();
-      if (!over || fx.length) requestAnimationFrame(frame);
+      requestAnimationFrame(frame);
     })(last);
   });
 }
