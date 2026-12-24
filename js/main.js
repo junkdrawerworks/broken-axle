@@ -251,6 +251,9 @@ function inCamp() {
   }; timer = setTimeout(step, 700);
 }
 function openSheet(head, ...kids) { put(sheet, h('div.top', {}, h('h2', {}, head), h('button', { onclick: closeSheet }, 'Close')), ...kids); sheet.hidden = false; sheet.querySelector('button').focus(); }
+// Once a sheet that stopped the game is closed: the wagon rolls on if it was rolling, a camp goes on with the days left of
+// it, and anything that had just happened is shown.
+const carryOn = was => { if (mode === 'rest') inCamp(); else if (mode === 'trail' && (was || g.pend.length || g.over)) play(); };
 let onClose = null; function closeSheet() { sheet.hidden = true; sheet.replaceChildren(); const f = onClose; onClose = null; if (f) f(); }
 function wagonSheet() {
   const box = h('div.in', {}), seg = (names, cur, set) => h('div.seg', {}, names.map((n, k) => h('button', { 'aria-pressed': String(k === cur), onclick: () => { set(k); save(); fill(); } }, n[0])));
@@ -268,11 +271,11 @@ function mapSheet() {
   c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); pts.set(e.pointerId, xy(e)); }, { signal }); const up = e => pts.delete(e.pointerId); c.addEventListener('pointerup', up, { signal }); c.addEventListener('pointercancel', up, { signal });
   c.addEventListener('pointermove', e => { const p = pts.get(e.pointerId); if (!p) return; const n = xy(e); if (pts.size === 1) { v.ox += n[0] - p[0]; v.oy += n[1] - p[1]; } else { const o = [...pts].find(([i]) => i !== e.pointerId)[1], a = Math.hypot(p[0] - o[0], p[1] - o[1]), b = Math.hypot(n[0] - o[0], n[1] - o[1]); if (a > 5) zoom(b / a, (n[0] + o[0]) / 2, (n[1] + o[1]) / 2); } pts.set(e.pointerId, n); soon(); }, { signal });
   c.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * .0015), ...xy(e)); }, { passive: false, signal }); addEventListener('resize', soon, { signal }); paint(); const tip = h('p.dim.small', { style: 'padding:8px 18px calc(10px + env(safe-area-inset-bottom));margin:0' }, `${fmtInt(Math.round(g.odo))} miles behind you, about ${fmtInt(Math.round(G.milesLeft(G.here(g))))} to go. ${g.maps === 'all' ? '' : 'The map fills in where you’ve been, or been told about.'}`); if (!g.over) sheet.append(tip); paint();
-  onClose = () => { ears.abort(); if (was && mode === 'trail') play(); };
+  onClose = () => { ears.abort(); carryOn(was); };
 }
 function menu() {
   const was = running; pause(); refresh(); let sure = false; const quit = btn('Give up this crossing', () => { if (!sure) { sure = true; quit.firstChild.textContent = 'Give it up for good? Press again.'; return; } onClose = null; closeSheet(); leave(); title(); }); const s = btn(prefs.sound ? 'Sound is on' : 'Sound is off', () => { prefs.sound = !prefs.sound; setSound(prefs.sound); keep(PREFS, prefs); s.firstChild.textContent = prefs.sound ? 'Sound is on' : 'Sound is off'; sfx.coin(); });
-  openSheet('Broken Axle', h('div.in', {}, g && h('p', {}, `${world.name}. Trail ${g.seed}${g.daily ? `, the trail for ${g.daily}` : ''}. Your crossing is saved after every day.`), h('div.opts', {}, s, btn('How it works', () => { closeSheet(); how(); }), btn('Leave it here for now', () => { onClose = null; closeSheet(); title(); }), g && !g.over && quit), foot())); onClose = () => { if (was && mode === 'trail') play(); };
+  openSheet('Broken Axle', h('div.in', {}, g && h('p', {}, `${world.name}. Trail ${g.seed}${g.daily ? `, the trail for ${g.daily}` : ''}. Your crossing is saved after every day.`), h('div.opts', {}, s, btn('How it works', () => { const then = onClose; onClose = null; closeSheet(); how(); onClose = then; }), btn('Leave it here for now', () => { onClose = null; closeSheet(); title(); }), g && !g.over && quit), foot())); onClose = () => carryOn(was);
 }
 function how() {
   openSheet('How it works', h('div.in', {}, ['Get your party from the eastern shore to the western one. At each stop you choose the way on, and the ways really do differ: the rivers, passes and deserts on the map are the ones you’ll meet.',

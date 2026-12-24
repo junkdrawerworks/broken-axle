@@ -386,6 +386,36 @@ await press('Go on', p);
 assert.deepEqual([await day(p), await p.evaluate(() => axle.g.halt), await p.evaluate(() => axle.mode)], [9, 0, 'stop'], 'three days of rest at a stop were not taken there');
 await p.context().close();
 
+// The map and the menu stop a camp and the wagon while they are open, and both go on afterwards. So does How it works,
+// opened from the menu.
+p = await another();
+await begin(p, 77, 'banker'); await outfit(p); await quiet(p); await p.evaluate(() => axle.place());
+await press('Rest here', p);
+await press('6 days', p);
+const past = async n => p.waitForFunction(n => axle.g.day === n, n, { timeout: 5000 });
+await past(1);
+await p.click('#b-map'); const inMap = await day(p); await p.waitForTimeout(900); assert.equal(await day(p), inMap, 'the camp went on behind the map'); await press('Close', p);
+await past(2);
+await p.click('#b-menu'); await press('Close', p);
+await past(3);
+await p.keyboard.press('m'); await p.waitForSelector('#sheet canvas'); await p.keyboard.press('Escape');
+await past(4);
+assert.equal(JSON.parse(await keptBy(p, 'save')).day, 4, 'a day in camp was not saved');
+await rested(p);
+assert.deepEqual([await day(p), await p.locator('#panel button', { hasText: 'Rest here' }).count()], [6, 1], 'a rest did not outlast the map and the menu');
+await onTheTrail(p);
+await p.evaluate(() => { axle.g.lastEv = 99; }); // nothing happens on the way for a while
+await roll(p);
+await p.waitForFunction(() => axle.g.day >= 1);
+await p.click('#b-menu');
+const read = await day(p);
+await press('How it works', p);
+await p.waitForTimeout(2500);
+assert.equal(await day(p), read, 'the wagon went on behind How it works');
+await press('Close', p);
+await p.waitForFunction(d => axle.g.day > d || axle.g.pend.length, read, { timeout: 5000 });
+await p.context().close();
+
 // Installs as an app.
 const cdp = await ctx.newCDPSession(page);
 await page.goto(base);
