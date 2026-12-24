@@ -655,6 +655,16 @@ await finish(true, 150); assert.match(await versus(), /^Whoever sent you the lin
 await press('Title page', p); await begin(p, 77, 'banker'); for (const there of [true, false]) { await finish(there, 150); assert.equal(await versus(), undefined, 'a trail nobody sent said that somebody did'); }
 await p.context().close();
 
+// A way that passes a board you were sent, or one of your own, says so until it has been found, and a way that doesn't is
+// silent. It doesn't say whose it is or what is on it.
+p = await another(); await begin(p, 77, 'banker'); await outfit(p);
+await p.evaluate(() => { const { g, G, T } = axle; g.been = [g.at]; g.at = T.stops.findIndex((s, k) => k !== T.trail.start && T.trail.rem[T.stopCell(k)] < Infinity && G.waysOn(k, g.been).length === 3); });
+const boardLines = marks => p.evaluate(marks => { const { g, G } = axle, w = G.waysOn(g.at, g.been), at = w[1].cells.find((c, k) => k && !w.some((l, n) => n !== 1 && G.boardsOn({ marks: [{ c }] }, l).length)); g.marks = marks.map(m => ({ n: 'Moss', e: 'Told us', c: at, ...m })); axle.place(); [...document.querySelectorAll('#panel button')].find(b => b.textContent.startsWith('Choose the way on')).click(); return [...document.querySelectorAll('.ways button')].map(b => /[^.]*boards? this way.*/.exec([...b.querySelectorAll('span span')].at(-1).textContent)?.[0] ?? (/board|Moss|Told/.test(b.textContent) ? b.textContent : '')); }, marks);
+for (const [marks, says] of [[[{ sent: 1 }], 'Somebody you know left a board this way'], [[{ sent: 1 }, { sent: 1 }], 'Somebody you know left boards this way'], [[{ mine: 1 }], 'You left a board this way'], [[{ mine: 1 }, { sent: 1 }], 'You left a board this way, and so did somebody you know'], [[{}], ''], [[{ sent: 1, found: true }], ''], [[], '']]) {
+  const said = await boardLines(marks); assert.ok(said.length > 1); assert.deepEqual(said, said.map((_, k) => k === 1 ? says : ''), JSON.stringify(marks)); }
+await boardLines([{ mine: 1 }, { sent: 1 }]); for (const width of [320, 390]) { await p.setViewportSize({ width, height: 844 }); await fits('a way with a board on it', p); }
+await p.context().close();
+
 // A result that can't be true is left out of what a link says, and the trail in it still opens.
 for (const r of [[1e300, 1e9, 1e12], [-5, -2, -7], [12.5, 2.5, 100.25]]) {
   p = await another();

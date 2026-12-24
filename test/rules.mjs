@@ -134,6 +134,15 @@ const warned = (id, o, what, n, name) => !COST[what] || (n < 0) === ['days', 'il
   assert.deepEqual([...traps], [], 'a hint doesn’t say what the answer can cost');
 }
 
+// A way says which boards are still to be found on it, by the same rule that finds them: going that way finds all of those,
+// and no others. At every stop on the way across, with boards all along each way on, a few cells apart.
+{ const f = T.findTrail(77, 'continent'), g = G.newGame({ ...f, names, job: 'banker' }), apart = (a, b) => Math.hypot(T.xOf(a) - T.xOf(b), T.yOf(a) - T.yOf(b)); let on = 0, off = 0;
+  while (g.at !== T.trail.end) { const w = G.waysOn(g.at, g.been), l = w[g.been.length % w.length], cells = []; for (const c of w.flatMap(l => l.cells)) if (cells.every(q => apart(q, c) >= 5)) cells.push(c);
+    g.marks = cells.map(c => ({ n: 'Moss', c, e: '', sent: 1 })); const said = G.boardsOn(g, l); on += said.length; off += g.marks.length - said.length;
+    G.setOut(g, l.to); for (let n = 0; g.leg && n < 400; n++) { Object.assign(g, { oxen: 8, food: 900, ox: 100, halt: 0, cold: 0, pend: [] }); g.leg.over = l.crossings.map(c => c.k); g.party.forEach(p => { p.hp = 100; p.ail = null; }); G.tick(g); }
+    assert.equal(g.leg, null); assert.deepEqual(g.marks.filter(m => m.found), said, `the boards found on the way to ${T.stops[l.to].name} aren’t the ones it said`); assert.deepEqual(G.boardsOn(g, l), [], 'a board that has been found is still said to be there'); }
+  assert.ok(on > 50 && off > 20, `${on} boards passed, ${off} not`); }
+
 // The score lists only what counts for something, one of a thing by its own name, and adds up.
 {
   const g = G.newGame({ ...T.findTrail(5, 'continent'), names, job: 'doctor', month: 4 }); Object.assign(g, { day: 100, oxen: 1, wheels: 1, axles: 0, tongues: 0, clothes: 1, bullets: 49, food: 24, money: 5 }); g.party.forEach((p, k) => { p.hp = k ? 100 : 5; });

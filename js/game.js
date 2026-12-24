@@ -112,6 +112,9 @@ export function tick(g, { rest = false } = {}) {
 const SKY_GO = { clear: 1, cloud: 1, rain: .84, storm: .55, snow: .7, blizzard: .12, fog: .72, dust: .5 };
 const HUNGER = 7; // the strength a day without food takes
 export function pull(g) { return clamp(g.oxen / 4, 0, 1) * (.55 + .45 * g.ox / 100); }
+// A board is passed where the wagon goes through a cell within two of it. The boards that are still to be found on a way:
+const passes = (m, c) => Math.abs(xOf(m.c) - xOf(c)) < 2 && Math.abs(yOf(m.c) - yOf(c)) < 2;
+export const boardsOn = (g, l) => g.marks.filter(m => !m.found && l.cells.some((c, k) => k && passes(m, c))); // not where it starts, which has been passed
 function roll(g) {
   if (!g.oxen) return 0;
   const leg = legOf(g), L = g.leg;
@@ -121,7 +124,7 @@ function roll(g) {
     let k = L.k; while (k < leg.cells.length - 1 && leg.at[k + 1] <= L.gone + .001) k++;
     const next = Math.min(stopAt, k < leg.cells.length - 1 ? leg.at[k + 1] : L.miles), sp = speedAt(leg.cells[Math.min(k + 1, leg.cells.length - 1)], leg.cells[k]);
     const run = Math.min(next - L.gone, time * sp); L.gone += run; went += run; time -= run / sp;
-    while (L.k < leg.cells.length - 1 && leg.at[L.k + 1] <= L.gone + .001) { L.k++; g.path.push(leg.cells[L.k]); const c = leg.cells[L.k], m = g.marks.findIndex(m => !m.found && Math.abs(xOf(m.c) - xOf(c)) < 2 && Math.abs(yOf(m.c) - yOf(c)) < 2); if (m >= 0) { g.marks[m].found = true; push(g, 'grave', { m }); time = 0; } }
+    while (L.k < leg.cells.length - 1 && leg.at[L.k + 1] <= L.gone + .001) { L.k++; g.path.push(leg.cells[L.k]); const c = leg.cells[L.k], m = g.marks.findIndex(m => !m.found && passes(m, c)); if (m >= 0) { g.marks[m].found = true; push(g, 'grave', { m }); time = 0; } }
     if (run < 1e-6) break;
   }
   g.odo += went;
