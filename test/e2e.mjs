@@ -693,6 +693,15 @@ await p.evaluate(() => { axle.G.die(axle.g, axle.g.party[1], 'typhoid'); axle.pa
 { const now = await store(p); assert.deepEqual([Object.keys(now).length, '1continent' in now, '21continent' in now, now['77continent'].map(m => m.n)], [40, true, false, ['Burl']]); }
 await p.context().close();
 
+// Under the map at the end, and only then, is the way to the same country in Terra Incognita, which takes numbers up to 999,999.
+p = await another(); const atlas = async () => { await p.locator('#b-map').click(); const a = p.locator('#sheet a'), there = await a.count() ? [await a.textContent(), ...await a.evaluate(a => [a.href, a.target, a.rel])] : null; await press('Close', p); return there; };
+for (const [seed, shape, there] of [[77, 'inland', 1], [901, 'twin', 1], [1000003, 'continent', 0]]) {
+  await begin(p, seed, 'banker', { shape }); await outfit(p); const grown = await p.evaluate(() => [axle.g.seed, axle.g.shape]); assert.equal(grown[0] > 999999, !there);
+  assert.equal(await atlas(), null, 'the whole map was a tap away during a crossing'); await p.evaluate(() => { const { g, G } = axle; G.setOut(g, G.waysOn(g.at, g.been)[0].to); axle.place(); }); assert.equal(await atlas(), null);
+  for (const arrived of [true, false]) { await finish(arrived, 150); assert.deepEqual(await atlas(), there ? ['Read about this country in Terra Incognita', `https://terra-incognita.junkdrawer.works/#seed=${grown[0]}&shape=${grown[1]}`, '_blank', 'noopener'] : null); }
+}
+await p.context().close();
+
 // A result that can't be true is left out of what a link says, and the trail in it still opens.
 for (const r of [[1e300, 1e9, 1e12], [-5, -2, -7], [12.5, 2.5, 100.25]]) {
   p = await another();
