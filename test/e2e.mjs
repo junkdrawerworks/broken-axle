@@ -478,6 +478,17 @@ await outfit(p); await p.evaluate(() => { const { g, G } = axle, on = G.waysOn(g
 assert.ok(await sounds(() => happens('axle', { tries: 0 })) > 0, 'an axle broke in silence'); assert.equal(await sounds(() => happens('axle', { tries: 1 })), 0, 'the axle cracked again');
 for (const [id, d, label] of [['axle', { tries: 0 }, 'Fit the spare'], ['thief', {}, 'Fire in the air'], ['river', { k: await p.evaluate(() => axle.G.waysOn(axle.g.at, axle.g.been).find(l => l.to === axle.g.leg.to).crossings[0].k) }, 'Ford it']]) { await happens(id, d); assert.ok(await sounds(() => press(label, p)) > 0, `“${label}” made no sound`); }
 await p.context().close();
+// With the map up, the picture under it isn't drawn. When the phone is turned, what was in the middle of the map still is.
+p = await another();
+await onTheTrail(p);
+const strokes = () => p.evaluate(async () => { const c = document.querySelector('#scene').getContext('2d'), own = c.fill; let n = 0; c.fill = function (...a) { n++; return own.apply(this, a); }; await new Promise(r => setTimeout(r, 300)); delete c.fill; return n; });
+assert.ok(await strokes() > 0); await p.locator('#b-map').click(); await p.waitForTimeout(100); assert.equal(await strokes(), 0, 'the picture was drawn under the map');
+const core = () => p.evaluate(() => { const c = document.querySelector('#sheet canvas'), d = c.getContext('2d').getImageData(c.width / 2 - 60 | 0, c.height / 2 - 60 | 0, 120, 120).data; return Array.from({ length: 120 * 120 }, (_, i) => d[i * 4]); });
+const upright = await core(); await p.setViewportSize({ width: 844, height: 390 }); await p.waitForTimeout(300); const turned = await core();
+const alike = Math.max(...[-2, -1, 0, 1, 2].flatMap(dx => [-2, -1, 0, 1, 2].map(dy => { let n = 0, of = 0; for (let y = 4; y < 116; y++) for (let x = 4; x < 116; x++) { of++; if (Math.abs(upright[y * 120 + x] - turned[(y + dy) * 120 + x + dx]) < 24) n++; } return n / of; })));
+assert.ok(alike > .8, `the map lost its place when the phone was turned (${alike.toFixed(2)} of the middle is the same)`);
+await p.mouse.move(400, 200); await p.mouse.down(); await p.mouse.move(300, 220, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(100); assert.notDeepEqual(await core(), turned, 'the map can’t be dragged');
+await p.context().close();
 // Medicine can be given at a stop, from the same sheet as on the trail, and the stop shows it when that closes.
 p = await another();
 await begin(p, 77, 'banker'); await outfit(p);

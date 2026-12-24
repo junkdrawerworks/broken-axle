@@ -79,7 +79,7 @@ function frame(now) {
     v.stop = at[0]; const want = at[1]; v.stopAt = Math.abs(want - v.stopAt) > w * 1.4 || !g.leg ? want : near(v.stopAt, want, 5); if (v.stopAt < -260 * S) v.stop = null;
     dress(v);
   } else if (!calm.matches && mode !== 'elsewhere') { v.scroll -= 26 * dt; v.wheel += dt * 2; v.mood = .1 + .03 * Math.sin(T0 * .05); }
-  draw(context(scene), w, h, v, T0);
+  if (sheet.hidden && mode !== 'ways') draw(context(scene), w, h, v, T0); // under a sheet or the ways map nobody can see it
 }
 let dressed = '';
 function dress(v) { const I = INKS[v.biome].ink; if (I === dressed) return; dressed = I; const s = document.documentElement.style, hex = c => '#' + c.map(q => Math.round(q).toString(16).padStart(2, '0')).join(''); s.setProperty('--ink', I); s.setProperty('--ink2', hex(mix(I, '#8fa3a0', .2))); $('meta[name=theme-color]').content = I; }
@@ -309,11 +309,12 @@ function wagonSheet() {
 const mapCanvas = h('canvas', { role: 'img' });
 function mapSheet() {
   const was = running; pause(); refresh(); const c = mapCanvas, ears = new AbortController(), signal = ears.signal; c.setAttribute('aria-label', `Your map. ${plural(Math.round(g.odo), 'mile')} behind you, about ${fmtInt(Math.round(G.milesLeft(G.here(g))))} to go.`); openSheet(g.over ? world.name : 'Your map', c); const { w, h: ch } = sizeOf(c); let v = fit(w, ch, g.over ? g.path : [...g.path.slice(-40), ...(g.leg ? g.leg.cells : G.waysOn(g.at, g.been).flatMap(l => l.cells)), ...(w > 700 ? [T.stopCell(T.trail.end)] : [])], 40);
-  const paint = () => { const s = sizeOf(c); if (!s.w) return; v.s = clamp(v.s, Math.min(s.w / W, s.h / H) * .9, 14); v.ox = clamp(v.ox, s.w * .5 - W * v.s, s.w * .5); v.oy = clamp(v.oy, s.h * .5 - H * v.s, s.h * .5); drawMap(context(c), s.w, s.h, v, g, { whole: !!g.over }); }; let raf = 0; const soon = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); }); };
+  // When the phone is turned, the middle of the map stays in the middle.
+  const paint = () => { const s = sizeOf(c); if (!s.w) return; v.s = clamp(v.s, Math.min(s.w / W, s.h / H) * .9, 14); v.ox = clamp(v.ox, s.w * .5 - W * v.s, s.w * .5); v.oy = clamp(v.oy, s.h * .5 - H * v.s, s.h * .5); drawMap(context(c), s.w, s.h, v, g, { whole: !!g.over }); }, turned = () => { const s = sizeOf(c); if (!s.w) return; v.ox += Math.round((s.w - had.w) / 2); v.oy += Math.round((s.h - had.h) / 2); had = s; soon(); }; let raf = 0, had = { w, h: ch }; const soon = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); }); };
   const pts = new Map(), zoom = (k, x, y) => { const s = clamp(v.s * k, .5, 14); v.ox = x - (x - v.ox) * s / v.s; v.oy = y - (y - v.oy) * s / v.s; v.s = s; soon(); }, xy = e => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); pts.set(e.pointerId, xy(e)); }, { signal }); const up = e => pts.delete(e.pointerId); c.addEventListener('pointerup', up, { signal }); c.addEventListener('pointercancel', up, { signal });
   c.addEventListener('pointermove', e => { const p = pts.get(e.pointerId); if (!p) return; const n = xy(e); if (pts.size === 1) { v.ox += n[0] - p[0]; v.oy += n[1] - p[1]; } else { const o = [...pts].find(([i]) => i !== e.pointerId)[1], a = Math.hypot(p[0] - o[0], p[1] - o[1]), b = Math.hypot(n[0] - o[0], n[1] - o[1]); if (a > 5) zoom(b / a, (n[0] + o[0]) / 2, (n[1] + o[1]) / 2); } pts.set(e.pointerId, n); soon(); }, { signal });
-  c.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * .0015), ...xy(e)); }, { passive: false, signal }); addEventListener('resize', soon, { signal }); paint(); const tip = h('p.dim.small', { style: 'padding:8px 18px calc(10px + env(safe-area-inset-bottom));margin:0' }, `${fmtInt(Math.round(g.odo))} miles behind you, about ${fmtInt(Math.round(G.milesLeft(G.here(g))))} to go. ${g.maps === 'all' ? '' : 'The map fills in where you’ve been, or been told about.'}`); if (!g.over) sheet.append(tip); paint();
+  c.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * .0015), ...xy(e)); }, { passive: false, signal }); addEventListener('resize', turned, { signal }); const tip = h('p.dim.small', { style: 'padding:8px 18px calc(10px + env(safe-area-inset-bottom));margin:0' }, `${fmtInt(Math.round(g.odo))} miles behind you, about ${fmtInt(Math.round(G.milesLeft(G.here(g))))} to go. ${g.maps === 'all' ? '' : 'The map fills in where you’ve been, or been told about.'}`); if (!g.over) sheet.append(tip); turned(); paint();
   onClose = () => { ears.abort(); carryOn(was); };
 }
 // On the title page and in the menu, and the same setting in both.
