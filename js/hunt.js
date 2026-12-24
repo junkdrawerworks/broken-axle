@@ -1,6 +1,6 @@
 // Hunting: half a minute of animals crossing open ground. A shot takes a moment to get there, so aim ahead.
 import { B } from './world.js';
-import { inkFor, sky, range, hills, ground, front, air, grain, plant, mix, mixCss, ease } from './scene.js';
+import { inkFor, sky, land, ground, front, air, grain, plant, mix, mixCss, ease } from './scene.js';
 
 // size, weight in lb, speed, hits it takes, and how it is built
 const BEASTS = {
@@ -45,7 +45,7 @@ export function hunt({ canvas, view, bullets, scarce = 0, sfx, hud, stop, size }
       for (const f of fly) { f.t -= dt; if (f.t <= 0 && !f.hit) { f.hit = 1; let hit = null; if (!trees.some(q => kind !== 'none' && !['reed', 'bush', 'cactus', 'acacia'].includes(kind) && Math.abs(f.x - q.x * w) < 9 * S && f.y > gy - 70 * S)) for (const q of herd.slice().sort((a, b) => b.y - a.y)) { const z = q.b.s * q.sc * S; const cx = q.x, cy = q.b.fly ? q.y : q.y - 30 * z, rx = Math.max(17, 36 * z), ry = Math.max(16, 25 * z); if (!q.dead && ((f.x - cx) / rx) ** 2 + ((f.y - cy) / ry) ** 2 < 1.15) { hit = q; break; } }
         if (hit) { hit.hp--; hit.scared = 1; if (hit.hp <= 0) { hit.dead = .001; lb += hit.b.lb; got[hit.name] = (got[hit.name] || 0) + 1; fx.push({ x: hit.x, y: hit.y - 46 * S, t: 0, k: 'lb', s: `${hit.b.lb} lb` }); sfx.thud(); } else fx.push({ x: f.x, y: f.y, t: 0, k: 'lb', s: 'Hit' }); } else fx.push({ x: f.x, y: f.y, t: 0, k: 'dust' }); for (const q of herd) if (Math.abs(q.x - f.x) < 130 * S) q.scared = 1; } }
       for (let k = herd.length - 1; k >= 0; k--) if ((herd[k].dead || 0) > 1.6 || herd[k].x < -120 * S || herd[k].x > w + 120 * S) herd.splice(k, 1); for (let k = fly.length - 1; k >= 0; k--) if (fly[k].hit) fly.splice(k, 1);
-      const I = inkFor(v); sky(c, w, h, v, I, S, gy, t); range(c, w, h, v, I, S, gy); hills(c, w, h, v, I, S, gy, 0); hills(c, w, h, v, I, S, gy, 1); ground(c, w, h, { ...v, rough: .05 }, { ...I, road: I.ground }, S, gy);
+      const I = inkFor(v); sky(c, w, h, v, I, S, gy, t); land(c, w, h, v, I, S, gy, t); ground(c, w, h, { ...v, rough: .05 }, { ...I, road: I.ground }, S, gy);
       const things = herd.map(q => ({ y: q.b.fly ? -1 : q.y, f: () => { c.save(); if (q.dead) { c.globalAlpha = Math.max(0, 1 - q.dead / 1.6); c.translate(q.x, q.y); if (q.b.fly) c.translate(0, q.dead * 150 * S); c.scale(1, -.92); c.translate(-q.x, -q.y - (q.b.fly ? 0 : 0)); beast(c, q.b, q.x, q.y + (q.b.fly ? 0 : 26 * q.b.s * q.sc * S), S * q.sc, q.dir, 0, v); } else beast(c, q.b, q.x, q.y, S * q.sc, q.dir, q.a, v); c.restore(); } }));
       if (kind !== 'none') for (const q of trees) things.push({ y: gy + 34 * S, f: () => plant(c, kind, q.x * w, gy + 34 * S, 84 * S * q.s * (kind === 'bush' || kind === 'reed' ? .7 : 1), mixCss(I.raw.mid2, I.raw.ink, .6), mixCss(I.raw.mid2, I.raw.ink, .2), Math.round(q.x * 100), v) });
       things.sort((a, b) => a.y - b.y).forEach(q => q.f()); front(c, w, h, v, I, S, gy); air(c, w, h, v, I, S, t); grain(c, w, h);

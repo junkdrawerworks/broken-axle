@@ -6,7 +6,7 @@ import { alive } from './game.js';
 
 export function poster({ g, view, start, to }) {
   const W = 1080, H = 1440, P = 840, M = 44, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
-  const v = { ...view, inks: { ...view.inks }, sky: 'clear', dark: 0, camp: 0, river: 0, grave: 0, going: 1, mood: .3, stopAt: 250, snow: 0, wagon: alive(g).length > 0 || true, narrow: false }, I = inkFor(v);
+  const v = { ...view, inks: { ...view.inks }, sky: 'clear', dark: 0, camp: 0, river: 0, grave: 0, going: 1, mood: .8, stopAt: 250, snow: 0, west: g.over.there ? 1 : 0, east: 0, wagon: alive(g).length > 0 || true, narrow: false }, I = inkFor(v);
   c.fillStyle = CREAM; c.fillRect(0, 0, W, H); c.save(); c.beginPath(); c.rect(M, M, W - M * 2, P - M); c.clip(); c.translate(M, M); draw(c, W - M * 2, P - M, v, 3); c.restore();
   c.fillStyle = I.ink; c.fillRect(M, P, W - M * 2, H - P - M); c.fillStyle = CREAM; c.textAlign = 'center';
   const fitText = (t, y, max, size, font = '"League Gothic"') => { c.font = `${size}px ${font}`; const w = c.measureText(t).width; if (w > max) c.font = `${Math.floor(size * max / w)}px ${font}`; c.fillText(t, W / 2, y); };

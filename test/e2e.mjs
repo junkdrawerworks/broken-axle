@@ -341,6 +341,7 @@ await p.context().close();
 // Two people who die on the day everyone else arrives.
 p = await another();
 await nearlyThere(p);
+assert.match(await onScreen(p), /You can see the sea/); await p.waitForFunction(() => axle.view.west > .9 && axle.view.east < .1, null, { timeout: 12000 }); // the far sea is in the picture, and the near one has gone
 await p.evaluate(() => { for (const k of [1, 2]) Object.assign(axle.g.party[k], { hp: .1, ail: 'cholera', left: 5, bad: 4 }); });
 await roll(p);
 for (const who of ['Burl', 'Clem']) { await p.waitForSelector(`text=${who} has died of cholera`, { timeout: 6000 }); await p.fill('#panel input', `${who} heard the sea`); await p.waitForTimeout(700); await press(/Bury them|Leave the board/, p); } // a death that comes up by itself takes no taps for its first 600 ms

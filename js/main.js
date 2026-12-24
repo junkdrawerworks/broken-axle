@@ -64,6 +64,9 @@ function frame(now) {
   const { w, h } = sizeOf(scene); if (!w || !h) return; const v = view, S = h / 400;
   if (g && mode !== 'title') {
     ease(v, look(G.here(g)), dt); const ev = g.pend[0], near = (a, b, r) => a + (b - a) * (1 - Math.exp(-dt * r));
+    // The sea: behind for the first 60 miles, and ahead for the last 70. A view that was only just made has it there already.
+    const out = G.atStart(g), home = g.leg ? g.leg.to === T.trail.end : g.at === T.trail.end, sea = v.met ? near : (a, b) => b; v.met = true;
+    v.east = sea(v.east, out ? g.leg ? clamp(1 - g.leg.gone / 60, 0, 1) : 1 : 0, 1.2); v.west = sea(v.west, home ? g.leg ? clamp(1 - G.toGo(g) / 70, 0, 1) : 1 : 0, 1.2);
     v.sky = g.sky.kind; v.snow = near(v.snow, g.snow, 1); v.party = G.alive(g).length; v.oxen = g.oxen; v.narrow = w < 600;
     const walking = running && !ev && (g.lastMoved || 0) > .2; vel = near(vel, walking ? g.lastMoved * MILE / (DAY / 1000) : 0, 5); v.going = vel > 4; v.scroll -= vel * dt * (calm.matches ? .3 : 1); v.wheel += vel * dt * .075;
     const camped = mode === 'rest' || (running && g.halt > 0 && g.lastMoved === 0); v.dark = near(v.dark, camped ? 1 : 0, 4); v.camp = near(v.camp, camped ? 1 : 0, 6); v.mood = near(v.mood, .5 + .4 * Math.sin(g.day * .42 + 5), 1.4);
@@ -212,7 +215,7 @@ const told = (text, about, line) => [about && h('b', {}, `${about}. `), text || 
 const slow = () => !g.oxen ? 'No oxen' : g.oxen < 4 ? `Slow: only ${['', 'one ox', 'two oxen', 'three oxen'][g.oxen]}` : g.ox <= 40 ? 'Slow: worn-out oxen' : g.snow > 8 ? 'Slow: deep snow' : '';
 function refresh() {
   sign(); if (mode !== 'trail' || !g.leg) return; const to = T.stops[g.leg.to], left = Math.ceil(G.toGo(g)), far = T.trail.miles, west = clamp(Math.round(far - G.milesLeft(G.here(g))), 0, far) + 0, last = g.log[g.log.length - 1];
-  parts.top.replaceChildren(h('div.where', {}, h('h2', {}, to.name), h('span.big', {}, plural(left, 'mile'))), h('div.way', {}, h('i', { style: `width:${west / far * 100}%` })), h('p.west', {}, h('span', {}, `${fmtInt(west)} of ${fmtInt(far)} miles west`), slow() && h('span', {}, slow())), partyRow(), stores(), h('p.last', {}, g.halt > 0 ? `In camp, ${plural(g.halt, 'more day')}. ` : '', last && told(...last.slice(1))));
+  parts.top.replaceChildren(h('div.where', {}, h('h2', {}, to.name), h('span.big', {}, plural(left, 'mile'))), h('div.way', {}, h('i', { style: `width:${west / far * 100}%` })), h('p.west', {}, h('span', {}, `${fmtInt(west)} of ${fmtInt(far)} miles west`), slow() && h('span', {}, slow())), partyRow(), stores(), h('p.last', {}, g.halt > 0 ? `In camp, ${plural(g.halt, 'more day')}. ` : '', g.leg.to === T.trail.end && left < 30 ? 'You can see the sea. ' : '', last && told(...last.slice(1))));
   parts.main.firstChild.textContent = running ? 'Stop' : g.day === g.lastEv && g.leg.gone === 0 ? 'Roll out' : 'Go on';
 }
 function play() { if (running) return; if (g.pend.length || g.over || !g.leg) return place(); if (mode !== 'trail') trailScreen(); running = true; refresh(); timer = setTimeout(day, 380); }

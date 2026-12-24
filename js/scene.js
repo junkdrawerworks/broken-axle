@@ -34,7 +34,7 @@ export function look(cell) {
   for (let dy = -11; dy <= 2; dy++) for (let dx = -9; dx <= 6; dx++) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const v = elevM(Y * W + X); if (v > hi) hi = v; if (Math.abs(dx) < 4 && Math.abs(dy) < 4 && v > 0) { near += Math.abs(v - e); n++; } }
   return { biome: D.biome[cell], relief: clamp((hi - e * .55) / 2300, .06, 1), rough: clamp(near / Math.max(1, n) / 260, .05, 1), high: e, cold: D.temp[cell], wet: precip(cell) };
 }
-export function freshView(cell, l = look(cell)) { return { ...l, inks: { ...INKS[l.biome] }, scroll: 0, mood: .5, dark: 0, sky: 'clear', snow: 0, wheel: 0, party: 5, oxen: 6, going: 0, stop: null, stopAt: 9999, river: 0, grave: 0, camp: 0, wagon: true, seed: 1 }; }
+export function freshView(cell, l = look(cell)) { return { ...l, inks: { ...INKS[l.biome] }, scroll: 0, mood: .5, dark: 0, sky: 'clear', snow: 0, wheel: 0, party: 5, oxen: 6, going: 0, stop: null, stopAt: 9999, river: 0, grave: 0, camp: 0, west: 0, east: 0, wagon: true, seed: 1 }; }
 // Eases the view toward a spot, so one country's inks turn into the next's.
 export function ease(v, l, dt) {
   const k = 1 - Math.exp(-dt * 1.7), to = INKS[l.biome];
@@ -46,8 +46,7 @@ export function ease(v, l, dt) {
 export function draw(c, w, h, v, t) {
   const I = inkFor(v), S = h / 400, gy = h * .72; // gy: where the near ground starts
   sky(c, w, h, v, I, S, gy, t);
-  range(c, w, h, v, I, S, gy);
-  hills(c, w, h, v, I, S, gy, 0); hills(c, w, h, v, I, S, gy, 1);
+  land(c, w, h, v, I, S, gy, t);
   if (v.stop && v.stopAt < w * 1.2) buildings(c, w, h, v, I, S, gy);
   ground(c, w, h, v, I, S, gy);
   if (v.river > .01) river(c, w, h, v, I, S, gy, t);
@@ -62,8 +61,8 @@ export function draw(c, w, h, v, t) {
 function inkFor(v) {
   const I = {}, dull = { rain: .3, storm: .45, snow: .3, blizzard: .5, fog: .45, dust: .3, cloud: .16 }[v.sky] || 0, grey = v.sky === 'dust' ? [205, 160, 105] : [150, 163, 168];
   const warm = Math.max(0, (Math.abs(v.mood - .5) - .22) * 2.6);
-  for (const q of KEYS) {
-    let a = rgb(v.inks[q]);
+  for (const q of [...KEYS, 'sea']) {
+    let a = q === 'sea' ? mix([38, 112, 138], v.inks.top, .25) : rgb(v.inks[q]);
     if (warm) a = mix(a, q === 'top' ? [196, 92, 74] : q === 'hor' ? [253, 214, 140] : [150, 70, 62], q === 'top' ? warm * .62 : q === 'hor' ? warm * .5 : warm * .2);
     if (dull && q !== 'ink' && q !== 'acc') a = mix(a, grey, q === 'top' || q === 'hor' ? dull * 1.3 : dull * .8);
     if (v.snow > .5 && (q === 'ground' || q === 'road' || q === 'mid' || q === 'mid2')) a = mix(a, q === 'road' ? [214, 222, 224] : [240, 244, 240], clamp(v.snow / 14, 0, q === 'ground' ? .9 : .62));
@@ -71,7 +70,7 @@ function inkFor(v) {
     I[q] = a;
   }
   I.canvas = css(mix(mix([252, 243, 219], I.hor, .12), [40, 60, 90], v.dark * .55)); I.canvasS = css(mix(mix([226, 196, 146], I.farS, .12), [30, 45, 75], v.dark * .6));
-  I.raw = { ...I }; for (const q of KEYS) I[q] = css(I[q]);
+  I.raw = { ...I }; for (const q of [...KEYS, 'sea']) I[q] = css(I[q]);
   I.inkL = css(mix(I.raw.ink, I.raw.mid2, .35)); I.box = css(mix(mix(I.raw.acc, [120, 60, 35], .35), [20, 30, 55], v.dark * .5)); I.boxS = css(mix(mix(I.raw.acc, I.raw.ink, .55), [20, 30, 55], v.dark * .4));
   return I;
 }
@@ -96,18 +95,42 @@ function sky(c, w, h, v, I, S, gy, t) {
 const disc = (c, x, y, r) => { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
 const lens = (c, x, y, l, r) => { c.beginPath(); c.moveTo(x - l, y); c.quadraticCurveTo(x - l * .5, y - r * 1.7, x, y - r * 1.4); c.quadraticCurveTo(x + l * .5, y - r * 1.2, x + l, y); c.closePath(); c.fill(); };
 
-// The far range: faceted peaks where the map has mountains near, a long low line where it doesn't.
+// Everything between the sky and the near ground: the sea, if this is one end of the country, the far range and the hills.
+function land(c, w, h, v, I, S, gy, t) { if (v.west > .001 || v.east > .001) sea(c, w, v, I, S, gy, t); range(c, w, h, v, I, S, gy); hills(c, w, h, v, I, S, gy, 0); hills(c, w, h, v, I, S, gy, 1); }
+// v.west is how far the sea has opened up ahead, on the left, and v.east how much of it is still in sight behind, on the
+// right: 0 for none, 1 for a town on the shore. shore() is where it meets the land, and inland() how far x is from there.
+const shore = (v, w, S) => v.west >= v.east ? lerp(-260 * S, w * .74, v.west ** .6) : lerp(w + 260 * S, w * .4, v.east ** .6);
+function inland(v, w, S) { if (!(v.west > .001 || v.east > .001)) return () => 9999; const e = shore(v, w, S), d = v.west >= v.east ? 1 : -1; return x => (x - e) * d / S; }
+const rise = (d, len) => { const f = clamp(1 - d / len, 0, 1); return 1 - f * f * f; }; // up from the beach, steeply and then less so
+function sea(c, w, v, I, S, gy, t) {
+  const e = shore(v, w, S), west = v.west >= v.east, d = west ? 1 : -1, top = gy * .8, deep = gy - top, x0 = west ? -9 : e - 80 * S, x1 = west ? e + 80 * S : w + 9, clear = ['clear', 'cloud'].includes(v.sky), out = Math.abs(e - (west ? 0 : w));
+  c.save(); c.beginPath(); c.rect(x0, top, x1 - x0, deep + 6 * S); c.clip();
+  c.fillStyle = I.sea; c.fillRect(x0, top, x1 - x0, deep + 6 * S); c.fillStyle = css(mix(I.raw.sea, I.raw.ink, .28)); c.fillRect(x0, top, x1 - x0, 4 * S);
+  const pale = css(mix(I.raw.sea, I.raw.hor, .42)), dark = css(mix(I.raw.sea, I.raw.ink, .22)), n = Math.ceil(w / (12 * S));
+  for (let i = 0; i < n; i++) { const z = R(i, 1), y = top + 8 * S + z * (deep - 10 * S), span = w * 1.2, x = (R(i, 3) * span + t * (2 + 7 * z) * S) % span - w * .1; c.fillStyle = i % 3 ? pale : dark; lens(c, x, y, (7 + 26 * z) * S, (.7 + z) * S); }
+  // The sun's path across it, or the moon's.
+  if (clear) { const X = v.dark > .5 ? w * .74 : w * (v.sun ? v.sun[0] : .18 + .64 * v.mood); c.fillStyle = css(mix(I.raw.hor, [255, 246, 214], .5)); c.globalAlpha = v.dark > .5 ? .5 : .85; for (let i = 0; i < 9; i++) lens(c, X + (R(i, 6) - .5) * (8 + i * 4) * S + Math.sin(t * .9 + i * 2) * 2 * S, top + (6 + i * i * .62) * S, (5 + i * 2.2) * S, 1.1 * S); c.globalAlpha = 1; }
+  // Two sails, when it's weather for them.
+  if (!['storm', 'blizzard', 'fog', 'dust'].includes(v.sky)) for (const [at, y, z] of [[.2, .2, .8], [.58, .42, 1.15]]) {
+    const k = z * S * clamp((out / S - 60) / 60, 0, 1), X = (west ? e - out * at : e + out * at) + Math.sin(t * .05 + at * 9) * 5 * S, Y = top + deep * y; if (k < .05) continue;
+    c.fillStyle = I.ink; lens(c, X, Y + 3.6 * k, 12 * k, -3 * k); c.fillStyle = I.canvas; c.beginPath(); c.moveTo(X, Y - 20 * k); c.lineTo(X - 9 * k, Y - k); c.lineTo(X, Y - k); c.closePath(); c.fill(); c.fillStyle = I.canvasS; c.beginPath(); c.moveTo(X + 1.5 * k, Y - 16 * k); c.lineTo(X + 8 * k, Y - k); c.lineTo(X + 1.5 * k, Y - k); c.closePath(); c.fill();
+  }
+  c.restore();
+}
+// The far range: faceted peaks where the map has mountains near, a long low line where it doesn't. Near the sea the peaks
+// stand lower, and there's a headland that comes down to it.
 function range(c, w, h, v, I, S, gy) {
-  const base = gy * .93, tall = v.relief * gy * .62, off = v.scroll * .12 * S;
+  const base = gy * .93, tall = v.relief * gy * .62, off = v.scroll * .12 * S, from = inland(v, w, S);
   if (v.relief > .16) {
     for (const [layer, col, colS, k] of [[0, css(mix(I.raw.far, I.raw.hor, .5)), css(mix(I.raw.farS, I.raw.hor, .5)), 1.12], [1, I.far, I.farS, .8]]) {
       const gap = 92 * S, o = off * (layer ? 1 : .6), i0 = Math.floor(o / gap) - 3, i1 = Math.ceil((o + w) / gap) + 3;
       for (let i = i0; i <= i1; i++) {
-        const X = i * gap + (R(i, 21 + layer) - .5) * gap * .8 - o, ht = tall * k * (.5 + R(i, 31 + layer) * .5), W2 = ht * (.85 + R(i, 41 + layer) * .5) + 26 * S; peak(c, X, base, W2, ht, col, colS, i * 7 + layer, v, I, S);
+        const X = i * gap + (R(i, 21 + layer) - .5) * gap * .8 - o, ht = tall * k * (.5 + R(i, 31 + layer) * .5), W2 = ht * (.85 + R(i, 41 + layer) * .5) + 26 * S, k2 = clamp((from(X) - W2 / S - 30) / 90, 0, 1); if (k2 > .05) peak(c, X, base, W2 * (.4 + .6 * k2), ht * k2, col, colS, i * 7 + layer, v, I, S);
       }
     }
   }
-  c.fillStyle = css(mix(I.raw.far, I.raw.hor, v.relief > .16 ? .12 : .38)); wave(c, w, base + 2, x => base - (8 + 13 * nz(x + off * 1.6, 130 * S, 3)) * S * (1 + v.rough), h, 8);
+  if (from(0) < 9999) { const e = shore(v, w, S), d = v.west >= v.east ? S : -S, a = css(mix(I.raw.far, I.raw.hor, .3)), b = css(mix(I.raw.farS, I.raw.hor, .3)); peak(c, e + 178 * d, base + 4 * S, 96 * S, 44 * S, a, b, 5, v, I, S); peak(c, e + 97 * d, base + 7 * S, 78 * S, 64 * S, a, b, 3, v, I, S); }
+  c.fillStyle = css(mix(I.raw.far, I.raw.hor, v.relief > .16 ? .12 : .38)); wave(c, w, base + 2, x => { const d = from(x), y = base - (8 + 13 * nz(x + off * 1.6, 130 * S, 3)) * S * (1 + v.rough); return d > 72 ? y : lerp(gy + 3 * S, y, rise(d, 72)); }, h, 8);
 }
 function peak(c, X, base, W2, ht, col, colS, seed, v, I, S) {
   const lean = (R(seed, 1) - .5) * W2 * .35, top = base - ht, L = [], Rt = [];
@@ -130,14 +153,14 @@ const TREES = { [B.TAIGA]: ['pine', 1], [B.TRAIN]: ['tall', 1], [B.TFOREST]: ['r
 // Two rows of nearer hills, with what grows on them.
 function hills(c, w, h, v, I, S, gy, k) {
   const par = k ? .42 : .24, off = v.scroll * par * S, base = gy * (k ? 1.0 : .965), amp = (k ? 20 : 34) * S * (.5 + v.rough * 1.1), len = (k ? 150 : 230) * S;
-  const f = x => base - 6 * S - amp * (nz(x + off, len, 11 + k) * .75 + nz(x + off, len * .37, 13 + k) * .25);
+  const from = inland(v, w, S), f = x => { const y = base - 6 * S - amp * (nz(x + off, len, 11 + k) * .75 + nz(x + off, len * .37, 13 + k) * .25), d = from(x) + (k ? 34 : 8); return d > 260 ? y : lerp(gy + 3 * S, y, rise(d, k ? 150 : 210)); };
   c.fillStyle = k ? I.mid2 : I.mid; wave(c, w, base, f, h, 6);
   const [kind, dens] = TREES[v.biome] || ['none', 0]; if (kind === 'none') return;
   const gap = (k ? 17 : 11) * S, i0 = Math.floor(off / gap) - 2, i1 = Math.ceil((off + w) / gap) + 2, sz = (k ? 25 : 14) * S;
   const col = k ? css(mix(I.raw.mid2, I.raw.ink, .42)) : css(mix(I.raw.mid2, I.raw.mid, .2)), lit = k ? css(mix(I.raw.mid2, I.raw.ink, .12)) : css(mix(I.raw.mid2, I.raw.mid, .55));
   for (let i = i0; i <= i1; i++) {
     const clump = nz(i * gap, 260 * S, 23 + k); if (R(i, 61 + k) > dens * (.45 + clump)) continue;
-    const X = i * gap + (R(i, 62 + k) - .5) * gap - off, s = sz * (.75 + R(i, 63 + k) * .6); plant(c, kind, X, f(clamp(X, 0, w)) + 3 * S, s, col, lit, i, v);
+    const X = i * gap + (R(i, 62 + k) - .5) * gap - off, s = sz * (.75 + R(i, 63 + k) * .6) * clamp((from(X) + (k ? 10 : -18)) / 40, 0, 1); if (s > S) plant(c, kind, X, f(clamp(X, 0, w)) + 3 * S, s, col, lit, i, v);
   }
 }
 export function plant(c, kind, x, y, s, col, lit, seed, v) {
@@ -270,4 +293,4 @@ function grain(c, w, h) {
   if (!paper) { const n = 160, k = document.createElement('canvas'); k.width = k.height = n; const x = k.getContext('2d'), d = x.createImageData(n, n); for (let i = 0; i < n * n; i++) { const r = R(i, 7), q = r > .93 ? 255 : r < .07 ? 0 : 128; d.data[i * 4] = d.data[i * 4 + 1] = d.data[i * 4 + 2] = q; d.data[i * 4 + 3] = q === 128 ? 0 : 17; } x.putImageData(d, 0, 0); paper = k; }
   c.fillStyle = c.createPattern(paper, 'repeat'); c.fillRect(0, 0, w, h);
 }
-export { inkFor, sky, range, hills, ground, front, air, grain };
+export { inkFor, sky, land, ground, front, air, grain };
