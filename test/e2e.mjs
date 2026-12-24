@@ -623,11 +623,17 @@ await p.context().close();
 for (const width of [360, 390]) {
   p = await another({}, { viewport: { width, height: 700 } });
   await onTheTrail(p);
-  const cut = await p.evaluate(() => { const { g, G } = axle, out = []; g.party[2].name = 'Clementine'; for (const ail of Object.keys(G.AILMENTS)) { G.sicken(g, g.party[2], ail); axle.place(); const [b, s] = document.querySelectorAll('.party li')[2].querySelectorAll('b, span'); if (b.scrollWidth > b.clientWidth) out.push(b.textContent); if (!s.textContent.includes(' ') && (s.scrollWidth > s.clientWidth || s.offsetHeight > 24)) out.push(s.textContent); } return out; });
+  const cut = await p.evaluate(() => { const { g, G } = axle, out = []; g.party[2].name = 'Clementine'; for (const ail of Object.keys(G.AILMENTS)) { G.sicken(g, g.party[2], ail); axle.place(); const [b, s] = document.querySelectorAll('.party li')[2].querySelectorAll('b, span'); if (b.scrollWidth > b.clientWidth) out.push(b.textContent); if (!s.firstChild.textContent.includes(' ') && (s.scrollWidth > s.clientWidth || s.offsetHeight > 24)) out.push(s.textContent); } return out; });
   assert.deepEqual(cut, [], `cut short or broken over two lines at ${width}`);
   await p.context().close();
 }
 
+// How they are is said as well as the illness, to somebody who can't see the bar. In a high-contrast mode the bars, the
+// buttons' edges and what has been chosen are still there to see.
+p = await another({}, { viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false, forcedColors: 'active' }); await onTheTrail(p);
+await p.evaluate(() => { const { g, G } = axle; G.sicken(g, g.party[1], 'dysentery'); g.party[1].hp = 7; axle.place(); }); assert.equal(await p.locator('.party li').nth(1).textContent(), 'BurlDysentery, in very poor health');
+const shade = (what, k) => p.locator(what).first().evaluate((e, k) => getComputedStyle(e)[k], k); assert.notEqual(await shade('.bar i', 'backgroundColor'), await shade('body', 'backgroundColor')); assert.equal(await shade('.bar i.low', 'backgroundColor'), await shade('.bar i', 'backgroundColor')); for (const e of ['.bar', '.way', '.trail .go', '#b-map']) assert.equal(await shade(e, 'borderTopWidth'), '1px', `${e} has no edge`);
+await press('Wagon', p); assert.notEqual(await shade('.seg button[aria-pressed="true"]', 'backgroundColor'), await shade('.seg button[aria-pressed="false"]', 'backgroundColor')); await p.context().close();
 // The map and the menu stop a camp and the wagon while they are open, and both go on afterwards. So does How it works,
 // opened from the menu.
 p = await another();

@@ -7,7 +7,7 @@
    country changes, and everything on it is cream. */
 :root { --foot: calc(18px + env(safe-area-inset-bottom)); --ink: #1c383c; --ink2: #2b484b; --cream: #fbf1da; --dim: #cfc9b4; --hot: #f08a5c; color-scheme: dark; }
 * { box-sizing: border-box; margin: 0; }
-#live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#live, .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* only there to be read out */
 h1:focus, h2:focus, h3:focus, p:focus { outline: none; }
 [hidden] { display: none !important; }
 html, body { height: 100%; overscroll-behavior: none; }
@@ -61,11 +61,12 @@ button.link { background: none; text-decoration: underline; text-underline-offse
 
 /* who's who, and how they are */
 .party { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: min(9px, 1.6cqw); list-style: none; padding: 0; margin-block: 12px; }
-.party li { font-size: 16px; line-height: 1.15; min-width: 0; }
+.party li { position: relative; font-size: 16px; line-height: 1.15; min-width: 0; }
 .party b { display: block; font-weight: 600; font-size: clamp(12px, 18.5cqw / var(--em), 16px); letter-spacing: var(--set); line-height: 1.15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.party span { font-size: clamp(11.5px, 3.8cqw, 14.5px); letter-spacing: -.02em; color: var(--dim); display: block; } /* every illness on one line, down to a 360 px phone */
+.party li > span { font-size: clamp(11.5px, 3.8cqw, 14.5px); letter-spacing: -.02em; color: var(--dim); display: block; } /* every illness on one line, down to a 360 px phone */
 .party .ill { color: #ffc3a3; }
-.party .gone { opacity: .55; } .party .gone b { text-decoration: line-through; }
+.party .gone { opacity: .75; } .party .gone b { text-decoration: line-through; }
+.bar, .way { outline: 1px solid #cfc9b48c; } /* so that the empty end shows */
 .bar { height: 6px; background: var(--ink2); margin: 5px 0 4px; } .bar i { display: block; height: 100%; background: var(--cream); } .bar i.low { background: var(--hot); }
 .where { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; } .where h2 { margin: 0; font-size: 35px; } .where .big { font-size: 27px; white-space: nowrap; }
 .way { height: 8px; background: var(--ink2); margin: 5px auto 0; position: relative; } .way i { position: absolute; inset: 0 0 0 auto; background: var(--cream); }
@@ -81,7 +82,7 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: lining-num
 .purse { padding: 10px 0 calc(10px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 14px; } .purse .big { font-size: 31px; white-space: nowrap; } .purse .why { flex: 1; margin: 0; line-height: 1.2; } .purse button { width: auto; text-align: center; padding-inline: 22px; }
 .score { display: grid; gap: 5px; margin: 2px 0 12px; } .score .big { font-size: 44px; color: var(--sun, #f3a35c); } .total td { font-weight: 600; font-size: 21px; }
 .seg { display: flex; gap: 4px; margin-bottom: 4px; } .seg button { text-align: center; padding: 6px 4px; min-height: 46px; line-height: 1.15; } .seg button[aria-pressed="true"] { background: var(--cream); color: var(--ink); font-weight: 600; }
-.names { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } input[type=text], input[type=number], textarea, select { display: block; width: 100%; min-height: 48px; border: 0; border-radius: 3px; background: var(--ink2); color: var(--cream); padding: 8px 12px; font-size: 18px; } ::placeholder { color: var(--dim); opacity: .8; } textarea { height: 50dvh; resize: none; }
+.names { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } input[type=text], input[type=number], textarea, select { display: block; width: 100%; min-height: 48px; border: 0; border-radius: 3px; background: var(--ink2); color: var(--cream); padding: 8px 12px; font-size: 18px; } ::placeholder { color: var(--dim); opacity: 1; } textarea { height: 50dvh; resize: none; }
 label { display: block; font-size: 16px; color: var(--dim); }
 .board { background: #e9d3a6; color: #37291c; padding: 20px 18px 18px; text-align: center; border-radius: 46px 46px 2px 2px; margin: 4px auto 14px; max-width: 390px; } .board b { font: 400 34px/1 "League Gothic", sans-serif; text-transform: uppercase; display: block; margin-bottom: 7px; overflow-wrap: anywhere; } .board span { font-style: italic; overflow-wrap: anywhere; }
 #panel > .board, #panel > .board + input { max-width: 390px; } .board + input { margin-bottom: 6px; }
@@ -110,4 +111,9 @@ label { display: block; font-size: 16px; color: var(--dim); }
 }
 /* On a phone the buttons on the trail are at the foot however little there is to say, so Stop is always in one place. */
 @media (max-width: 599px), (max-height: 520px) and (orientation: landscape) { .trail { min-height: 100%; display: flex; flex-direction: column; } .trail > :first-child { flex: 1; } }
+/* High contrast, as Windows has it: the system's own colors, so what was only a color needs an edge or a fill. */
+@media (forced-colors: active) {
+  button, .bar, .way, .board, .n-way, input[type=text], input[type=number], textarea { border: 1px solid; } button.link { border: 0; } button:disabled, .step button[aria-disabled="true"] { opacity: 1; color: GrayText; }
+  .bar, .way { outline: 0; box-sizing: content-box; } .bar i, .bar i.low, .way i { forced-color-adjust: none; background: CanvasText; } .seg button[aria-pressed="true"], .ways button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+}
 @media (prefers-reduced-motion: reduce) { body, .acts, .purse { transition: none; } }
