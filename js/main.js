@@ -36,7 +36,7 @@ let kept = true; const UNKEPT = 'This browser isn’t keeping your crossing. It 
 // The crossing under way, or a finished one until it is left, so the page can close on the ending and open on it again.
 // The record book is written with the save that has the ending in it, and only then, so no crossing is in it twice.
 const save = () => { if (!g || elsewhere()) return; if (g.over && !g.booked) { g.booked = 1; enter(); } kept = keep(SAVE, g); if (kept) mine = onDisk(); };
-const leave = () => { if (onDisk() === mine) keep(SAVE, null); g = null; };
+const leave = () => { if (onDisk() === mine) keep(SAVE, null); g = null; view = titleView(); dress(view); }; // its last town and its sea go with it
 // The same crossing can be open in two windows, and the one left behind mustn't write over the other. `mine` is what this
 // page last read or wrote. Anything else there came from another window: nothing is written, and the screen says so.
 let mine = null; const onDisk = () => { try { return localStorage.getItem(SAVE); } catch { return mine; } };

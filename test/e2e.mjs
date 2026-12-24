@@ -351,6 +351,7 @@ assert.match(await keptBy(p, 'graves'), /Burl heard the sea.*Clem heard the sea/
 assert.match(await onScreen(p), /at last.*Score [\d,]+.*in the record book, behind .*You reached the western sea.*3 in \w+ health, \d00 each.*Trail 77\./is);
 const same = () => p.evaluate(() => [axle.g.seed, axle.g.shape]), crossed = await same();
 await p.locator('#panel button', { hasText: 'Cross this country again', has: p.locator('text=Your boards are still there') }).click();
+assert.deepEqual(await p.evaluate(() => { const v = axle.view; return [v.stop, v.west, v.grave].map(Boolean); }), [false, false, false], 'the town you reached and its sea are still in the picture, and walk along');
 await press('Banker', p); assert.equal(await p.locator('input[aria-label="Trail number"]').count(), 0, 'a trail number was asked for when the country was already chosen');
 await press('To the outfitter', p); await p.waitForFunction(() => axle.g && axle.mode === 'shop', null, { timeout: 30000 });
 assert.deepEqual(await same(), crossed, 'crossing it again went to another country');
