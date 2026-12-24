@@ -489,6 +489,19 @@ const alike = Math.max(...[-2, -1, 0, 1, 2].flatMap(dx => [-2, -1, 0, 1, 2].map(
 assert.ok(alike > .8, `the map lost its place when the phone was turned (${alike.toFixed(2)} of the middle is the same)`);
 await p.mouse.move(400, 200); await p.mouse.down(); await p.mouse.move(300, 220, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(100); assert.notDeepEqual(await core(), turned, 'the map can’t be dragged');
 await p.context().close();
+// Back closes whichever sheet is open and leaves the game where it was. Closing one any other way leaves nothing behind for
+// Back to trip over, however often it's done, and a sheet opened from another shares its place.
+p = await another();
+await p.goto(base + '?before'); await p.goto(base); await p.waitForFunction(() => window.axle);
+const where = () => p.evaluate(() => [location.href, axle.mode, axle.g ? axle.g.day : -1, document.querySelector('#sheet').hidden]), back = async what => { const was = await where(); await p.waitForFunction(() => !document.querySelector('#sheet').hidden); await p.goBack(); await p.waitForTimeout(80); const is = await where(); assert.deepEqual(is, [...was.slice(0, 3), true], `Back on ${what} did more, or less, than close it`); };
+await press('How it works', p); await back('How it works'); await press('Record book', p); await back('the record book');
+await onTheTrail(p); await p.locator('#b-map').click(); await back('the map'); await press('Wagon', p); await back('the wagon'); await p.locator('#b-menu').click(); await back('the menu');
+await p.locator('#b-menu').click(); await press('How it works', p); await p.waitForTimeout(80); await back('How it works, from the menu');
+await p.locator('#b-map').click(); await press('Close', p); await p.waitForTimeout(80); const long = await p.evaluate(() => history.length);
+for (let k = 0; k < 10; k++) { await p.locator('#b-map').click(); await (k % 2 ? press('Close', p) : p.keyboard.press('Escape')); await p.waitForTimeout(40); }
+assert.equal(await p.evaluate(() => history.length), long, 'every sheet left something behind in the history'); assert.equal((await where())[3], true);
+await p.goBack(); await p.waitForTimeout(200); assert.match(p.url(), /\?before$/, 'with no sheet open, Back should leave');
+await p.context().close();
 // Medicine can be given at a stop, from the same sheet as on the trail, and the stop shows it when that closes.
 p = await another();
 await begin(p, 77, 'banker'); await outfit(p);

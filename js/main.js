@@ -293,11 +293,21 @@ function inCamp() {
     if (!camping.left) return breakCamp(); G.tick(g, { rest: true }); camping.left--; save(); fill(); timer = setTimeout(step, 720);
   }; timer = setTimeout(step, 700);
 }
-function openSheet(head, ...kids) { put(sheet, h('div.top', {}, h('h2', {}, head), h('button', { onclick: closeSheet }, 'Close')), ...kids); sheet.hidden = false; sheet.querySelector('button').focus(); }
+function openSheet(head, ...kids) { put(sheet, h('div.top', {}, h('h2', {}, head), h('button', { onclick: closeSheet }, 'Close')), ...kids); sheet.hidden = false; sheet.querySelector('button').focus(); enterSheet(); }
+// Back closes an open sheet, as it would in any app. The sheet has an entry in the page's history, one however many
+// sheets are opened from it, and closing it any other way uses that entry up.
+const inSheet = () => { try { return !!history.state?.sheet; } catch { return false; } };
+function enterSheet() { if (inSheet()) return; try { if (history.state?.__edgeGuard && guard.adopt()) history.replaceState({ sheet: 1 }, ''); else history.pushState({ sheet: 1 }, ''); } catch { /* framed */ } }
+let stepping = false; const leaveSheet = () => setTimeout(() => { if (sheet.hidden && inSheet()) { stepping = true; history.back(); } }); // not if another has opened in its place
+addEventListener('popstate', () => {
+  if (stepping) { stepping = false; if (!sheet.hidden) enterSheet(); return; } // our own step, unless a sheet opened meanwhile
+  if (sheet.hidden) return leaveSheet(); // on past an entry with no sheet to go with it
+  if (inSheet()) return; if (guard.slip()) return enterSheet(); closeSheet(); // a swipe across the map isn't a Back
+});
 // Once a sheet that stopped the game is closed: the wagon rolls on if it was rolling, a camp goes on with the days left of
 // it, and anything that had just happened is shown.
 const carryOn = was => { if (mode === 'rest') inCamp(); else if (mode === 'trail' && (was || g.pend.length || g.over)) play(); };
-let onClose = null; function closeSheet() { sheet.hidden = true; sheet.replaceChildren(); const f = onClose; onClose = null; if (f) f(); }
+let onClose = null; function closeSheet() { sheet.hidden = true; sheet.replaceChildren(); const f = onClose; onClose = null; if (f) f(); leaveSheet(); }
 function wagonSheet() {
   const box = h('div.in', {}), seg = (names, cur, set) => h('div.seg', {}, names.map((n, k) => h('button', { 'aria-pressed': String(k === cur), onclick: () => { set(k); save(); fill(); } }, n[0])));
   const fill = () => put(box, h('h3', { style: 'margin-top:0' }, 'Pace'), seg(G.PACES, g.pace, k => { g.pace = k; }), h('p.dim', {}, ['Easiest on people and oxen. The usual way to arrive.', 'About a quarter faster. It wears down people and oxen.', 'Three days’ miles in two, while it lasts. People get ill and oxen lie down.'][g.pace]), h('h3', {}, 'Meals'), seg(G.RATIONS, g.rations, k => { g.rations = k; }), h('p.dim', {}, `${Math.round(G.dailyFood(g))} lb a day. ${['Keeps people well.', 'They’ll manage, and mention it.', 'Not for long.'][g.rations]}`),
@@ -380,7 +390,7 @@ function readLink() {
   } catch { cut = true; }
 }
 addEventListener('hashchange', () => { readLink(); if ((incoming || cut) && (mode === 'title' || !g)) title(); });
-guardEdges({ surfaces: [scene, mapCanvas] });
+const guard = guardEdges({ surfaces: [scene, mapCanvas] }); if (inSheet()) history.replaceState(null, ''); // reloaded with a sheet open
 readLink(); title(); requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && window.self === window.top) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 // For the tests and the screenshots.
