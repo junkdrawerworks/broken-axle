@@ -343,7 +343,7 @@ p = await another();
 await nearlyThere(p);
 await p.evaluate(() => { for (const k of [1, 2]) Object.assign(axle.g.party[k], { hp: .1, ail: 'cholera', left: 5, bad: 4 }); });
 await roll(p);
-for (const who of ['Burl', 'Clem']) { await p.waitForSelector(`text=${who} has died of cholera`, { timeout: 6000 }); await p.fill('#panel input', `${who} heard the sea`); await p.waitForTimeout(300); await p.keyboard.press('Enter'); }
+for (const who of ['Burl', 'Clem']) { await p.waitForSelector(`text=${who} has died of cholera`, { timeout: 6000 }); await p.fill('#panel input', `${who} heard the sea`); await p.waitForTimeout(700); await press(/Bury them|Leave the board/, p); } // a death that comes up by itself takes no taps for its first 600 ms
 assert.match(await onScreen(p), /at last.*Left beside the trail: Burl and Clem/s);
 assert.match(await keptBy(p, 'graves'), /Burl heard the sea.*Clem heard the sea/);
 await p.context().close();
@@ -427,6 +427,31 @@ for (const [width, height] of [[360, 640], [844, 390]]) {
   await p.evaluate(() => { axle.pause(); axle.g.pend = []; axle.G.die(axle.g, axle.g.party[1], 'typhoid'); axle.place(); }); await sees('a death', 'Bury them');
   await p.context().close();
 }
+// With the keyboard up. Enter goes from one name to the next, and a tapped name is selected, so typing replaces it. On the
+// board Enter only puts the keyboard away. It counts the last of the 60 letters.
+p = await another();
+await press('Set out across', p); await press('Banker', p);
+const names = p.locator('.names input'), focused = () => p.evaluate(() => [...document.querySelectorAll('.names input')].indexOf(document.activeElement));
+await names.nth(0).tap(); await p.waitForTimeout(60); await p.keyboard.type('Bess'); await p.keyboard.press('Enter');
+assert.equal(await focused(), 1, 'Enter did not go to the next name'); await p.waitForTimeout(60); await p.keyboard.type('Gil');
+assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.names input')].slice(0, 2).map(i => i.value)), ['Bess', 'Gil'], 'typing did not replace the names');
+await names.nth(4).focus(); await p.keyboard.press('Enter'); assert.equal(await focused(), -1, 'Enter on the last name should put the keyboard away');
+await onTheTrail(p);
+await p.evaluate(() => { axle.G.die(axle.g, axle.g.party[1], 'typhoid'); axle.pause(); axle.place(); });
+await p.locator('#panel input').tap(); await p.waitForTimeout(300); await p.keyboard.type('Sang flat'); await p.keyboard.press('Enter'); await p.waitForTimeout(100);
+assert.deepEqual(await p.evaluate(() => [document.activeElement.tagName, document.querySelector('.board span').textContent, axle.g.graves[0].done ?? 0]), ['BODY', 'Sang flat', 0], 'Enter on the board should put the keyboard away and bury nobody');
+await p.fill('#panel input', 'x'.repeat(57)); assert.match(await onScreen(p), /Room for 3 more letters/);
+await p.context().close();
+// Medicine can be given at a stop, from the same sheet as on the trail, and the stop shows it when that closes.
+p = await another();
+await begin(p, 77, 'banker'); await outfit(p);
+await p.evaluate(() => { const { g, G } = axle; Object.assign(g.party[1], { ail: 'fever', left: 5, bad: .8 }); Object.assign(g.party[3], { ail: 'leg', left: 20, bad: 3 }); axle.place(); });
+await p.locator('#panel button', { hasText: 'Dot could use medicine' }).tap();
+await press('Give Dot medicine', p); assert.equal(await p.evaluate(() => axle.g.medicine), 3);
+await press('Hard', p); await press('Close', p);
+assert.match(await onScreen(p), /Burl could use medicine/, 'the stop did not change when the wagon was closed'); assert.equal(await p.evaluate(() => axle.g.pace), 1);
+await p.evaluate(() => { axle.g.medicine = 0; axle.place(); }); assert.doesNotMatch(await onScreen(p), /could use medicine/, 'medicine was suggested with none in the wagon');
+await p.context().close();
 // Under the party, an illness is on one line and a long name is shown in full.
 for (const width of [360, 390]) {
   p = await another({}, { viewport: { width, height: 700 } });

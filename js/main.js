@@ -28,7 +28,7 @@ const put = (el, ...kids) => el.replaceChildren(...kids.flat(9).filter(Boolean))
   if (had && head) { head.tabIndex = -1; head.focus({ preventScroll: true }); } // the heading, not a button: a Space meant for the last screen mustn't answer this one
 };
 const calm = matchMedia('(prefers-reduced-motion: reduce)'); let shownAt = 0
-const acts = (...kids) => h(kids[0].matches('.link') ? 'div.acts.pair' : 'div.acts', {}, ...kids); // the buttons that stay at the foot of the panel, with the way back beside them if there is one
+const acts = (...kids) => h(kids[0].matches('.link') ? 'div.acts.back' : 'div.acts', {}, ...kids); // the buttons that stay at the foot of the panel, with the way back beside them if there is one
 const plural = (n, a, b = a + 's') => `${fmtInt(n)} ${n === 1 ? a : b}`;
 
 let g = null, view = null, mode = 'title', running = false, timer = 0, prefs = load(PREFS, null), incoming = null, cut = false; if (!isMap(prefs)) prefs = { sound: true }; if (!Array.isArray(prefs.names) || prefs.names.length !== 5) delete prefs.names; setSound(prefs.sound);
@@ -115,10 +115,12 @@ function setup(o) {
   show(h('h2', {}, 'What did you do before this?'), h('p.dim', {}, 'The less money you start with, the more the crossing is worth.'), h('div.opts.two', {}, Object.entries(G.TRADES).map(([k, t]) => btn(t.label, () => who({ ...o, job: k }), { hint: `${t.blurb} Score ×${t.times}.` }))), back);
 }
 function who(o) {
-  const prev = prefs.names || five(), ins = prev.map((n, i) => h('input', { type: 'text', value: n, maxLength: 12, 'aria-label': i ? `Traveler ${i + 1}` : 'You', autocomplete: 'off', spellcheck: false })); let month = 4;
+  // Tapping a name selects it, so typing puts another in its place, and Enter goes to the next one.
+  const prev = prefs.names || five(), ins = prev.map((n, i) => h('input', { type: 'text', value: n, maxLength: 12, 'aria-label': i ? `Traveler ${i + 1}` : 'You', autocomplete: 'off', autocapitalize: 'words', enterKeyHint: i < 4 ? 'next' : 'done', onfocus: e => { const x = e.target; setTimeout(() => x.select()); }, onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); i < 4 ? ins[i + 1].focus() : e.target.blur(); } } })); let month = 4;
+  for (const x of ins) for (const k of ['autocorrect', 'spellcheck']) x.setAttribute(k, k === 'spellcheck' ? 'false' : 'off'); // no phone should make Dot into Dog
   const seg = h('div.seg', {}, [[3, 'March'], [4, 'April'], [5, 'May'], [6, 'June'], [7, 'July']].map(([m, n]) => h('button', { 'aria-pressed': String(m === month), onclick: e => { month = m; for (const b of seg.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); say.textContent = SAY[m]; } }, n)));
   const SAY = { 3: 'Cold and muddy at first, with time to spare before winter.', 4: 'When most people go. High rivers, good grass after.', 5: 'Rivers are dropping. You’ll want to keep moving.', 6: 'Easy going until autumn catches up with you.', 7: 'You’ll meet winter somewhere, probably on a hill.' }, say = h('p.dim', { style: 'margin-top:6px' }, SAY[4]);
-  const under = saved(), num = h('input', { type: 'number', min: 1, max: 9999999, inputMode: 'numeric', placeholder: 'Any', 'aria-label': 'Trail number', onkeydown: e => { if (e.key === 'Enter') set(); }, oninput: () => { bad.textContent = ''; } }), bad = h('p.why', { role: 'alert' });
+  const under = saved(), num = h('input', { type: 'number', min: 1, max: 9999999, inputMode: 'numeric', enterKeyHint: 'go', placeholder: 'Any', 'aria-label': 'Trail number', onkeydown: e => { if (e.key === 'Enter') set(); }, oninput: () => { bad.textContent = ''; } }), bad = h('p.why', { role: 'alert' });
   // A number means the same trail for everybody, so one that isn't a trail's is asked for again, not made into another.
   const asked = () => (!num.value && !num.validity.badInput ? 0 : /^\d+$/.test(num.value) && +num.value >= 1 && +num.value <= 9999999 ? +num.value : -1);
   const set = () => { if (asked() < 0) { bad.textContent = 'A trail number is a whole number from 1 to 9,999,999.'; num.focus(); return; } const seen = new Set(), names = ins.map((x, i) => { let n = x.value.trim() || prev[i] || NAMES[i]; while (seen.has(n)) n += ' II'.slice(0, 3); seen.add(n); return n; }); prefs.names = names; keep(PREFS, prefs); begin({ ...o, names, month, seed: o.seed || asked() || (Math.random() * 900000 | 0) + 1000 }); };
@@ -144,9 +146,9 @@ function place() { // whichever screen the game is at
   if (g.pend.length) return event(); if (g.leg) return trailScreen(); return stopScreen();
 }
 function stopScreen() {
-  pause(); mode = 'stop'; chrome(); const s = T.stops[g.at], sells = G.shop(g), start = G.atStart(g), look1 = s.kind === 'landmark' && !(g.looked || []).includes(g.at);
+  pause(); mode = 'stop'; chrome(); const s = T.stops[g.at], sells = G.shop(g), start = G.atStart(g), look1 = s.kind === 'landmark' && !(g.looked || []).includes(g.at), worst = G.alive(g).filter(p => p.ail && !p.dosed).sort((a, b) => G.howBad(g, b) - G.howBad(g, a))[0];
   show(h('h2', {}, s.name), h('p.dim', { style: 'margin-top:-4px' }, Q.subtitle(s), '.'), h('p', {}, Q.describeStop(g)), partyRow(), stores(),
-    h('div.opts.two', {}, btn(start ? 'Choose a way west' : 'Choose the way on', ways, { go: 1, hint: g.oxen ? '' : 'You need oxen first', off: !g.oxen && !!sells }), look1 && btn('Look around', () => note(s.name, Q.explore(g), place, lastLine()), { hint: { ruin: 'It may pay off. Somebody may get hurt', cave: 'It may pay off. Somebody may fall ill' }[s.sub] }), sells && btn(start ? 'Outfitter' : 'Buy supplies', shop, { hint: `$${Math.floor(g.money)} left` }), btn('Ask about the road', talkScreen), btn('Rest here', restScreen, { hint: G.feel(g) < 60 ? 'Everyone is run down' : '' }), !sells && btn('Hunt', huntScreen, { hint: `${plural(g.bullets, 'bullet')}`, off: !g.bullets })));
+    h('div.opts.two', {}, btn(start ? 'Choose a way west' : 'Choose the way on', ways, { go: 1, hint: g.oxen ? '' : 'You need oxen first', off: !g.oxen && !!sells }), look1 && btn('Look around', () => note(s.name, Q.explore(g), place, lastLine()), { hint: { ruin: 'It may pay off. Somebody may get hurt', cave: 'It may pay off. Somebody may fall ill' }[s.sub] }), sells && btn(start ? 'Outfitter' : 'Buy supplies', shop, { hint: `$${Math.floor(g.money)} left` }), btn('Ask about the road', talkScreen), h('div.pair', {}, btn('Rest here', restScreen, { hint: G.feel(g) < 60 ? 'Everyone is run down' : '' }), btn('Wagon', wagonSheet, { hint: worst && g.medicine ? `${worst.name} could use medicine` : '' })), !sells && btn('Hunt', huntScreen, { hint: `${plural(g.bullets, 'bullet')}`, off: !g.bullets })));
 }
 function talkScreen() { show(h('h2', {}, 'What people say'), h('div.talk', {}, Q.talk(g).map(t => h('p', {}, h('b', {}, t.who[0].toUpperCase() + t.who.slice(1) + ': '), t.t))), h('div.opts', {}, btn('Back', stopScreen, { go: 1 }))); save(); }
 const WARES = { food: ['Food', 'lb'], oxen: ['Oxen', ''], clothes: ['Clothes', ''], bullets: ['Bullets', ''], wheels: ['Spare wheels', ''], axles: ['Spare axles', ''], tongues: ['Spare tongues', ''], medicine: ['Medicine', ''] };
@@ -243,12 +245,13 @@ const lastLine = () => g.log[g.log.length - 1][3]; // what the last thing in the
 function note(head, text, then, line) { mode = 'event'; chrome(); show(head && h('h2', {}, head), h('p', { style: 'font-size:20px' }, text), line && h('p.dim.line', {}, line), h('div.opts', {}, btn('Go on', then, { go: 1 }))); panel.querySelector('button').focus({ preventScroll: true }); save(); }
 function deathScreen(d) {
   sfx.death(); const grave = g.graves.find(q => q.n === d.who && !q.done) || g.graves[g.graves.length - 1], said = h('span', {}, grave.e || '\u00a0'); // the words are kept as they are typed
-  const inp = h('input', { type: 'text', maxLength: 60, value: grave.e, placeholder: 'What should the board say?', 'aria-label': 'What should the board say?', autocomplete: 'off', enterKeyHint: 'done', oninput: () => { said.textContent = inp.value || '\u00a0'; grave.e = inp.value; save(); }, onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) bury(); } });
+  const inp = h('input', { type: 'text', maxLength: 60, value: grave.e, placeholder: 'What should the board say?', 'aria-label': 'What should the board say?', autocomplete: 'off', enterKeyHint: 'done', oninput: () => { said.textContent = inp.value || '\u00a0'; grave.e = inp.value; save(); count(); },
+    onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) inp.blur(); } }), room = h('p.dim.small', { style: 'text-align:center;margin-bottom:4px' }), count = () => { const n = 60 - inp.value.length; room.textContent = n > 15 ? '' : n ? `Room for ${plural(n, 'more letter')}` : 'The board is full'; room.hidden = n > 15; }; // Enter puts the keyboard away, to read the board before leaving it
   const bury = () => {
     if (twice()) return;
     grave.e = inp.value.trim(); grave.done = 1; const all = boards(), key = g.seed + g.shape; if (!Array.isArray(all[key])) all[key] = []; all[key].push({ n: grave.n, e: grave.e, c: grave.c }); all[key] = all[key].slice(-12); const ks = Object.keys(all); if (ks.length > 40) delete all[ks[0]]; keep(GRAVES, all); g.pend.shift(); next();
   };
-  show(h('h2', {}, `${d.who} has died of ${d.cause}`), h('div.board', {}, h('b', {}, d.who), said), inp, acts(h('div.opts', {}, btn(G.alive(g).length ? 'Bury them and go on' : 'Leave the board', bury, { go: 1 }))));
+  show(h('h2', {}, `${d.who} has died of ${d.cause}`), h('div.board', {}, h('b', {}, d.who), said), inp, room, acts(h('div.opts', {}, btn(G.alive(g).length ? 'Bury them and go on' : 'Leave the board', bury, { go: 1 })))); count();
 }
 async function minigame(run) { busy = true; chrome(); $('#app').classList.add('playing'); scene.classList.add('play'); $('#hud').hidden = false; context(scene); const size = () => { context(scene); return sizeOf(scene); }; try { return await run(size); } finally { busy = false; $('#app').classList.remove('playing'); scene.classList.remove('play'); $('#hud').hidden = true; chrome(); } }
 async function float(t, head) {
@@ -295,7 +298,7 @@ function wagonSheet() {
     G.alive(g).some(p => p.ail) && h('div', {}, h('h3', {}, 'The sick'), h('div.opts', { style: 'margin-top:4px' }, G.alive(g).filter(p => p.ail).map(p => btn(`Give ${p.name} medicine`, () => { if (G.dose(g, p)) G.say(g, `Gave ${p.name} medicine.`); save(); fill(); }, { hint: `${G.ailing(g, p)}. ${p.dosed ? 'Already had some' : g.medicine ? `${plural(g.medicine, 'box', 'boxes')} left` : 'No medicine left'}`, off: p.dosed || !g.medicine })))),
     h('h3', {}, 'In the wagon'), h('table', {}, [['Food', `${fmtInt(g.food)} lb`], ['Oxen', `${g.oxen}${g.oxen ? `, ${g.ox > 70 ? 'strong' : g.ox > 40 ? 'tired' : 'worn out'}` : ''}`], ['Sets of clothes', g.clothes], ['Bullets', g.bullets], ['Spare wheels', g.wheels], ['Spare axles', g.axles], ['Spare tongues', g.tongues], ['Medicine', plural(g.medicine, 'box', 'boxes')], ['Money', `$${g.money.toFixed(2)}`]].map(([a, b]) => h('tr', {}, h('td', {}, a), h('td', {}, String(b))))),
     h('h3', {}, 'The journal'), g.log.slice(-14).reverse().map(([d, ...e]) => h('p.small', {}, h('b', {}, `${G.dateOf(g, d).text}. `), told(...e), e[0] && e[2] && h('span.dim', {}, ` ${e[2]}`))));
-  fill(); openSheet('The wagon', box); onClose = () => { if (mode === 'trail') refresh(); };
+  fill(); openSheet('The wagon', box); onClose = () => { if (mode === 'trail') refresh(); else if (mode === 'stop') { const y = panel.scrollTop; stopScreen(); panel.scrollTop = y; } };
 }
 const mapCanvas = h('canvas', { role: 'img' });
 function mapSheet() {
