@@ -37,6 +37,9 @@ const put = (el, ...kids) => el.replaceChildren(...kids.flat(9).filter(Boolean))
   if (mode !== 'trail') $('#live').textContent = [head, first].filter(Boolean).map(e => e.textContent).join('. ') + (line ? ' ' + line.textContent : '');
   if (had && head) { head.tabIndex = -1; head.focus({ preventScroll: true }); } // the heading, not a button: a Space meant for the last screen mustn't answer this one
 };
+// Gives something the focus where it is, without scrolling to it. A heading can only have it this way, not from Tab.
+const focusOn = e => { if (!e) return; if (!e.matches('a, button, input, canvas')) e.tabIndex = -1; e.focus({ preventScroll: true }); };
+const called = (el, label) => [...el.querySelectorAll('button')].find(b => b.firstChild.textContent === label); // a button, by what it says
 const calm = matchMedia('(prefers-reduced-motion: reduce)'); let shownAt = 0
 const acts = (...kids) => h(kids[0].matches('.link') ? 'div.acts.back' : 'div.acts', {}, ...kids); // the buttons that stay at the foot of the panel, with the way back beside them if there is one
 const UPTO5 = ['', 'one', 'two', 'three', 'four', 'five'], plural = (n, a, b = a + 's') => `${fmtInt(n)} ${n === 1 ? a : b}`;
@@ -315,7 +318,8 @@ function inCamp() {
     if (!camping.left) return breakCamp(); G.tick(g, { rest: true }); camping.left--; save(); fill(); timer = setTimeout(step, 720);
   }; timer = setTimeout(step, 700);
 }
-function openSheet(head, ...kids) { put(sheet, h('div.top', {}, h('h2', {}, head), h('button', { onclick: closeSheet }, 'Close')), ...kids); sheet.hidden = false; sheet.querySelector('button').focus(); enterSheet(); }
+// The page behind an open sheet is out of reach, so Tab and a screen reader stay in the sheet.
+function openSheet(head, ...kids) { if (sheet.hidden) opener = document.activeElement; put(sheet, h('div.top', {}, h('h2', { id: 'sheet-name' }, head), h('button', { onclick: closeSheet }, 'Close')), ...kids); sheet.hidden = false; sheet.querySelector('button').focus(); $('#app').inert = true; enterSheet(); }
 // Back closes an open sheet, as it would in any app. The sheet has an entry in the page's history, one however many
 // sheets are opened from it, and closing it any other way uses that entry up.
 const inSheet = () => { try { return !!history.state?.sheet; } catch { return false; } };
@@ -329,14 +333,21 @@ addEventListener('popstate', () => {
 // Once a sheet that stopped the game is closed: the wagon rolls on if it was rolling, a camp goes on with the days left of
 // it, and anything that had just happened is shown.
 const carryOn = was => { if (mode === 'rest') inCamp(); else if (mode === 'trail' && (was || g.pend.length || g.over)) play(); };
-let onClose = null; function closeSheet() { sheet.hidden = true; sheet.replaceChildren(); const f = onClose; onClose = null; if (f) f(); leaveSheet(); }
+let onClose = null, opener = null; // what to do once it is closed, and what had the focus before it was opened
+function closeSheet() {
+  const up = !sheet.hidden, from = opener, f = onClose; opener = onClose = null; sheet.hidden = true; sheet.replaceChildren(); $('#app').inert = false; if (f) f();
+  // The focus goes to the button that keeps the wagon going, or away from the trail back to the button that opened the
+  // sheet. A screen that has come up since has it already.
+  if (up && document.activeElement === document.body) focusOn(mode === 'trail' ? parts.main : from && from !== document.body && from.isConnected ? from : panel.querySelector('h2') || $('#name'));
+  leaveSheet();
+}
 function wagonSheet() {
   const box = h('div.in', {}), seg = (names, cur, set) => h('div.seg', {}, names.map((n, k) => h('button', { 'aria-pressed': String(k === cur), onclick: () => { set(k); save(); fill(); } }, n[0])));
   const fill = () => put(box, h('h3', { style: 'margin-top:0' }, 'Pace'), seg(G.PACES, g.pace, k => { g.pace = k; }), h('p.dim', {}, ['Easiest on people and oxen. The usual way to arrive.', 'About a quarter faster. It wears down people and oxen.', 'Three days’ miles in two, while it lasts. People get ill and oxen lie down.'][g.pace]), h('h3', {}, 'Meals'), seg(G.RATIONS, g.rations, k => { g.rations = k; }), h('p.dim', {}, `${Math.round(G.dailyFood(g))} lb a day. ${['Keeps people well.', 'They’ll manage, and mention it.', 'Not for long.'][g.rations]}`),
     G.alive(g).some(p => p.ail) && h('div', {}, h('h3', {}, 'The sick'), h('div.opts', { style: 'margin-top:4px' }, G.alive(g).filter(p => p.ail).map(p => btn(`Give ${p.name} medicine`, () => { if (G.dose(g, p)) { G.say(g, `Gave ${p.name} medicine.`); sfx.better(); } save(); fill(); }, { hint: `${G.ailing(g, p)}. ${p.dosed ? 'Already had some' : g.medicine ? `${plural(g.medicine, 'box', 'boxes')} left` : 'No medicine left'}`, off: p.dosed || !g.medicine })))),
     h('h3', {}, 'In the wagon'), h('table', {}, [['Food', `${fmtInt(g.food)} lb`], ['Oxen', `${g.oxen}${g.oxen ? `, ${g.ox > 70 ? 'strong' : g.ox > 40 ? 'tired' : 'worn out'}` : ''}`], ['Sets of clothes', g.clothes], ['Bullets', g.bullets], ['Spare wheels', g.wheels], ['Spare axles', g.axles], ['Spare tongues', g.tongues], ['Medicine', plural(g.medicine, 'box', 'boxes')], ['Money', `$${g.money.toFixed(2)}`]].map(([a, b]) => h('tr', {}, h('td', {}, a), h('td', {}, String(b))))),
     h('h3', {}, 'The journal'), g.log.slice(-14).reverse().map(entry));
-  fill(); openSheet('The wagon', box); onClose = () => { if (mode === 'trail') refresh(); else if (mode === 'stop') { const y = panel.scrollTop; stopScreen(); panel.scrollTop = y; } };
+  fill(); openSheet('The wagon', box); onClose = () => { if (mode === 'trail') refresh(); else if (mode === 'stop') { const y = panel.scrollTop; stopScreen(); panel.scrollTop = y; focusOn(called(panel, 'Wagon')); } };
 }
 const mapCanvas = h('canvas', { role: 'img' });
 // Terra Incognita grows the same country from the same number, and has something to say about every town in it. It takes

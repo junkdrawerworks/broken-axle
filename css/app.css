@@ -8,7 +8,7 @@
 :root { --foot: calc(18px + env(safe-area-inset-bottom)); --ink: #1c383c; --ink2: #2b484b; --cream: #fbf1da; --dim: #cfc9b4; --hot: #f08a5c; color-scheme: dark; }
 * { box-sizing: border-box; margin: 0; }
 #live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-h2:focus { outline: none; }
+h1:focus, h2:focus { outline: none; }
 [hidden] { display: none !important; }
 html, body { height: 100%; overscroll-behavior: none; }
 body { background: var(--ink); color: var(--cream); font: 400 18px/1.42 "Zilla Slab", Georgia, serif; transition: background-color 1s; -webkit-text-size-adjust: 100%; }

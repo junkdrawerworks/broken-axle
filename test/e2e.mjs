@@ -539,6 +539,19 @@ for (let k = 0; k < 10; k++) { await p.locator('#b-map').click(); await (k % 2 ?
 assert.equal(await p.evaluate(() => history.length), long, 'every sheet left something behind in the history'); assert.equal((await where())[3], true);
 await p.goBack(); await p.waitForTimeout(200); assert.match(p.url(), /\?before$/, 'with no sheet open, Back should leave');
 await p.context().close();
+// From the keyboard. While a sheet is open nothing behind it can be reached, and it is named by its heading. However it is
+// closed, the focus goes to the trail's main button, or away from the trail back to what opened it.
+p = await another({}, { viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
+const focus = q => q.evaluate(() => { const a = document.activeElement; return a === document.body ? 'the page' : a.getAttribute('aria-label') || (a.firstElementChild || a).textContent; }), hit = async (what, key, q) => { await q.locator(what).focus(); await q.waitForTimeout(300); await q.keyboard.press(key); await q.waitForTimeout(80); };
+await onTheTrail(p);
+for (const [way, close] of [['Escape', () => p.keyboard.press('Escape')], ['Close', () => p.keyboard.press('Enter')], ['Back', () => p.goBack()]]) {
+  await hit('#b-map', 'Enter', p); assert.equal(await p.getByRole('dialog', { name: 'Your map' }).count(), 1, 'the map has no name');
+  for (let k = 0; k < 8; k++) { await p.keyboard.press('Tab'); assert.equal(await p.evaluate(() => document.querySelector('#app').contains(document.activeElement)), false, `Tab ${k + 1} went behind the map, to ${await focus(p)}`); }
+  await p.locator('#sheet button').focus(); await p.waitForTimeout(300); await close(); await p.waitForTimeout(80); assert.equal(await p.isHidden('#sheet'), true); assert.equal(await focus(p), 'Roll out', `the focus after ${way}`);
+}
+await begin(p, 77, 'banker'); await outfit(p); await p.evaluate(() => axle.place());
+for (const [what, name] of [['#b-map', 'Map'], ['#b-menu', 'Menu'], ['#panel button:has-text("Wagon")', 'Wagon']]) { await hit(what, 'Enter', p); await p.keyboard.press('Escape'); await p.waitForTimeout(80); assert.equal(await focus(p), name, `the focus after closing what ${name} opened`); }
+await p.context().close();
 // Medicine can be given at a stop, from the same sheet as on the trail, and the stop shows it when that closes.
 p = await another();
 await begin(p, 77, 'banker'); await outfit(p);
