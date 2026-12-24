@@ -132,7 +132,16 @@ await press('Travel by night');
 assert.equal(await page.textContent('#panel .line'), '1 day. Everyone is weaker.');
 assert.match(await page.textContent('#live'), /1 day\. Everyone is weaker\.$/, 'the line is not read aloud');
 assert.deepEqual(await page.evaluate(() => axle.g.log.at(-1).slice(2)), ['No water', '1 day. Everyone is weaker.']);
-await page.evaluate(() => { axle.g.halt = 0; axle.g.pend = []; axle.place(); });
+// The trail shows the last thing that happened and what it was about, how far west they are, and why when they're slow. An
+// entry from an older crossing has only its day and its words.
+await page.evaluate(() => { Object.assign(axle.g, { halt: 0, pend: [], oxen: 6, ox: 90, snow: 0 }); axle.g.log.splice(-1, 0, [axle.g.day, 'An older entry.']); axle.place(); });
+assert.match(await page.textContent('#panel .last'), /^No water\. You slept under the wagon/);
+assert.match(await page.textContent('#panel .west'), /^[\d,]+ of [\d,]+ miles west$/);
+await page.evaluate(() => { axle.g.ox = 30; axle.place(); }); assert.match(await page.textContent('#panel .west'), /west\s*Slow: worn-out oxen$/);
+await page.evaluate(() => { axle.g.ox = 90; axle.place(); });
+await press('Wagon');
+{ const said = await page.textContent('#sheet'); assert.match(said, /\. No water\. You slept under the wagon.*1 day\. Everyone is weaker\./); assert.match(said, /\d\. An older entry\./); assert.doesNotMatch(said, /undefined/); }
+await page.keyboard.press('Escape');
 
 // Hunting and floating the wagon both start, take a tap and finish.
 await press('Hunt');

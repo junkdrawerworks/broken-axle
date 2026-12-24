@@ -52,17 +52,19 @@ button.link { background: none; text-decoration: underline; text-underline-offse
 .row > button { text-align: center; padding-inline: 6px; }
 
 /* who's who, and how they are */
-.party { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; list-style: none; padding: 0; margin-block: 12px; }
+.party { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: min(9px, 1.55vw); list-style: none; padding: 0; margin-block: 12px; }
 .party li { font-size: 16px; line-height: 1.15; min-width: 0; }
 .party b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .party span { font-size: 14.5px; color: var(--dim); display: block; overflow-wrap: anywhere; }
-.party .ill { color: #ffc3a3; }
+.party .ill { color: #ffc3a3; font-size: clamp(12.5px, 3.5vw, 14.5px); }
 .party .gone { opacity: .55; } .party .gone b { text-decoration: line-through; }
 .bar { height: 6px; background: var(--ink2); margin: 5px 0 4px; } .bar i { display: block; height: 100%; background: var(--cream); } .bar i.low { background: var(--hot); }
 .where { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; } .where h2 { margin: 0; font-size: 35px; } .where .big { font-size: 27px; white-space: nowrap; }
-.way { height: 8px; background: var(--ink2); margin: 9px auto 0; position: relative; } .way i { position: absolute; inset: 0 0 0 auto; background: var(--cream); }
+.way { height: 8px; background: var(--ink2); margin: 5px auto 0; position: relative; } .way i { position: absolute; inset: 0 0 0 auto; background: var(--cream); }
 .stores { font-variant-numeric: lining-nums tabular-nums; margin-bottom: 8px; } .stores span { white-space: nowrap; } .opts + .stores { margin-top: 14px; } .stores .low { color: #ffc3a3; font-weight: 600; }
-.last { min-height: 3em; margin-bottom: 10px; }
+.west { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 14px; margin: 2px auto 0; font-size: 15px; line-height: 1.2; color: var(--dim); } .west span + span { color: #ffc3a3; }
+.west ~ .party { margin-block: 6px 8px; } .west ~ .stores { margin-bottom: 4px; }
+.last { min-height: 2.84em; margin-bottom: 8px; }
 
 /* the shop, the score, settings */
 table { width: 100%; border-collapse: collapse; font-variant-numeric: lining-nums tabular-nums; } td, th { padding: 5px 0; vertical-align: middle; text-align: left; font-weight: 400; } td:last-child, th.n, td.n { text-align: right; } tr + tr td { border-top: 1px solid var(--ink2); }
