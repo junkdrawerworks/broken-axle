@@ -189,10 +189,12 @@ function shop() {
   const price = v => '$' + (Number.isInteger(v) ? v : v.toFixed(2)); let repeat = 0;
   const fewer = k => g[k] - G.LOT[k] >= had[k], dim = (b, off) => b.setAttribute('aria-disabled', String(off));
   const sync = () => { lasts.textContent = foodDays() ? `About ${plural(foodDays(), 'day')} for ${of}` : `${of[0].toUpperCase() + of.slice(1)} ${of === 'one' ? 'eats' : 'eat'} ${Math.round(G.dailyFood(g))} lb a day`; purse.textContent = `$${g.money.toFixed(2).replace(/\.00$/, '')}`; for (const k in rows) { rows[k].n.textContent = fmtInt(g[k]); dim(rows[k].less, !fewer(k)); dim(rows[k].more, !!G.noMore(g, k)); } save(); };
+  // A press is told a moment after the last of them, so that holding one down is told once.
+  const holds = k => `${WARES[k][0]} ${fmtInt(g[k])}${WARES[k][1] && ` ${WARES[k][1]}`}`, now = what => tell(`${what}. ${purse.textContent} left.`, 400);
   // One lot more or less, or the reason it can't be.
   const step = (k, d) => {
     const no = d > 0 ? { full: FULL[k], money: 'Not enough money' }[G.noMore(g, k)] : fewer(k) ? '' : g[k] ? 'They won’t buy yours' : 'You have none';
-    why.textContent = no || ''; if (no) return false; if (d > 0) { G.buy(g, k); sfx.pay(); } else G.unbuy(g, k, had[k]); sync(); return true;
+    why.textContent = no || ''; if (no) return false; if (d > 0) { G.buy(g, k); sfx.pay(); } else G.unbuy(g, k, had[k]); sync(); now(holds(k)); return true;
   };
   // A tap is one lot; holding still goes on buying until you let go. Nothing happens as the finger goes down, since it may be there to scroll.
   const still = () => clearInterval(repeat), stepper = (k, d) => {
@@ -201,8 +203,8 @@ function shop() {
       onpointerdown: e => { still(); held = false; at = [e.clientX, e.clientY]; if (!e.button) repeat = setTimeout(() => { held = true; more(); repeat = setInterval(more, 90); }, 350); },
       onpointermove: e => { if (at && Math.hypot(e.clientX - at[0], e.clientY - at[1]) > 8) still(); }, onpointerup: still, onpointerleave: still, onpointercancel: still }, d > 0 ? '+' : '−');
   };
-  for (const k of Object.keys(WARES)) { if (!(k in p)) continue; const r = rows[k] = { n: h('output', {}, ''), less: stepper(k, -1), more: stepper(k, 1) }; body.append(h('tr', {}, h('td', {}, h('b', {}, WARES[k][0]), h('span', {}, `${price(Math.round(G.lotPrice(k, p[k]) * 100) / 100)} ${EACH[k]}`), k === 'food' && lasts), h('td', {}, h('span.step', {}, r.less, r.n, r.more)))); }
-  const usual = () => { G.packUsual(g); why.textContent = ''; sync(); sfx.coin(); };
+  for (const k of Object.keys(WARES)) { if (!(k in p)) continue; const r = rows[k] = { n: h('span.n', {}, ''), less: stepper(k, -1), more: stepper(k, 1) }; body.append(h('tr', {}, h('td', {}, h('b', {}, WARES[k][0]), h('span', {}, `${price(Math.round(G.lotPrice(k, p[k]) * 100) / 100)} ${EACH[k]}`), k === 'food' && lasts), h('td', {}, h('span.step', {}, r.less, r.n, r.more)))); }
+  const usual = () => { G.packUsual(g); why.textContent = ''; sync(); sfx.coin(); now(`Packed. ${Object.keys(WARES).filter(k => g[k]).map(holds).join(', ')}`); };
   const missing = Object.keys(WARES).filter(k => !(k in p)).map(k => WARES[k][0].toLowerCase());
   show(h('h2', {}, first ? 'The outfitter' : 'Supplies'), first ? h('p', {}, `“${fmtInt(T.trail.miles)} miles to ${T.stops[T.trail.end].name}? Call it six months. A thousand pounds of food feeds five for about two, so buy bullets. Six oxen, a set of clothes each, and an axle. Everyone laughs about the axle.”`) : h('p', {}, missing.length ? `They’re out of ${G.list(missing)}.` : 'They have everything, at a price.'), first && !kept && h('p.dim', {}, UNKEPT), first && g.oxen < 2 && h('div.opts', { style: 'margin:0 auto 10px' }, btn('Pack me the usual', usual, { hint: 'Fits your money. You can change it' })), body,
     h('div.purse', {}, purse, why, btn(first ? 'Load the wagon' : 'Done', () => { still(); if (first && g.oxen < 2) return note('No oxen', 'The outfitter looks at your wagon, and then at the place in front of it where the oxen go. Put something back if you need the money.', shop); stopScreen(); }, { go: 1 }))); sync();
