@@ -26,7 +26,7 @@ body { background: var(--ink); color: var(--cream); font: 400 18px/1.42 "Zilla S
 .ways button, #panel input { scroll-margin-bottom: 130px; } /* so one that takes the focus isn't left under the buttons */
 
 h1, h2, .big { font-family: "League Gothic", "Arial Narrow", sans-serif; font-weight: 400; text-transform: uppercase; letter-spacing: .012em; line-height: .95; text-wrap: balance; }
-#name { position: absolute; left: 0; right: 0; top: 9%; text-align: center; font-size: clamp(76px, 25vw, 190px); color: var(--cream); line-height: .84; pointer-events: none; }
+#name { position: absolute; left: 0; right: 0; top: max(9%, calc(6px + env(safe-area-inset-top))); text-align: center; font-size: clamp(76px, 25vw, 190px); color: var(--cream); line-height: .84; pointer-events: none; }
 h2 { font-size: 42px; margin-bottom: 8px; }
 h3 { font-size: 18px; font-weight: 600; margin: 18px auto 6px; }
 p { margin-bottom: 12px; text-wrap: pretty; }
