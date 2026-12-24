@@ -1,0 +1,10 @@
+{
+  "name": "broken-axle",
+  "private": true,
+  "type": "module",
+  "description": "Five people, one wagon, and 2,000 miles nobody has mapped.",
+  "scripts": {
+    "test": "node test/rules.mjs && node test/e2e.mjs",
+    "build": "node scripts/build.mjs"
+  }
+}

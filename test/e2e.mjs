@@ -1,0 +1,276 @@
+// Plays the game in Chromium through the real page:  node test/e2e.mjs  (needs Playwright)
+import { createRequire } from 'node:module';
+import { execSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { join, dirname, extname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
+import assert from 'node:assert/strict';
+
+const require = createRequire(import.meta.url);
+let pw;
+try { pw = require('playwright'); } catch { pw = require(join(execSync('npm root -g').toString().trim(), 'playwright')); }
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
+// The server answers the way GitHub Pages does: a browser may keep each file for ten minutes, and asks again by its
+// ETag. `net` is the connection: 'up', 'down' (the server drops every connection), 'stalled' (a train, a captive
+// wifi: it takes each request and holds on to it), 'files stalled' (it answers for a page, then holds on to the files
+// the page loads) or 'scripts stalled' (it holds on to the scripts only). With `release` set it serves the next
+// release (see the end); with `release` 'files', a next release that changes the css and js but not index.html.
+let net = 'up', release = false;
+const held = [];
+let lastAsked = 0;
+const server = createServer((req, res) => {
+  lastAsked = Date.now();
+  const path = new URL(req.url, 'http://x').pathname;
+  if (net === 'down') { req.socket.destroy(); return; }
+  if (net === 'stalled' || (net === 'files stalled' && !/(\/|\.html)$/.test(path)) || (net === 'scripts stalled' && path.endsWith('.js'))) {
+    held.push([req, res]);
+    return;
+  }
+  serve(req, res);
+}).listen(0);
+async function serve(req, res) {
+  let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (path.endsWith('/')) path += 'index.html';
+  let body;
+  try { body = await readFile(join(root, path)); } catch { res.writeHead(404); res.end(); return; }
+  if (release && path === '/sw.js') body = Buffer.from(String(body).replace(/const FILES = '[0-9a-f]*'/, "const FILES = 'next'"));
+  else if (release && /\.(css|js)$/.test(path)) body = Buffer.concat([body, Buffer.from('\n/* the next release */\n')]);
+  if (release === true && path === '/index.html') body = Buffer.concat([body, Buffer.from('<!-- the next release -->\n')]);
+  const etag = `"${createHash('sha1').update(body).digest('hex').slice(0, 16)}"`;
+  const head = { etag, 'cache-control': 'max-age=600', 'content-type': TYPES[extname(path)] || 'text/html' };
+  if (req.headers['if-none-match'] === etag) { res.writeHead(304, head); res.end(); return; }
+  res.writeHead(200, head);
+  res.end(body);
+}
+const base = `http://localhost:${server.address().port}/`;
+// The connection comes back: the held requests are answered (as things are now, before `release` next changes).
+// The browser opens six connections at most, so requests can still be queued there: wait until it has gone quiet.
+const unstall = async () => {
+  net = 'up';
+  await Promise.all(held.splice(0).map(([req, res]) => serve(req, res)));
+  for (const end = Date.now() + 10000; Date.now() - lastAsked < 500 && Date.now() < end;) await new Promise(r => setTimeout(r, 100));
+};
+// Waits for ok() to come true, for up to ms, or fails saying what didn't happen.
+const until = async (ok, ms, what) => {
+  for (const end = Date.now() + ms; !(await ok());) { assert.ok(Date.now() < end, what); await new Promise(r => setTimeout(r, 100)); }
+};
+
+const browser = await pw.chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true });
+const page = await ctx.newPage();
+const problems = [];
+page.on('pageerror', e => problems.push(e.message));
+page.on('console', m => { if (m.type() === 'error') problems.push(m.text()); });
+page.on('requestfailed', r => problems.push('failed: ' + r.url()));
+page.on('request', r => { if (!r.url().startsWith(base)) problems.push('left the site: ' + r.url()); });
+
+await page.goto(base);
+await page.evaluate(() => document.fonts.ready);
+
+const press = async text => page.locator('#panel button, #sheet button', { hasText: text }).first().click({ timeout: 6000 });
+const mode = () => page.evaluate(() => axle.mode);
+const wide = () => page.evaluate(() => [document.documentElement, document.querySelector('#panel'), document.querySelector('#sheet')].some(e => e.scrollWidth > e.clientWidth + 1));
+const fits = async what => assert.equal(await wide(), false, `${what} scrolls sideways on a phone`);
+
+// Setting out: a trade, five names, a month, the outfitter.
+await press('Set out across');
+await press('Banker');
+await page.fill('#panel input[type=text]', 'Ottoline');
+await page.fill('#panel input[type=number]', '77');
+await fits('choosing names');
+await press('To the outfitter');
+await page.waitForSelector('text=The outfitter', { timeout: 20000 });
+await press('Load the wagon');
+assert.match(await page.textContent('#panel'), /where the oxen go/, 'you can set out with no oxen');
+await press('Go on');
+await press('Pack me the usual');
+await fits('the outfitter');
+const packed = await page.evaluate(() => ({ ...axle.g }));
+assert.ok(packed.oxen >= 6 && packed.food >= 1000 && packed.money >= 0 && packed.party[0].name === 'Ottoline', 'the usual was not packed');
+await page.locator('button[aria-label="Less food"]').click();
+assert.equal(await page.evaluate(() => axle.g.food), packed.food - 50, 'a tap on − should take one lot of food back');
+await press('Load the wagon');
+await press('Ask about the road');
+await press('Back');
+await press('Choose a way');
+await page.locator('.ways button').first().click();
+await fits('choosing a way');
+await press('Set out for');
+await page.waitForFunction(() => axle.g.day >= 2 || axle.g.pend.length, null, { timeout: 8000 });
+
+// The crossing is kept: the page can close and open again on the same day.
+await page.evaluate(() => { axle.pause(); axle.save(); });
+const was = await page.evaluate(() => [axle.g.day, axle.g.food, axle.g.odo]);
+await page.reload();
+await press('Go on from');
+await page.waitForFunction(() => axle.g, null, { timeout: 20000 });
+assert.deepEqual(await page.evaluate(() => [axle.g.day, axle.g.food, axle.g.odo]), was, 'the crossing did not come back as it was');
+
+// The map, the wagon and the menu open over the trail and close again.
+await page.evaluate(() => { axle.g.pend = []; axle.pause(); axle.place(); });
+await page.click('#b-map');
+await page.keyboard.press('Escape');
+await press('Wagon');
+await press('Meager');
+assert.equal(await page.evaluate(() => axle.g.rations), 1, 'the meals did not change');
+assert.doesNotMatch(await page.textContent('#sheet'), /\[object|undefined|NaN|false/, 'the wagon sheet shows something it should not');
+await fits('the wagon sheet');
+await press('Close');
+
+// Hunting and floating the wagon both start, take a tap and finish.
+await press('Hunt');
+await press('Go out');
+await page.waitForSelector('#hud button');
+const box = await page.locator('#scene').boundingBox();
+await page.mouse.click(box.x + box.width / 2, box.y + box.height * .8);
+await page.waitForTimeout(300);
+await page.click('#hud button');
+await page.waitForSelector('text=Back at the wagon');
+assert.equal(await page.evaluate(() => axle.g.stats.shots), 1, 'one tap should be one shot');
+await page.evaluate(() => { axle.g.pend = [{ id: 'river', d: { k: 0 } }]; const l = axle.G.waysOn(axle.g.at, axle.g.been).find(l => l.to === axle.g.leg.to); if (!l.crossings.length) l.crossings.push({ k: 0, at: 0, cell: l.cells[0], flow: 60, name: 'River Test' }); axle.pause(); axle.event(); });
+await page.waitForTimeout(300);
+await press('float it');
+await page.waitForSelector('text=Afloat');
+await page.mouse.move(box.x + 100, box.y + 120);
+await page.waitForSelector('#panel h2:text("The far bank")', { timeout: 30000 });
+assert.equal(await page.isHidden('#hud'), true, 'the counter stayed up after the river');
+
+// Somebody dies, is given a board, and it is there the next time this country is crossed.
+await page.evaluate(() => { axle.g.pend = []; axle.G.die(axle.g, axle.g.party[1], 'dysentery'); axle.pause(); axle.event(); });
+await page.fill('#panel input[type=text]', 'Said it was only a stream');
+await fits('the grave');
+await press('Bury them');
+assert.match(await page.evaluate(() => localStorage['broken-axle.graves']), /only a stream/, 'the board was not kept');
+
+// The end: score, record book, poster, map.
+await page.evaluate(() => { axle.pause(); axle.g.pend = []; axle.g.leg = null; axle.g.at = axle.T.trail.end; axle.g.path.push(axle.T.stopCell(axle.T.trail.end)); axle.G.end(axle.g, true); axle.place(); });
+assert.match(await page.textContent('#panel h2'), /at last/);
+await fits('the end');
+await press('Make a poster');
+await page.waitForSelector('#sheet img');
+assert.deepEqual(await page.evaluate(async () => { const i = document.querySelector('#sheet img'); await i.decode(); return [i.naturalWidth, i.naturalHeight]; }), [1080, 1440]);
+await fits('the poster');
+await press('Close');
+await press('See the map');
+await press('Close');
+await press('Title page');
+assert.equal(await page.locator('text=Go on from').count(), 0, 'a finished crossing should not be offered again');
+await press('Record book');
+assert.match(await page.textContent('#sheet'), /Ottoline/);
+await press('Close');
+
+// A trail somebody sent, with a name that tries to be HTML. It shows as text, and their board is on the trail.
+const link = Buffer.from(JSON.stringify({ s: 77, h: 'continent', g: [['<img src=x>', 60000, '<b>ha</b>']], r: [1234, 3, 150] })).toString('base64url');
+await page.goto(base + '#t=' + link);
+await page.waitForSelector('text=Cross the same trail');
+assert.match(await page.textContent('#panel'), /150 days with 3 of 5 left.*1,234.*1 grave/);
+await press('Cross the same trail');
+await press('Farmer');
+await press('To the outfitter');
+await page.waitForSelector('text=The outfitter', { timeout: 20000 });
+const marks = await page.evaluate(() => axle.g.marks);
+assert.ok(marks.some(m => m.sent && m.n === '<img src=x>'), 'their grave did not come along');
+assert.ok(marks.some(m => m.mine && /only a stream/.test(m.e)) || (await page.evaluate(() => axle.g.shape)) !== 'continent', 'your own grave is gone');
+await page.evaluate(() => { axle.g.marks[0].found = true; axle.g.pend = [{ id: 'grave', d: { m: 0 } }]; axle.pause(); axle.event(); });
+assert.equal(await page.locator('#panel img').count(), 0, 'a name in a link was read as HTML');
+assert.match(await page.textContent('.board'), /<img src=x>/);
+// A link cut short just opens the title page.
+await page.goto(base + 'index.html#t=eyJzIjo3');
+await page.waitForSelector('text=Set out across');
+
+// Installs as an app.
+const cdp = await ctx.newCDPSession(page);
+await page.goto(base);
+assert.deepEqual((await cdp.send('Page.getInstallabilityErrors')).installabilityErrors.map(e => e.errorId).filter(e => e !== 'in-incognito'), []);
+
+// Fits a phone: nothing scrolls sideways.
+assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'the page scrolls sideways on a phone');
+
+// Works offline once it has been opened. The server goes down as well as the browser: in some Chromium builds the
+// browser's offline switch alone doesn't stop the service worker's own requests, and this passed with no copy at all.
+await page.waitForFunction(() => navigator.serviceWorker?.controller, null, { timeout: 10000 });
+const title = await page.title();
+// The page opened from a link with a query string (a shared link's ?fbclid=…) is kept in the copy under its plain
+// address: see the release below.
+await page.goto(base + '?x=1');
+await page.goto(base);
+net = 'down';
+await ctx.setOffline(true);
+await page.reload();
+assert.equal(await page.title(), title, 'the page did not open offline');
+await page.waitForSelector('text=Set out across');
+await ctx.setOffline(false);
+
+// On a connection that's up but not answering, it opens from the copy too, after the worker's few seconds' wait for
+// the network: the page and every file it loads (were any of them left waiting on the network, it wouldn't open).
+net = 'stalled';
+const t0 = Date.now();
+await page.reload({ timeout: 10000 }).catch(() => {});
+const took = Date.now() - t0;
+assert.ok(took < 8000, `the page took ${took} ms to open on a stalled connection`);
+assert.equal(await page.title(), title, 'the page did not open on a stalled connection');
+await unstall();
+
+// On a connection that answers for the page but then holds on to the files it loads, it opens too: after the same
+// wait, a file the copy has comes from it, and the rest of that page's files come from it straight away.
+net = 'files stalled';
+const t1 = Date.now();
+await page.reload({ timeout: 10000 }).catch(() => {});
+const took1 = Date.now() - t1;
+assert.ok(took1 < 7000 && await page.evaluate(() => document.readyState) === 'complete', `the page took ${took1} ms to open when the files it loads stalled`);
+await unstall();
+
+// But never as a mix of two releases: a page the network has started sending newer files than the copy's (here the
+// next release's css, the page itself unchanged), or a page newer than the copy's, waits on for the network.
+const waitsForNetwork = async what => {
+  await page.reload({ timeout: 5500 }).catch(() => {});
+  assert.notEqual(await page.evaluate(() => document.readyState), 'complete', what);
+};
+release = 'files';
+net = 'scripts stalled';
+await waitsForNetwork("the copy's scripts opened a page beside the next release's css");
+release = false;
+await unstall();
+await page.waitForFunction(() => document.readyState === 'complete');
+release = true;
+net = 'files stalled';
+await waitsForNetwork("the copy's files opened the next release's page");
+await unstall();
+await page.waitForFunction(() => document.readyState === 'complete');
+
+// A new release: every file in the new copy comes from the server, though the browser still has its own copies of
+// the old ones for ten minutes. (The next release changes index.html, and so FILES in sw.js, as a real one does.)
+release = true;
+await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
+await until(() => page.evaluate(async () => !!(await (await caches.match('index.html'))?.text())?.includes('<!-- the next release -->')),
+  10000, "the new release's offline copy kept the old index.html");
+// With the network down, the page opens from the new release's copy, not from an old page kept under ?x=1 (which
+// would run the old index.html with the new release's files).
+net = 'down';
+await ctx.setOffline(true);
+await page.reload();
+assert.equal(await page.evaluate(() => [...document.childNodes].some(n => n.nodeType === Node.COMMENT_NODE && n.data.includes('the next release'))), true,
+  'offline after a release, the page opened from an old copy kept under its query string');
+assert.deepEqual(await page.evaluate(async () => (await (await caches.open((await caches.keys())[0])).keys()).map(r => r.url).filter(u => u.includes('?'))), [],
+  'the copy kept a page under its query string');
+await ctx.setOffline(false);
+net = 'up';
+release = false;
+
+assert.deepEqual(problems.filter(p => !p.startsWith('failed:')), [], 'problems while using it');
+await browser.close();
+server.close();
+
+// sw.js changes whenever a file it keeps does, so a release replaces the whole offline copy at once: FILES in sw.js is
+// a fingerprint of every file in SHELL (sha1 of each, in the list's order, an address like './' read as its
+// index.html; the first 8 hex of the sha1 of those).
+const sw = await readFile(join(root, 'sw.js'), 'utf8');
+const shell = [...sw.match(/SHELL = \[([^\]]*)\]/)[1].replace(/\/\/.*/g, '').matchAll(/'([^']*)'/g)].map(m => m[1]);
+const all = createHash('sha1');
+for (const f of shell) all.update(createHash('sha1').update(await readFile(join(root, f.endsWith('/') ? f + 'index.html' : f))).digest());
+const files = all.digest('hex').slice(0, 8);
+assert.equal(sw.match(/const FILES = '([0-9a-f]*)'/)?.[1], files, `a file sw.js keeps for offline has changed: set FILES in sw.js to '${files}'`);
+console.log('all good');

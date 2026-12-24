@@ -1,0 +1,271 @@
+// The page: screens in the panel under the picture, the picture itself, and the save.
+import { W, H, D, B, clamp, fmtInt, hash3, L_LAND, world } from './world.js';
+import * as T from './trail.js';
+import * as G from './game.js';
+import * as Q from './towns.js';
+import { INKS, look, freshView, ease, draw, mix } from './scene.js';
+import { drawMap, fit } from './map.js';
+import { hunt } from './hunt.js';
+import { raft } from './raft.js';
+import { sfx, setSound } from './sound.js';
+import { poster } from './poster.js';
+import { guardEdges } from './edge-guard.js';
+
+const $ = s => document.querySelector(s), panel = $('#panel'), scene = $('#scene'), chart = $('#chart'), sheet = $('#sheet');
+const SITE = 'https://broken-axle.junkdrawer.works/', SAVE = 'broken-axle.v1', BOOK = 'broken-axle.record', GRAVES = 'broken-axle.graves', PREFS = 'broken-axle.prefs';
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, keep = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window, or full: the game plays on unsaved */ } };
+// Builds elements. Everything goes in as text, never as HTML: names and epitaphs can arrive in a link.
+function h(tag, props = {}, ...kids) { const [t, ...cls] = tag.split('.'), e = document.createElement(t); if (cls.length) e.className = cls.join(' '); for (const [k, v] of Object.entries(props)) { if (v === undefined || v === null || v === false) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v); } for (const c of kids.flat(9)) if (c || c === 0) e.append(c); return e; }
+const btn = (label, on, { hint, go, off, press } = {}) => h(go ? 'button.go' : 'button', { onclick: on, disabled: !!off, 'aria-pressed': press === undefined ? null : String(press) }, h('span', {}, label), hint && h('small', {}, hint));
+const put = (el, ...kids) => el.replaceChildren(...kids.flat(9).filter(Boolean)), show = (...kids) => {
+  const had = panel.contains(document.activeElement); put(panel, kids); panel.scrollTop = 0; shownAt = performance.now(); const head = panel.querySelector('h2'), first = panel.querySelector('p');
+  if (mode !== 'trail') $('#live').textContent = [head, first].filter(Boolean).map(e => e.textContent).join('. ');
+  if (had && head) { head.tabIndex = -1; head.focus({ preventScroll: true }); } // the heading, not a button: a Space meant for the last screen mustn't answer this one
+};
+const calm = matchMedia('(prefers-reduced-motion: reduce)'); let shownAt = 0
+const plural = (n, a, b = a + 's') => `${fmtInt(n)} ${n === 1 ? a : b}`;
+
+let g = null, view = null, mode = 'title', running = false, timer = 0, prefs = load(PREFS, { sound: true }), incoming = null; setSound(prefs.sound);
+const save = () => keep(SAVE, g && !g.over ? g : null);
+
+// ------------------------------------------------------------------ the picture
+const sizeOf = el => ({ w: el.clientWidth, h: el.clientHeight });
+function context(el) { const { w, h } = sizeOf(el), d = Math.min(2, devicePixelRatio || 1), W2 = Math.round(w * d), H2 = Math.round(h * d); if (el.width !== W2 || el.height !== H2) { el.width = W2; el.height = H2; } const c = el.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0); return c; }
+const MILE = 9; // how far the near ground moves for a mile, before scaling
+let last = 0, busy = false, vel = 0, T0 = 0;
+function titleView() { return Object.assign(freshView(0, { biome: B.GRASS, relief: innerWidth < 700 ? .85 : .58, rough: .5, high: 900, cold: 8, wet: 500 }), { mood: .1, going: 1, sun: innerWidth < 900 ? [.87, .5] : [.1, .46] }); } // before any country has been grown
+function frame(now) {
+  requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000 || 0); last = now; T0 += dt; if (busy || document.hidden || !view) return;
+  const { w, h } = sizeOf(scene); if (!w || !h) return; const v = view, S = h / 400;
+  if (g && mode !== 'title') {
+    ease(v, look(G.here(g)), dt); const ev = g.pend[0], near = (a, b, r) => a + (b - a) * (1 - Math.exp(-dt * r));
+    v.sky = g.sky.kind; v.snow = near(v.snow, g.snow, 1); v.party = G.alive(g).length; v.oxen = g.oxen; v.narrow = w < 600;
+    const walking = running && !ev && (g.lastMoved || 0) > .2; vel = near(vel, walking ? g.lastMoved * MILE / (DAY / 1000) : 0, 5); v.going = vel > 4; v.scroll -= vel * dt * (calm.matches ? .3 : 1); v.wheel += vel * dt * .075;
+    const camped = mode === 'rest' || (running && g.halt > 0 && g.lastMoved === 0); v.dark = near(v.dark, camped ? 1 : 0, 4); v.camp = near(v.camp, camped ? 1 : 0, 6); v.mood = near(v.mood, .5 + .4 * Math.sin(g.day * .42 + 5), 1.4);
+    v.river = near(v.river, ev && ev.id === 'river' ? 1 : 0, 3.4); v.ice = !!(ev && ev.id === 'river' && G.riverNow(g, G.riverHere(g, ev.d.k)).ice); v.grave = ev && (ev.id === 'grave' || ev.id === 'death') ? 1 : 0;
+    // Where you're going comes up on the left; where you've been drops back to the right.
+    const px = MILE * S, togo = g.leg ? G.toGo(g) : 0, gone = g.leg ? g.leg.gone : 0; const at = g.leg ? (togo < gone ? [T.stops[g.leg.to], w * .27 - togo * px] : [T.stops[g.at], w * .27 + gone * px]) : [T.stops[g.at], w * .27];
+    v.stop = at[0]; const want = at[1]; v.stopAt = Math.abs(want - v.stopAt) > w * 1.4 || !g.leg ? want : near(v.stopAt, want, 5); if (v.stopAt < -260 * S) v.stop = null;
+    dress(v);
+  } else if (!calm.matches) { v.scroll -= 26 * dt; v.wheel += dt * 2; v.mood = .1 + .03 * Math.sin(T0 * .05); }
+  draw(context(scene), w, h, v, T0);
+}
+let dressed = '';
+function dress(v) { const I = INKS[v.biome].ink; if (I === dressed) return; dressed = I; const s = document.documentElement.style, hex = c => '#' + c.map(q => Math.round(q).toString(16).padStart(2, '0')).join(''); s.setProperty('--ink', I); s.setProperty('--ink2', hex(mix(I, '#8fa3a0', .2))); $('meta[name=theme-color]').content = I; }
+function sign() { const s = $('#sign'); if (!g || mode === 'title' || busy) { s.hidden = true; return; } s.hidden = false; s.firstChild.textContent = G.dateOf(g).text; s.lastChild.textContent = g.day ? `${G.hotness(g.sky.t)}, ${G.SKY[g.sky.kind]}` : 'Setting out'; }
+function chrome() { $('#name').hidden = mode !== 'title' && mode !== 'setup'; $('#b-map').hidden = !g || mode === 'title' || busy; $('#b-menu').hidden = !g || mode === 'title' || busy; sign(); chart.hidden = mode !== 'ways'; }
+
+// ------------------------------------------------------------------ title
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const seedOf = day => { const [y, m, d] = day.split('-').map(Number); return hash3(y, m * 40 + d, 1866) % 90000 + 1000; };
+const foot = () => h('footer.jd-foot', {}, h('a', { href: 'https://junkdrawer.works/' }, 'Part of junkdrawer.works'), ' · ', h('a', { href: 'https://junkdrawer.works/privacy.html' }, 'Privacy'));
+function title() {
+  pause(); mode = 'title'; g = null; view = titleView(); dressed = ''; dress(view); chrome();
+  const old = load(SAVE, null), day = today(), done = load(BOOK, []).filter(r => r.daily === day).sort((a, b) => b.score - a.score)[0];
+  show(
+    incoming && h('div', {}, h('p', {}, incoming.r ? `Somebody ${incoming.r[1] ? `crossed this trail in ${plural(incoming.r[2], 'day')} with ${incoming.r[1]} of 5 left, and scored ${fmtInt(incoming.r[0])}.` : `got ${plural(incoming.r[2], 'day')} along this trail, and no further.`}${incoming.g.length ? ` They left ${plural(incoming.g.length, 'grave')} beside it.` : ''}` : 'Somebody sent you a trail.'), h('div.opts', {}, btn('Cross the same trail', () => setup({ seed: incoming.s, shape: incoming.h, daily: incoming.d, marks: incoming.g }), { go: 1 }))),
+    !incoming && h('p', {}, 'Five people, one wagon, and 2,000 miles of country that isn’t on any map. It’s never the same country twice.'),
+    h('div.opts', {},
+      old && btn(`Go on from ${G.dateOf(old).text}`, resume, { go: !incoming, hint: `${plural(old.party.filter(p => p.alive).length, 'traveler')} left, day ${old.day}` }),
+      btn('Set out across new country', () => setup({}), { go: !old && !incoming }),
+      btn('Today’s trail', () => setup({ seed: seedOf(day), daily: day }), { hint: done ? `Your best: ${fmtInt(done.score)}` : 'The same country for everyone' })),
+    h('div.row', { style: 'margin-top:8px' }, h('button', { onclick: record }, 'Record book'), h('button', { onclick: how }, 'How it works')), foot());
+}
+function resume() { const s = load(SAVE, null); if (!s) return title(); growing(() => { try { T.findTrail(s.seed, s.shape); g = s; view = freshView(G.here(g)); view.scroll = -hash3(g.day, 3) % 5000; place(); } catch (e) { console.warn(e); g = null; title(); } }); }
+function growing(then) { show(h('h2', {}, 'Growing the country'), h('p', {}, 'Raising mountains, letting the rivers find the sea, naming the towns.')); setTimeout(then, 60); }
+
+// ------------------------------------------------------------------ setting out
+const NAMES = ['Ada', 'Burl', 'Clementine', 'Dot', 'Ezra', 'Fern', 'Gus', 'Hattie', 'Ike', 'Junia', 'Kit', 'Lottie', 'Moss', 'Nell', 'Otis', 'Pearl', 'Quill', 'Rufus', 'Sadie', 'Tuck', 'Una', 'Vern', 'Winnie', 'Zeke', 'Birdie', 'Cyrus', 'Effie', 'Linus', 'Maude', 'Silas'];
+const five = () => { const a = NAMES.slice(), o = []; while (o.length < 5) o.push(a.splice(Math.random() * a.length | 0, 1)[0]); return o; };
+function setup(o) {
+  mode = 'setup'; chrome(); const back = h('button.link', { onclick: title }, 'Back');
+  show(h('h2', {}, 'What did you do before this?'), h('p.dim', {}, 'The less money you start with, the more the crossing is worth.'), h('div.opts.two', {}, Object.entries(G.TRADES).map(([k, t]) => btn(t.label, () => who({ ...o, job: k }), { hint: `${t.blurb} Score ×${t.times}.` }))), back);
+}
+function who(o) {
+  const prev = prefs.names || five(), ins = prev.map((n, i) => h('input', { type: 'text', value: n, maxLength: 12, 'aria-label': i ? `Traveler ${i + 1}` : 'You', autocomplete: 'off', spellcheck: false })); let month = 4;
+  const seg = h('div.seg', {}, [[3, 'March'], [4, 'April'], [5, 'May'], [6, 'June'], [7, 'July']].map(([m, n]) => h('button', { 'aria-pressed': String(m === month), onclick: e => { month = m; for (const b of seg.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); say.textContent = SAY[m]; } }, n)));
+  const SAY = { 3: 'Cold and muddy at first, with time to spare before winter.', 4: 'When most people go. High rivers, good grass after.', 5: 'Rivers are dropping. You’ll want to keep moving.', 6: 'Easy going until autumn catches up with you.', 7: 'You’ll meet winter somewhere, probably on a hill.' }, say = h('p.dim', { style: 'margin-top:6px' }, SAY[4]);
+  const num = h('input', { type: 'number', min: 1, max: 9999999, placeholder: 'Any', 'aria-label': 'Trail number' });
+  show(h('h2', {}, 'Who’s going?'), h('div.names', {}, ins, h('button', { onclick: () => five().forEach((n, i) => { ins[i].value = n; }) }, 'Other names')), h('h3', {}, 'When will you leave?'), seg, say,
+    !o.seed && h('div', {}, h('h3', {}, 'Trail number'), num, h('p.dim.small', { style: 'margin-top:6px' }, 'Leave it empty for new country, or type a number to cross one again.')),
+    load(SAVE, null) && h('p.dim', {}, 'You have a crossing under way. This one will take its place.'), h('div.opts', {}, btn('To the outfitter', () => { const seen = new Set(), names = ins.map((x, i) => { let n = x.value.trim() || prev[i] || NAMES[i]; while (seen.has(n)) n += ' II'.slice(0, 3); seen.add(n); return n; }); prefs.names = names; keep(PREFS, prefs); begin({ ...o, names, month, seed: o.seed || clamp(parseInt(num.value, 10) || 0, 0, 9999999) || (Math.random() * 900000 | 0) + 1000 }); }, { go: 1 })), h('button.link', { onclick: () => setup(o) }, 'Back'));
+}
+function begin(o) {
+  growing(() => {
+    const t = T.findTrail(o.seed, o.shape || T.shapeOf(o.seed)), old = load(GRAVES, {})[t.seed + t.shape] || [];
+    g = G.newGame({ ...o, ...t, marks: (o.marks || []).map(m => ({ n: m[0], c: m[1], e: m[2], sent: 1 })).concat(old.map(m => ({ ...m, mine: 1 }))) }); incoming = null; try { if (location.hash) history.replaceState(null, '', location.pathname + location.search); } catch { /* framed */ }
+    view = freshView(G.here(g)); sfx.start(); save(); shop(true);
+  });
+}
+
+// ------------------------------------------------------------------ stops
+function place() { // whichever screen the game is at
+  clearTimeout(timer);  if (g.over) return ending(); if (g.pend.length) return event(); if (g.leg) return trailScreen(); return stopScreen();
+}
+function stopScreen() {
+  pause(); mode = 'stop'; chrome(); const s = T.stops[g.at], sells = G.shop(g), start = g.at === T.trail.start && !g.been.length, look1 = s.kind === 'landmark' && !(g.looked || []).includes(g.at);
+  show(h('h2', {}, s.name), h('p.dim', { style: 'margin-top:-4px' }, Q.subtitle(s), '.'), h('p', {}, Q.describeStop(g)), partyRow(), stores(),
+    h('div.opts.two', {}, btn(start ? 'Choose a way west' : 'Choose the way on', ways, { go: 1, hint: g.oxen ? '' : 'You need oxen first', off: !g.oxen && !!sells }), look1 && btn('Look around', () => note(s.name, Q.explore(g), place)), sells && btn(start ? 'Outfitter' : 'Buy supplies', () => shop(false), { hint: `$${Math.floor(g.money)} left` }), btn('Ask about the road', talkScreen), btn('Rest here', restScreen, { hint: G.feel(g) < 60 ? 'They could use it' : '' }), !sells && btn('Hunt', huntScreen, { hint: `${plural(g.bullets, 'bullet')}`, off: !g.bullets })));
+}
+function talkScreen() { show(h('h2', {}, 'What people say'), h('div.talk', {}, Q.talk(g).map(t => h('p', {}, h('b', {}, t.who[0].toUpperCase() + t.who.slice(1) + ': '), t.t))), h('div.opts', {}, btn('Back', stopScreen, { go: 1 }))); save(); }
+const WARES = { food: ['Food', 'lb'], oxen: ['Oxen', ''], clothes: ['Clothes', ''], bullets: ['Bullets', ''], wheels: ['Spare wheels', ''], axles: ['Spare axles', ''], tongues: ['Spare tongues', ''], medicine: ['Medicine', ''] };
+const EACH = { food: '50 lb', oxen: 'a yoke of two', clothes: 'a set', bullets: 'a box of 20', wheels: 'each', axles: 'each', tongues: 'each', medicine: 'a box' };
+function shop(first) {
+  pause(); mode = 'shop'; chrome(); const p = G.shop(g), had = Object.fromEntries(Object.keys(WARES).map(k => [k, g[k]])), out = {}, purse = h('div.big', {}, ''), body = h('table.shop', {});
+  const price = v => '$' + (Number.isInteger(v) ? v : v.toFixed(2)); let repeat = 0;
+  const sync = () => { purse.textContent = `$${g.money.toFixed(2).replace(/\.00$/, '')}`; for (const k in out) out[k].textContent = fmtInt(g[k]); save(); };
+  const step = (k, d) => { d > 0 ? G.buy(g, k) : G.unbuy(g, k, had[k]); sync(); };
+  const hold = (k, d) => ({ onclick: e => { if (e.detail === 0) step(k, d); }, onpointerdown: () => { step(k, d); clearInterval(repeat); let n = 0; repeat = setInterval(() => { if (++n > 3) step(k, d); }, 90); }, onpointerup: () => clearInterval(repeat), onpointerleave: () => clearInterval(repeat), onpointercancel: () => clearInterval(repeat) });
+  for (const k of Object.keys(WARES)) { if (!(k in p)) continue; out[k] = h('output', {}, ''); body.append(h('tr', {}, h('td', {}, h('b', {}, WARES[k][0]), h('span', {}, `${price(Math.round(G.lotPrice(k, p[k]) * 100) / 100)}, ${EACH[k]}`)), h('td', {}, h('span.step', {}, h('button', { 'aria-label': `Less ${WARES[k][0].toLowerCase()}`, ...hold(k, -1) }, '−'), out[k], h('button', { 'aria-label': `More ${WARES[k][0].toLowerCase()}`, ...hold(k, 1) }, '+'))))); }
+  const usual = () => { const m = g.money, want = m >= 1500 ? [8, 1500, 10, 160, 2, 2, 1, 5] : m >= 900 ? [6, 1100, 8, 100, 1, 1, 1, 4] : m >= 700 ? [6, 1000, 7, 80, 1, 1, 0, 2] : [4, 800, 5, 60, 0, 1, 0, 1]; ['oxen', 'food', 'clothes', 'bullets', 'wheels', 'axles', 'tongues', 'medicine'].forEach((k, i) => { while (g[k] < want[i] && G.buy(g, k)); }); sync(); sfx.coin(); };
+  const missing = Object.keys(WARES).filter(k => !(k in p)).map(k => WARES[k][0].toLowerCase());
+  show(h('h2', {}, first ? 'The outfitter' : 'Supplies'), first ? h('p', {}, `“${fmtInt(T.trail.miles)} miles to ${T.stops[T.trail.end].name}? Six oxen, a thousand pounds of food and a set of clothes each. And an axle. Everyone laughs about the axle.”`) : h('p', {}, missing.length ? `They’re out of ${G.list(missing)}.` : 'They have everything, at a price.'), first && h('div.opts', { style: 'margin:0 auto 10px' }, btn('Pack me the usual', usual, { hint: 'You can change it after' })), body,
+    h('div.purse', {}, purse, btn(first ? 'Load the wagon' : 'Done', () => { clearInterval(repeat); if (first && g.oxen < 2) return note('No oxen', 'The outfitter looks at your wagon, and then at the place in front of it where the oxen go.', () => shop(true)); stopScreen(); }, { go: 1 }))); sync();
+}
+function ways() {
+  mode = 'ways'; chrome(); const w = G.waysOn(g.at, g.been); let sel = w.length === 1 ? 0 : -1; const list = h('div.opts.ways', {}), go = h('div.opts', {});
+  const paint = () => { const { w: cw, h: ch } = sizeOf(chart), c = context(chart), cells = w.flatMap(l => l.cells); drawMap(c, cw, ch, fit(cw, ch, cells, cw < 600 ? 46 : 70, 78), g, { ways: w, sel }); };
+  const fill = () => {
+    list.replaceChildren(...w.map((l, k) => { const to = T.stops[l.to], deep = Math.max(0, ...l.crossings.map(c => G.riverNow(g, c).depth)), bits = [`${Math.round(l.miles)} miles, about ${plural(Math.max(1, Math.round(l.days)), 'day')}, ${Q.landWords(l)}`]; const more = [l.crossings.length && `${plural(l.crossings.length, 'river')}${deep > 4.5 ? ', one of them deep' : ''}`, l.top > 1100 && `over ${fmtInt(Math.round(l.top * Q.FT / 100) * 100)} feet`, l.borders.length && 'a border', to.kind === 'landmark' ? 'no shop there' : '']; const m = more.filter(Boolean).join(', '); if (m) bits.push(m[0].toUpperCase() + m.slice(1)); return h('button', { 'aria-pressed': String(k === sel), onclick: () => { sel = k; fill(); paint(); } }, h('span.n-way', {}, String(k + 1)), h('span', {}, h('b', {}, to.name), ` (${Q.kindOf(to).replace(/^An? /, '').toLowerCase()})`, ...bits.map(b => h('span', {}, b)))); }));
+    go.replaceChildren(btn(sel < 0 ? 'Pick a way first' : `Set out for ${T.stops[w[sel].to].name}`, () => { G.setOut(g, w[sel].to); view.stopAt = scene.clientWidth * .27; save(); trailScreen(); play(); }, { go: 1, off: sel < 0 }));
+  };
+  show(h('h2', {}, w.length > 1 ? `${['', '', 'Two', 'Three'][w.length]} ways west` : 'One way west'), list, go, h('button.link', { onclick: stopScreen }, 'Not yet')); fill(); paint(); document.fonts.ready.then(() => mode === 'ways' && paint()); repaint = paint;
+}
+let repaint = null; addEventListener('resize', () => { if (mode === 'ways' && repaint) repaint(); });
+
+// ------------------------------------------------------------------ on the trail
+const DAY = 1000;
+function partyRow() { return h('ul.party', {}, g.party.map(p => h(p.alive ? 'li' : 'li.gone', {}, h('b', { title: p.name }, p.name), h('div.bar', {}, h(p.hp > 30 ? 'i' : 'i.low', { style: `width:${p.hp}%` })), h(p.ail && p.alive ? 'span.ill' : 'span', {}, !p.alive ? 'Died' : p.ail ? SHORT[p.ail] : G.healthWord(p.hp))))); }
+const SHORT = { dysentery: 'Dysentery', cholera: 'Cholera', typhoid: 'Typhoid', measles: 'Measles', fever: 'Fever', leg: 'Broken leg', arm: 'Broken arm', snakebite: 'Snakebite', exhaustion: 'Worn out', frostbite: 'Frostbite', heatstroke: 'Heatstroke', thinair: 'Thin air' };
+function stores() { const need = G.alive(g).length * G.RATIONS[g.rations][1], d = Math.floor(g.food / Math.max(1, need)); return h('p.stores', {}, h(d < 8 ? 'span.low' : 'span', {}, `Food for ${plural(d, 'day')}`), ' · ', h(g.oxen < 4 ? 'span.low' : 'span', {}, plural(g.oxen, 'ox', 'oxen')), ' · ', h('span', {}, plural(g.bullets, 'bullet')), ' · ', h('span', {}, `$${Math.floor(g.money)}`)); }
+const parts = {};
+function trailScreen() {
+  mode = 'trail'; chrome(); parts.top = h('div', {}); parts.main = btn('', () => running ? (pause(), refresh()) : play(), { go: 1 });
+  show(parts.top, h('div.opts', { style: 'margin-top:0' }, parts.main), h('div.row', { style: 'margin-top:8px' }, h('button', { onclick: () => { pause(); huntScreen(); } }, 'Hunt'), h('button', { onclick: () => { pause(); restScreen(); } }, 'Rest'), h('button', { onclick: () => { pause(); wagonSheet(); } }, 'Wagon'))); refresh();
+}
+function refresh() {
+  sign(); if (mode !== 'trail' || !g.leg) return; const to = T.stops[g.leg.to], left = Math.ceil(G.toGo(g)), far = T.trail.rem[T.stopCell(T.trail.start)], done = clamp(1 - T.trail.rem[G.here(g)] / far, 0, 1), last = g.log.slice(-2).map(l => l[1]).join(' ');
+  parts.top.replaceChildren(h('div.where', {}, h('h2', {}, to.name), h('span.big', {}, plural(left, 'mile'))), h('div.way', { role: 'img', 'aria-label': `${Math.round(done * 100)}% of the way west` }, h('i', { style: `width:${done * 100}%` })), partyRow(), stores(), h('p.last', {}, g.halt > 0 ? `In camp, ${plural(g.halt, 'more day')}. ` : '', last));
+  parts.main.firstChild.textContent = running ? 'Stop' : g.day === g.lastEv && g.leg.gone === 0 ? 'Roll out' : 'Go on';
+}
+function play() { if (running) return; if (g.pend.length || g.over || !g.leg) return place(); if (mode !== 'trail') trailScreen(); running = true; refresh(); timer = setTimeout(day, 380); }
+function pause() { running = false; clearTimeout(timer); }
+function day() {
+  if (!running) return; G.tick(g); save();
+  if (g.pend.length || g.over) { pause(); refresh(); timer = setTimeout(place, g.pend[0] && g.pend[0].id === 'arrive' ? 520 : 260); return; }
+  refresh(); timer = setTimeout(day, DAY);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && running) { pause(); refresh(); } });
+
+// ------------------------------------------------------------------ what happened
+function event() {
+  pause(); mode = 'event'; chrome(); const p = g.pend[0]; if (!p) return place();
+  if (p.id === 'arrive') { g.pend.shift(); save(); sfx.stop(); return place(); }
+  if (p.id === 'death') return deathScreen(p.d);
+  const a = G.answers(g); ({ axle: sfx.crack, wheel: sfx.crack, tongue: sfx.crack, sick: sfx.sick }[p.id] || (() => {}))();
+  const m = p.id === 'grave' && g.marks[p.d.m];
+  show(h('h2', {}, a.title), h('p', {}, a.text), m && board(m.n, m.e), h('div.opts', {}, a.opts.map((o, k) => btn(o.label, () => choose(k), { hint: o.hint, off: o.off, go: a.opts.length === 1 }))), p.id === 'river' && stores());
+}
+const board = (n, e) => h('div.board', {}, h('b', {}, n), h('span', {}, e || 'No words'));
+async function choose(k) {
+  if (performance.now() - shownAt < 260) return; // a tap that was meant for Stop
+  const d = g.pend[0].d, head = panel.querySelector('h2').textContent, t = G.answer(g, k); if (t && t.play === 'raft') return float(t, d); save();
+  if (t) { if (/The river took|parted|current took|went under/.test(t)) sfx.splash(); return note(head, t, next); } next();
+}
+const next = () => { save(); if (g.pend.length || g.over || !g.leg) return place(); trailScreen(); play(); };
+function note(head, text, then) { mode = 'event'; chrome(); show(head && h('h2', {}, head), h('p', { style: 'font-size:20px' }, text), h('div.opts', {}, btn('Go on', then, { go: 1 }))); panel.querySelector('button').focus({ preventScroll: true }); save(); }
+function deathScreen(d) {
+  sfx.death(); const grave = g.graves.find(q => q.n === d.who && !q.done) || g.graves[g.graves.length - 1], inp = h('input', { type: 'text', maxLength: 60, placeholder: 'What should the board say?', 'aria-label': 'What should the board say?', autocomplete: 'off' }), said = h('span', {}, '\u00a0'); inp.addEventListener('input', () => { said.textContent = inp.value || '\u00a0'; });
+  show(h('h2', {}, `${d.who} has died of ${d.cause}`), h('div.board', {}, h('b', {}, d.who), said), inp, h('div.opts', {}, btn(G.alive(g).length ? 'Bury them and go on' : 'Leave the board', () => {
+    grave.e = inp.value.trim(); grave.done = 1; const all = load(GRAVES, {}), key = g.seed + g.shape; (all[key] = all[key] || []).push({ n: grave.n, e: grave.e, c: grave.c }); all[key] = all[key].slice(-12); const ks = Object.keys(all); if (ks.length > 40) delete all[ks[0]]; keep(GRAVES, all); g.pend.shift(); next(); }, { go: 1 })));
+}
+async function minigame(run) { busy = true; chrome(); $('#app').classList.add('playing'); scene.classList.add('play'); $('#hud').hidden = false; context(scene); const size = () => { context(scene); return sizeOf(scene); }; try { return await run(size); } finally { busy = false; $('#app').classList.remove('playing'); scene.classList.remove('play'); $('#hud').hidden = true; chrome(); } }
+async function float(t) {
+  const name = G.riverHere(g, t.k).name, hud = $('#hud');
+  show(h('h2', {}, 'Afloat'), h('p', {}, 'Slide a finger up and down the picture to steer, or use the arrow keys. Keep off the rocks and the timber until you reach the far bank.'));
+  const r = await minigame(size => raft({ canvas: scene, view, depth: t.depth, sfx, size, hud: s => { if (!busy) return; hud.hidden = false; hud.replaceChildren(h('span', {}, `${Math.round(s.go * 100)}% across`), h('span', {}, s.hits ? plural(s.hits, 'knock') : 'No knocks')); } }));
+  G.crossed(g, t.k); const text = !r.hits ? 'You floated across without touching a thing. Nobody will believe you.' : r.hits === 1 && G.chance(g, .5) ? 'One good knock, a lot of shouting, and you were over.' : `You hit ${plural(r.hits, 'thing')} on the way. ` + G.wreck(g, Math.min(1, r.hits * .2), name); G.say(g, text); if (!G.alive(g).length) G.end(g, false); note('The far bank', text, next);
+}
+
+// ------------------------------------------------------------------ hunting, resting, the wagon
+const MANY = { deer: 'deer', bison: 'bison', reindeer: 'reindeer', antelope: 'antelope' };
+function huntScreen() {
+  const back = () => g.leg ? trailScreen() : stopScreen(); if (!g.bullets) return note('No bullets', 'You could throw things. You’ve seen how that goes.', back); mode = 'event'; chrome();
+  const again = g.day - g.lastHunt < 5;
+  show(h('h2', {}, 'Hunting'), h('p', {}, `It takes the rest of the day. Tap an animal to shoot, a little ahead of it if it’s running. Bison and bears take two shots. You can carry ${G.CARRY} lb back.`), again && h('p', {}, 'You hunted near here lately, and word has got round.'), h('div.opts', {}, btn('Go out', async () => {
+    const hud = $('#hud'); let quit = null; const stop = h('button', { onclick: () => quit && quit() }, 'Head back'), a = h('span', {}), b = h('span', {}), c = h('span', {}); hud.replaceChildren(a, b, c, stop); const bag = h('p', {}, 'Tap an animal to shoot. Aim a little ahead of it.'); show(bag);
+    const r = await minigame(size => hunt({ canvas: scene, view, bullets: g.bullets, scarce: again ? 1 : 0, sfx, size, stop: q => { quit = q; }, hud: s => { if (!busy) return; hud.hidden = false; a.textContent = `${Math.ceil(s.left)} s`; b.textContent = plural(s.bullets, 'bullet'); c.textContent = `${s.lb} lb`; const n = Object.entries(s.got); if (n.length) bag.textContent = `So far: ${G.list(n.map(([k, q]) => q > 1 ? `${q} ${MANY[k] || k + 's'}` : `${/^[aeiou]/.test(k) ? 'an' : 'a'} ${k}`))}.`; } }));
+    g.bullets -= r.shots; g.stats.shots += r.shots; const got = Math.min(G.CARRY, r.lb), before = g.food; G.gain(g, 'food', got); g.stats.hunted += got; g.lastHunt = g.day; G.tick(g, { rest: true });
+    const took = Math.round(Math.min(got, G.FOOD_MAX - before)), text = !r.lb ? (r.shots ? `You came back with nothing, and ${plural(r.shots, 'bullet')} lighter.` : 'You had a nice walk.') : r.lb > G.CARRY ? `You shot ${fmtInt(r.lb)} lb of ${Object.keys(r.got).sort((x, y) => r.got[y] - r.got[x])[0]} and could carry ${G.CARRY} of it.` : `You brought back ${took} lb of meat.`; G.say(g, text); note('Back at the wagon', text, () => { save(); g.pend.length || g.over ? place() : back(); });
+  }, { go: 1, hint: plural(g.bullets, 'bullet') }), btn('Not today', back)));
+}
+function restScreen() {
+  mode = 'event'; chrome(); const back = () => g.leg ? trailScreen() : stopScreen();
+  show(h('h2', {}, 'How long will you rest?'), h('p', {}, 'Everyone gets some strength back, and so do the oxen. The food goes down at the same rate.'), partyRow(), stores(), h('div.opts', {}, [1, 3, 6].map(n => btn(plural(n, 'day'), () => rest(n, back))), btn('Never mind', back)));
+}
+function rest(n, back) { mode = 'rest'; chrome(); const line = h('p', {}, ''); let left = n; const p = h('div', {}); show(h('h2', {}, 'In camp'), line, p); const step = () => { if (mode !== 'rest') return; if (!left || g.pend.length || g.over) { save(); return g.pend.length || g.over ? place() : back(); } G.tick(g, { rest: true }); left--; line.textContent = left ? `${plural(left, 'more day')}.` : 'Time to go.'; p.replaceChildren(partyRow(), stores()); sign(); timer = setTimeout(step, 720); }; timer = setTimeout(step, 700); }
+function openSheet(head, ...kids) { put(sheet, h('div.top', {}, h('h2', {}, head), h('button', { onclick: closeSheet }, 'Close')), ...kids); sheet.hidden = false; sheet.querySelector('button').focus(); }
+let onClose = null; function closeSheet() { sheet.hidden = true; sheet.replaceChildren(); const f = onClose; onClose = null; if (f) f(); }
+function wagonSheet() {
+  const box = h('div.in', {}), seg = (names, cur, set) => h('div.seg', {}, names.map((n, k) => h('button', { 'aria-pressed': String(k === cur), onclick: () => { set(k); save(); fill(); } }, n[0])));
+  const fill = () => put(box, h('h3', { style: 'margin-top:0' }, 'Pace'), seg(G.PACES, g.pace, k => { g.pace = k; }), h('p.dim', {}, ['Kind to everyone. The usual way to arrive.', 'Quicker, and everybody feels it.', 'Quickest. People get ill and oxen lie down.'][g.pace]), h('h3', {}, 'Meals'), seg(G.RATIONS, g.rations, k => { g.rations = k; }), h('p.dim', {}, [`${Math.round(G.alive(g).length * 3)} lb a day. Keeps people well.`, `${Math.round(G.alive(g).length * 2)} lb a day. They’ll manage, and mention it.`, `${Math.round(G.alive(g).length * 1.1)} lb a day. Not for long.`][g.rations]),
+    G.alive(g).some(p => p.ail) && h('div', {}, h('h3', {}, 'The sick'), h('div.opts', { style: 'margin-top:4px' }, G.alive(g).filter(p => p.ail).map(p => btn(`Give ${p.name} medicine`, () => { G.dose(g, p); save(); fill(); }, { hint: p.dosed ? 'Already had some' : `${G.AILMENTS[p.ail].has.replace(/^h/, 'H').replace(/^i/, 'I')}. ${plural(g.medicine, 'box', 'boxes')} left`, off: p.dosed || !g.medicine })))),
+    h('h3', {}, 'In the wagon'), h('table', {}, [['Food', `${fmtInt(g.food)} lb`], ['Oxen', `${g.oxen}${g.oxen ? `, ${g.ox > 70 ? 'strong' : g.ox > 40 ? 'tired' : 'worn out'}` : ''}`], ['Sets of clothes', g.clothes], ['Bullets', g.bullets], ['Spare wheels', g.wheels], ['Spare axles', g.axles], ['Spare tongues', g.tongues], ['Medicine', plural(g.medicine, 'box', 'boxes')], ['Money', `$${g.money.toFixed(2)}`]].map(([a, b]) => h('tr', {}, h('td', {}, a), h('td', {}, String(b))))),
+    h('h3', {}, 'The journal'), g.log.slice(-14).reverse().map(([d, t]) => h('p.small', {}, h('b', {}, `${G.dateOf(g, d).text}. `), t)));
+  fill(); openSheet('The wagon', box); onClose = () => { if (mode === 'trail') refresh(); };
+}
+const mapCanvas = h('canvas', { role: 'img' });
+function mapSheet() {
+  const was = running; pause(); refresh(); const c = mapCanvas, ears = new AbortController(), signal = ears.signal; c.setAttribute('aria-label', `Your map. ${plural(Math.round(g.odo), 'mile')} behind you, about ${fmtInt(Math.round(G.milesLeft(G.here(g))))} to go.`); openSheet(g.over ? world.name : 'Your map', c); const { w, h: ch } = sizeOf(c); let v = fit(w, ch, g.over ? g.path : [...g.path.slice(-40), ...(g.leg ? g.leg.cells : G.waysOn(g.at, g.been).flatMap(l => l.cells)), ...(w > 700 ? [T.stopCell(T.trail.end)] : [])], 40);
+  const paint = () => { const s = sizeOf(c); if (!s.w) return; v.s = clamp(v.s, Math.min(s.w / W, s.h / H) * .9, 14); v.ox = clamp(v.ox, s.w * .5 - W * v.s, s.w * .5); v.oy = clamp(v.oy, s.h * .5 - H * v.s, s.h * .5); drawMap(context(c), s.w, s.h, v, g, { whole: !!g.over }); }; let raf = 0; const soon = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); }); };
+  const pts = new Map(), zoom = (k, x, y) => { const s = clamp(v.s * k, .5, 14); v.ox = x - (x - v.ox) * s / v.s; v.oy = y - (y - v.oy) * s / v.s; v.s = s; soon(); }, xy = e => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); pts.set(e.pointerId, xy(e)); }, { signal }); const up = e => pts.delete(e.pointerId); c.addEventListener('pointerup', up, { signal }); c.addEventListener('pointercancel', up, { signal });
+  c.addEventListener('pointermove', e => { const p = pts.get(e.pointerId); if (!p) return; const n = xy(e); if (pts.size === 1) { v.ox += n[0] - p[0]; v.oy += n[1] - p[1]; } else { const o = [...pts].find(([i]) => i !== e.pointerId)[1], a = Math.hypot(p[0] - o[0], p[1] - o[1]), b = Math.hypot(n[0] - o[0], n[1] - o[1]); if (a > 5) zoom(b / a, (n[0] + o[0]) / 2, (n[1] + o[1]) / 2); } pts.set(e.pointerId, n); soon(); }, { signal });
+  c.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * .0015), ...xy(e)); }, { passive: false, signal }); addEventListener('resize', soon, { signal }); paint(); const tip = h('p.dim.small', { style: 'padding:8px 18px calc(10px + env(safe-area-inset-bottom));margin:0' }, `${fmtInt(Math.round(g.odo))} miles behind you, about ${fmtInt(Math.round(G.milesLeft(G.here(g))))} to go. ${g.maps === 'all' ? '' : 'The map fills in where you’ve been, or been told about.'}`); if (!g.over) sheet.append(tip); paint();
+  onClose = () => { ears.abort(); if (was && mode === 'trail') play(); };
+}
+function menu() {
+  const was = running; pause(); refresh(); let sure = false; const quit = btn('Give up this crossing', () => { if (!sure) { sure = true; quit.firstChild.textContent = 'Give it up for good? Press again.'; return; } onClose = null; closeSheet(); g = null; keep(SAVE, null); title(); }); const s = btn(prefs.sound ? 'Sound is on' : 'Sound is off', () => { prefs.sound = !prefs.sound; setSound(prefs.sound); keep(PREFS, prefs); s.firstChild.textContent = prefs.sound ? 'Sound is on' : 'Sound is off'; sfx.coin(); });
+  openSheet('Broken Axle', h('div.in', {}, g && h('p', {}, `${world.name}. Trail ${g.seed}${g.daily ? `, the trail for ${g.daily}` : ''}. Your crossing is saved after every day.`), h('div.opts', {}, s, btn('How it works', () => { closeSheet(); how(); }), btn('Leave it here for now', () => { onClose = null; closeSheet(); title(); }), g && !g.over && quit), foot())); onClose = () => { if (was && mode === 'trail') play(); };
+}
+function how() {
+  openSheet('How it works', h('div.in', {}, ['Get your party from the eastern shore to the western one. At each stop you choose the way on, and the ways really do differ: the rivers, passes and deserts on the map are the ones you’ll meet.',
+    'Buy oxen, food and clothes before you go. Food runs out faster than you think. Hunt when it does.', 'People lose strength to hard travel, short meals, cold and illness, and get it back with rest. Steady and well fed gets most people there.', 'At a river you can ford it, float the wagon across, pay for a ferry, look for a better place or wait. Anything much over three feet deep is trouble to ford. Spring melt and rain raise it, and a long frost freezes it.', 'High passes fill with snow in autumn. So does the north.', 'Your score counts who arrived and how they are, what’s left in the wagon, and how long before December you got in, for the pick of the land. It’s multiplied by how little money you started with.', 'Boards you leave beside the trail stay there. If you cross the same country again, you’ll pass them. Send somebody the trail when you’ve finished, and they will too.'].map(t => h('p', {}, t)), h('p.dim.small', {}, 'The country is grown by the world engine from ', h('a', { href: 'https://terra-incognita.junkdrawer.works/' }, 'Terra Incognita'), '. Keys: 1 to 5 pick an answer, Space stops and starts, M opens the map.')));
+}
+
+// ------------------------------------------------------------------ the end
+const FAME = [['Cornelius Ape', 7650], ['Prudence Voss', 5920], ['The Harbottle Sisters', 4800], ['Ned Cutler', 3400], ['A Mr. Pell', 1200]];
+function record() { const rows = load(BOOK, []).map(r => [r.n, r.score, `${r.to}, ${r.alive} of 5, ${r.days} days`, 1]).concat(FAME).sort((a, b) => b[1] - a[1]).slice(0, 14); openSheet('Record book', h('div.in', {}, h('table', {}, rows.map(r => h('tr', {}, h('td', {}, h(r[3] ? 'b' : 'span', {}, r[0]), r[2] ? h('div.dim.small', {}, r[2]) : ''), h('td', {}, fmtInt(r[1]))))))); }
+const FATES = ['opened a wheelwright’s, and never sold a bad axle.', 'took up farming, and complained about it for forty years.', 'became mayor, by one vote.', 'wrote a book about the crossing. Everyone in it is braver.', 'built a house with no wheels on it whatsoever.', 'kept the oxen.', 'went back for the piano.', 'ran the ferry, and charged a fair price for it.', 'never went anywhere again, happily.', 'taught school, and began every year with the bear.'];
+function ending() {
+  pause(); mode = 'end'; chrome(); const o = g.over, start = T.stops[T.trail.start].name, to = T.stops[T.trail.end].name, a = G.alive(g);
+  if (!g.booked) { g.booked = 1; if (o.there) { const b = load(BOOK, []); b.push({ n: g.party[0].name, score: o.score.total, to, alive: a.length, days: g.day, seed: g.seed, shape: g.shape, daily: g.daily }); b.sort((x, y) => y.score - x.score); keep(BOOK, b.slice(0, 40)); sfx.arrive(); } save(); }
+  const link = SITE + '#t=' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ s: g.seed, h: g.shape, d: g.daily || undefined, g: g.graves.map(q => [q.n, q.c, q.e]), r: [o.there ? o.score.total : 0, o.there ? a.length : 0, g.day] })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const send = btn('Send somebody this trail', async () => { const text = o.there ? `I got ${a.length} of 5 from ${start} to ${to} in ${plural(g.day, 'day')}.` : `Nobody made it from ${start} to ${to}. Mind the graves.`; try { if (navigator.share && matchMedia('(pointer: coarse)').matches) return await navigator.share({ title: 'Broken Axle', text, url: link }); await navigator.clipboard.writeText(text + ' ' + link); send.lastChild.textContent = 'Link copied'; } catch (e) { if (e.name === 'AbortError') return; openSheet('The link', h('div.in', {}, h('p', {}, 'Copy this:'), h('input', { type: 'text', value: link, readOnly: true, onfocus: e => e.target.select() }))); } }, { hint: g.graves.length ? 'Your graves go with it' : 'The same country' });
+  const more = h('div.opts.two', {}, btn('See the map', mapSheet), btn('Make a poster', () => posterSheet(start, to)), send, btn('Set out again', () => { g = null; setup({}); }, { go: 1 }), btn('Title page', title));
+  if (!o.there) return show(h('h2', {}, 'Nobody got there'), h('p', {}, `The wagon stands ${plural(Math.round(g.odo), 'mile')} west of ${start}, ${fmtInt(Math.round(G.milesLeft(G.here(g))))} short of ${to}. Grass is coming up through the floor. Somebody will find it, and look inside.`), g.graves.map(q => h('p', {}, h('b', {}, q.n), `, ${G.dateOf(g, q.day).text}, of ${q.cause}.`, q.e ? h('i', {}, ` “${q.e}”`) : '')), more);
+  const s = o.score; show(h('h2', {}, `${to}, at last`), h('p', {}, `You reached the western sea on ${o.date}, after ${plural(g.day, 'day')} and ${fmtInt(Math.round(g.odo))} miles. It looks a good deal like the other one.`), a.map((p, k) => h('p', {}, h('b', {}, p.name), ' ', FATES[(hash3(g.seed, g.day, 2) + k * 3) % FATES.length])), g.graves.length ? h('p', {}, `Left beside the trail: ${G.list(g.graves.map(q => q.n))}.`) : '',
+    h('table', { style: 'margin-top:14px' }, s.rows.map(r => h('tr', {}, h('td', {}, `${fmtInt(r[0])} ${r[1]}`), h('td', {}, fmtInt(r[2])))), h('tr', {}, h('td', {}, `For a ${G.TRADES[g.job].label.toLowerCase()}`), h('td', {}, `× ${s.times}`)), h('tr.total', {}, h('td', {}, 'Score'), h('td', {}, fmtInt(s.total)))), more);
+}
+async function posterSheet(start, to) {
+  await document.fonts.ready; const c = poster({ g, view, start, to }), url = c.toDataURL('image/png'), img = h('img', { src: url, alt: `A poster of the crossing from ${start} to ${to}` });
+  const saveIt = async () => { const blob = await new Promise(r => c.toBlob(r, 'image/png')), file = new File([blob], 'broken-axle.png', { type: 'image/png' }); if (navigator.canShare && navigator.canShare({ files: [file] }) && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ files: [file] }); } catch { /* closed */ } return; } const a = h('a', { href: URL.createObjectURL(blob), download: 'broken-axle.png' }); a.click(); };
+  let framed = false; try { framed = window.self !== window.top; } catch { framed = true; } openSheet('Your poster', h('div.in', {}, img, framed ? h('p', {}, 'Press and hold the picture, or right-click it, to save it.') : h('div.opts', {}, btn('Save the picture', saveIt, { go: 1 }))));
+}
+
+// ------------------------------------------------------------------ keys, links, start
+$('#b-map').onclick = mapSheet; $('#b-menu').onclick = menu;
+addEventListener('keydown', e => {
+  if (busy || /INPUT|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return; if (!sheet.hidden) { if (e.key === 'Escape') closeSheet(); return; }
+  if (e.key === ' ' && mode === 'trail') { e.preventDefault(); running ? (pause(), refresh()) : play(); } else if (e.key.toLowerCase() === 'm' && g && mode !== 'title') mapSheet(); else if (/^[1-9]$/.test(e.key) && ['event', 'ways', 'stop', 'title', 'setup'].includes(mode)) { const b = panel.querySelectorAll('.opts button')[+e.key - 1]; if (b && !b.disabled) b.click(); }
+});
+function readLink() {
+  const t = /[#&]t=([\w-]+)/.exec(location.hash), s = /[#&]seed=(\d+)/.exec(location.hash), sh = /shape=(continent|inland|twin)/.exec(location.hash); incoming = null;
+  try { if (t) { const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)))); if (Number.isInteger(o.s) && o.s > 0) incoming = { s: o.s, h: ['continent', 'inland', 'twin'].includes(o.h) ? o.h : 'continent', d: /^\d{4}-\d\d-\d\d$/.test(o.d) ? o.d : null, g: (Array.isArray(o.g) ? o.g : []).filter(q => Array.isArray(q) && Number.isInteger(q[1]) && q[1] >= 0 && q[1] < W * H).slice(0, 5).map(q => [String(q[0]).slice(0, 16), q[1], String(q[2] || '').slice(0, 60)]), r: Array.isArray(o.r) && o.r.length === 3 && o.r.every(Number.isFinite) ? o.r : null }; } else if (s) incoming = { s: +s[1] % 1e7, h: sh ? sh[1] : 'continent', d: null, g: [], r: null }; } catch { /* a link cut short: the title page as usual */ }
+}
+addEventListener('hashchange', () => { readLink(); if (incoming && (mode === 'title' || !g)) title(); });
+guardEdges({ surfaces: [scene, mapCanvas] });
+readLink(); title(); requestAnimationFrame(frame);
+if ('serviceWorker' in navigator && location.protocol.startsWith('http') && window.self === window.top) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+// For the tests and the screenshots.
+window.axle = { look, get g() { return g; }, set g(v) { g = v; }, G, T, Q, get view() { return view; }, get mode() { return mode; }, place, pause, play, begin, title, save, event, ending };

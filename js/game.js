@@ -1,0 +1,260 @@
+// The crossing itself: days, food, health, weather, rivers. No page in here, so test/sim.test.mjs can play it to the end
+// thousands of times. Everything it keeps is in one plain object, g, which is also the save.
+import { D, B, GOODS, world, clamp, hash3, elevM, precip, realmMid, makeName, W, H } from './world.js';
+import { trail, stops, stopCell, waysOn, speedAt, milesLeft, xOf, yOf, GOING, STREAM } from './trail.js';
+import { EVENTS } from './events.js';
+
+export const TRADES = {
+  banker: { label: 'Banker', money: 1600, times: 1, blurb: 'Sets out with $1,600.' },
+  wheelwright: { label: 'Wheelwright', money: 1000, times: 1.5, blurb: '$1,000. Mends most breakdowns without a spare.' },
+  doctor: { label: 'Doctor', money: 1000, times: 1.5, blurb: '$1,000. The sick lose half as much strength.' },
+  surveyor: { label: 'Surveyor', money: 800, times: 2, blurb: '$800. Starts with the whole map and never gets lost.' },
+  farmer: { label: 'Farmer', money: 500, times: 3, blurb: '$500. Oxen stay strong, and food goes further.' },
+};
+export const PACES = [['Steady', 1], ['Hard', 1.28], ['Grueling', 1.55]];
+export const RATIONS = [['Filling', 3], ['Meager', 2], ['Bare bones', 1.1]];
+export const PARTS = { wheels: 'wagon wheel', axles: 'wagon axle', tongues: 'wagon tongue' };
+export const PRICES = { oxen: 40, food: .2, clothes: 10, bullets: 2, wheels: 10, axles: 10, tongues: 10, medicine: 18 };
+export const FOOD_MAX = 2000, CARRY = 120;
+export const AILMENTS = {
+  dysentery: { has: 'has dysentery', of: 'dysentery', hurt: 5, days: 9 },
+  cholera: { has: 'has cholera', of: 'cholera', hurt: 7.5, days: 7 },
+  typhoid: { has: 'has typhoid', of: 'typhoid', hurt: 5.5, days: 11 },
+  measles: { has: 'has the measles', of: 'measles', hurt: 4, days: 9 },
+  fever: { has: 'has a fever', of: 'a fever', hurt: 4, days: 7 },
+  leg: { has: 'has a broken leg', of: 'a broken leg', hurt: 3, days: 20 },
+  arm: { has: 'has a broken arm', of: 'a broken arm', hurt: 2.2, days: 16 },
+  snakebite: { has: 'has been bitten by a snake', of: 'a snakebite', hurt: 8, days: 5 },
+  exhaustion: { has: 'is worn out', of: 'exhaustion', hurt: 3.5, days: 6 },
+  frostbite: { has: 'has frostbite', of: 'frostbite', hurt: 4, days: 9 },
+  heatstroke: { has: 'has heatstroke', of: 'heatstroke', hurt: 6, days: 4 },
+  thinair: { has: 'has mountain sickness', of: 'mountain sickness', hurt: 4.5, days: 4 },
+};
+
+// ------------------------------------------------------------------ chance: kept in the save, so a reload doesn't reroll
+export function rnd(g) { g.rs = (g.rs + 0x6D2B79F5) | 0; let t = g.rs; t = Math.imul(t ^ t >>> 15, 1 | t); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+export const chance = (g, p) => rnd(g) < p;
+export const between = (g, a, b) => a + Math.floor(rnd(g) * (b - a + 1));
+export const one = (g, a) => a[Math.floor(rnd(g) * a.length)];
+
+// Boards other people left beside the trail. Yours, and any that came with a link, join them (see newGame's marks).
+const LEFT = [['Josiah Tunk', 'He said it was only a stream.'], ['Philippa Rudge', 'She told everyone it was edible.'], ['Old Marsh', 'The ox is fine.'], ['Wilhelmina Catt', 'Never did find the other boot.'], ['Amos Threlkeld', 'Took the cutoff.'], ['Name unknown', 'He had a good hat. We kept it.'], ['Dorothea Vine', 'She was right about the bridge.'], ['Barnaby Stope', '“One more mile.”'], ['Peg Larkin', 'Mended four axles. Not the fifth.'], ['Tobias Quill', 'Dysentery, as he always said it would be.'], ['Hester Boom', 'Could not be told about bears.'], ['Ephraim Gudge', 'He packed the piano himself.']];
+function boards(seed) { const n = trail.cells.length, k0 = hash3(seed, 5, 5) % LEFT.length; return [.12, .31, .5, .67, .86].map((f, k) => { const [name, e] = LEFT[(k0 + k * 5) % LEFT.length]; return { n: name, e, c: trail.cells[Math.floor(n * (f + (hash3(seed, k, 6) % 100) / 1400))] }; }); }
+
+export function newGame({ seed, shape, names, job, month = 4, daily = null, marks = [] }) {
+  const doy = [0, 0, 0, 59, 90, 120, 151, 181][month] || 90;
+  return {
+    v: 1, seed, shape, daily, job, day: 0, doy, rs: hash3(seed, daily ? 7 : (Math.random() * 1e9) | 0, 3) | 0,
+    party: names.map(n => ({ name: n, hp: 100, ail: null, left: 0, alive: true })),
+    money: TRADES[job].money, oxen: 0, food: 0, clothes: 0, bullets: 0, wheels: 0, axles: 0, tongues: 0, medicine: 0,
+    ox: 100, pace: 0, rations: 0, at: trail.start, been: [], leg: null, halt: 0, odo: 0,
+    sky: { t: 12, kind: 'clear' }, drift: 0, wet: .35, cold: 0, snow: 0, tired: 0,
+    path: [stopCell(trail.start)], maps: job === 'surveyor' ? 'all' : [], pend: [], log: [], graves: [], marks: marks.concat(boards(seed)).map(m => ({ ...m })), lastHunt: -99, stats: { hunted: 0, rivers: 0, shots: 0, wrecks: 0 }, over: null,
+  };
+}
+
+// ------------------------------------------------------------------ where and when
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], LEN = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+export function dateOf(g, day = g.day) { let d = (g.doy + day) % 365, m = 0; while (d >= LEN[m]) d -= LEN[m++]; return { d: d + 1, m, text: `${MONTHS[m]} ${d + 1}`, month: MONTHS[m] }; }
+export const alive = g => g.party.filter(p => p.alive);
+export const here = g => g.leg ? g.leg.cells[g.leg.k] : stopCell(g.at);
+export const legOf = g => { const l = waysOn(g.at, g.been).find(l => l.to === g.leg.to); return l; };
+export const toGo = g => g.leg ? Math.max(0, g.leg.miles - g.leg.gone) : 0;
+export const finish = () => stops[trail.end];
+// The usual temperature (°C) at a cell on a day of the year: its yearly mean, swinging wider the further north it lies.
+export function usual(cell, doy) { const y = yOf(cell) / H; return D.temp[cell] + (6 + 9 * (1 - y)) * Math.cos((doy - 205) / 365 * 2 * Math.PI) + 2; }
+export const hotness = t => t > 36 ? 'Scorching' : t > 29 ? 'Hot' : t > 20 ? 'Warm' : t > 11 ? 'Mild' : t > 3 ? 'Cool' : t > -7 ? 'Cold' : 'Bitter cold';
+export const SKY = { clear: 'clear', cloud: 'overcast', rain: 'rain', storm: 'heavy rain', snow: 'snow', blizzard: 'blizzard', fog: 'fog', dust: 'dust' };
+export const feel = g => { const a = alive(g); return a.length ? a.reduce((t, p) => t + p.hp, 0) / a.length : 0; };
+export const healthWord = hp => hp > 74 ? 'Good' : hp > 48 ? 'Fair' : hp > 24 ? 'Poor' : 'Very poor';
+
+function weather(g) {
+  const c = here(g); g.drift = g.drift * .75 + (rnd(g) - .5) * 5.5;
+  const t = usual(c, g.doy + g.day) + g.drift, b = D.biome[c], wetness = clamp(precip(c) / 3400, .04, .6);
+  const wasWet = ['rain', 'storm', 'snow', 'blizzard'].includes(g.sky.kind);
+  let kind = 'clear', r = rnd(g);
+  if (r < wetness * (wasWet ? 1.35 : .72)) kind = t < 0 ? (chance(g, .16) ? 'blizzard' : 'snow') : chance(g, .24) ? 'storm' : 'rain';
+  else if ((b === B.DESERT || b === B.STEPPE) && chance(g, .05)) kind = 'dust';
+  else if (chance(g, .035 + wetness * .06)) kind = 'fog';
+  else if (chance(g, .28)) kind = 'cloud';
+  g.sky = { t: Math.round(t * 10) / 10, kind };
+  g.wet = clamp(g.wet * .9 + (kind === 'storm' ? .22 : kind === 'rain' ? .1 : .012), 0, 1);
+  g.cold = clamp(g.cold + (t < -4 ? 1 : t < 0 ? .2 : -1.5), 0, 14);
+  g.snow = clamp(g.snow + (kind === 'blizzard' ? 9 : kind === 'snow' ? 4 : 0) - (t > 0 ? t * .9 : 0) - .2, 0, 40);
+}
+
+export function say(g, text) { g.log.push([g.day, text]); if (g.log.length > 80) g.log.splice(0, g.log.length - 80); }
+export function push(g, id, d = {}) { g.pend.push({ id, d }); }
+
+// ------------------------------------------------------------------ the day
+// One day goes by: weather, miles, food, health, then whatever happens. What needs an answer waits in g.pend.
+export function tick(g, { rest = false } = {}) {
+  if (g.over || g.pend.length) return;
+  g.day++;
+  weather(g);
+  const still = rest || g.halt > 0 || !g.leg; if (g.halt > 0 && !rest) g.halt--;
+  let moved = 0;
+  if (!still) moved = roll(g);
+  g.lastMoved = moved;
+  eat(g); bodies(g, still);
+  oxen(g, still);
+  if (!alive(g).length) return end(g, false);
+  if (g.pend.some(p => p.id === 'river')) return;
+  if (g.leg && g.leg.gone >= g.leg.miles - .01) return arrive(g);
+  if (!still || rest === false) happen(g, still);
+}
+
+const SKY_GO = { clear: 1, cloud: 1, rain: .84, storm: .55, snow: .7, blizzard: .12, fog: .72, dust: .5 };
+export function pull(g) { return clamp(g.oxen / 4, 0, 1) * (.55 + .45 * g.ox / 100); }
+function roll(g) {
+  if (!g.oxen) return 0;
+  const leg = legOf(g), L = g.leg;
+  let time = PACES[g.pace][1] * SKY_GO[g.sky.kind] * pull(g) * (.92 + rnd(g) * .16) * (g.snow > 8 ? .72 : 1) * (g.wet > .75 ? .9 : 1), went = 0;
+  const river = leg.crossings.find(c => !L.over.includes(c.k)), stopAt = river ? river.at : L.miles;
+  while (time > 0 && L.gone < stopAt) {
+    let k = L.k; while (k < leg.cells.length - 1 && leg.at[k + 1] <= L.gone + .001) k++;
+    const next = Math.min(stopAt, k < leg.cells.length - 1 ? leg.at[k + 1] : L.miles), sp = speedAt(leg.cells[Math.min(k + 1, leg.cells.length - 1)], leg.cells[k]);
+    const run = Math.min(next - L.gone, time * sp); L.gone += run; went += run; time -= run / sp;
+    while (L.k < leg.cells.length - 1 && leg.at[L.k + 1] <= L.gone + .001) { L.k++; g.path.push(leg.cells[L.k]); const c = leg.cells[L.k], m = g.marks.findIndex(m => !m.found && Math.abs(xOf(m.c) - xOf(c)) < 2 && Math.abs(yOf(m.c) - yOf(c)) < 2); if (m >= 0) { g.marks[m].found = true; push(g, 'grave', { m }); time = 0; } }
+    if (run < 1e-6) break;
+  }
+  g.odo += went;
+  const b = leg.borders.find(b => !L.paid.includes(b.k) && b.at <= L.gone);
+  if (b) { L.paid.push(b.k); push(g, 'border', { realm: b.realm }); }
+  if (river && L.gone >= river.at - .01) {
+    const r = riverNow(g, river);
+    if (r.depth < 2.1 && !r.ice) { L.over.push(river.k); g.stats.rivers++; say(g, `Splashed across ${river.name}, ${r.depth.toFixed(1)} feet deep.`); }
+    else push(g, 'river', { k: river.k });
+  }
+  return went;
+}
+function eat(g) {
+  const need = alive(g).length * RATIONS[g.rations][1] * (g.job === 'farmer' ? .85 : 1);
+  g.starved = g.food < need * .5 ? (g.starved || 0) + 1 : 0;
+  g.food = Math.max(0, g.food - need);
+  if (g.starved === 1) push(g, 'hungry');
+}
+function oxen(g, still) {
+  const c = here(g), b = D.biome[c]; const grass = [0, 0, -4, -4, -.6, .1, .5, 2, 1, .8, -2.6, 1, .8, .2, -1.6, .4][b];
+  g.ox = clamp(g.ox + grass + (still ? 4 : [-.2, -1.8, -3.8][g.pace]) + (g.snow > 6 ? -2 : 0) + (g.job === 'farmer' ? 1.3 : 0), 5, 100);
+}
+function bodies(g, still) {
+  const n = alive(g).length, sets = n ? g.clothes / n : 0, c = here(g), t = g.sky.t, wet = ['rain', 'storm', 'snow', 'blizzard'].includes(g.sky.kind);
+  let d = .22 + [.5, -.6, -1.7][g.rations] - (g.starved ? 7 : 0) + (still ? 2.6 : [0, -1.2, -2.7][g.pace]);
+  const chill = Math.max(0, (7 - t) / 9) * (wet ? 1.35 : 1) * clamp(1.75 - sets * .8, .15, 1.75); d -= chill * 1.7;
+  if (t > 32) d -= (t - 32) * .28;
+  if (g.sky.kind === 'storm' || g.sky.kind === 'blizzard') d -= .8;
+  for (const p of alive(g)) {
+    let q = d + (rnd(g) - .5) * 1.4;
+    if (p.ail) { q -= AILMENTS[p.ail].hurt * p.bad * (g.job === 'doctor' ? .5 : 1) * (still ? .72 : 1) * (p.dosed ? .6 : 1); if (--p.left <= 0) { say(g, `${p.name} is well again.`); p.ail = null; p.dosed = false; } }
+    p.hp = clamp(p.hp + q, 0, 100);
+    if (p.hp <= 0) die(g, p);
+  }
+  // Who falls ill: more likely run down, badly fed, or in hard country.
+  const low = (100 - feel(g)) / 100; let odds = .03 + low * .07 + g.pace * .008 + g.rations * .006 + (chill > .7 ? .02 : 0) + (t > 34 ? .015 : 0);
+  if (still) odds *= .5;
+  if (chance(g, odds)) {
+    const well = alive(g).filter(p => !p.ail); if (!well.length) return;
+    const p = one(g, well), b = D.biome[c], e = elevM(c), w = [['dysentery', 3], ['cholera', 1], ['typhoid', 1.2], ['measles', 1], ['fever', 2], ['leg', .7], ['arm', .8], ['exhaustion', 1 + g.pace * 2 + low * 3], ['snakebite', t > 18 ? 1 : 0], ['frostbite', chill > .6 ? 6 : 0], ['heatstroke', t > 33 ? 6 : 0], ['thinair', e > 1800 ? 5 : 0]];
+    if (b === B.JUNGLE || b === B.MARSH) { w[2][1] += 2; w[4][1] += 4; }
+    sicken(g, p, pickW(g, w)); push(g, 'sick', { who: p.name, ail: p.ail });
+  }
+}
+export function pickW(g, w) { let t = 0; for (const x of w) t += x[1]; let r = rnd(g) * t; for (const x of w) if ((r -= x[1]) < 0) return x[0]; return w[0][0]; }
+export function sicken(g, p, ail) { p.ail = ail; p.left = AILMENTS[ail].days; p.dosed = false; p.bad = .75 + rnd(g) ** 3 * 4; }
+export function die(g, p, cause) {
+  if (!p.alive) return; p.alive = false; p.hp = 0; p.died = g.day;
+  p.cause = cause || (p.ail ? AILMENTS[p.ail].of : g.starved ? 'hunger' : g.sky.t < -2 ? 'the cold' : 'exhaustion');
+  g.graves.push({ n: p.name, c: here(g), day: g.day, cause: p.cause, e: '' });
+  say(g, `${p.name} died of ${p.cause}.`); push(g, 'death', { who: p.name, cause: p.cause });
+}
+export function hurt(g, n, all = true) { for (const p of all ? alive(g) : [one(g, alive(g))]) { p.hp = Math.max(1, p.hp - n); } }
+export function lose(g, what, n) { const k = Math.min(g[what], Math.round(n)); g[what] = Math.max(0, g[what] - k); return Math.round(k); }
+export function gain(g, what, n) { n = Math.round(n); g[what] = what === 'food' ? Math.min(FOOD_MAX, g.food + n) : g[what] + n; return n; }
+
+function happen(g, still) {
+  if (still || g.pend.length || !g.leg) return;
+  if (!g.oxen) return push(g, 'noox');
+  if (g.day - (g.lastEv || -9) < 2 || !chance(g, .25)) return;
+  const c = ctx(g), w = [];
+  for (const id in EVENTS) { const e = EVENTS[id]; if (!e.w) continue; let k = e.w(c); if (k > 0) { if ((g.recent || []).includes(id)) k *= .12; w.push([id, k]); } }
+  const id = pickW(g, w); g.lastEv = g.day; g.recent = [id, ...(g.recent || [])].slice(0, 9);
+  push(g, id, EVENTS[id].start ? EVENTS[id].start(c) || {} : {});
+}
+// What an event can see: the game, and the ground it is on.
+export function ctx(g) {
+  const cell = here(g), o = D.owner[cell], realm = o >= 0 && D.realms[o] ? D.realms[o] : null;
+  return { g, cell, b: D.biome[cell], e: elevM(cell), t: g.sky.t, sky: g.sky.kind, realm, tongue: realm ? realm.tongue : 'vale', month: dateOf(g).m, rough: 1 / GOING[D.biome[cell]] };
+}
+export function answers(g) { const p = g.pend[0]; if (!p) return null; const e = EVENTS[p.id], c = ctx(g); return { id: p.id, title: typeof e.title === 'function' ? e.title(c, p.d) : e.title, text: e.text(c, p.d), opts: e.opts ? e.opts(c, p.d).filter(Boolean) : [{ label: 'Go on' }], art: e.art }; }
+// Answers the event in front. Gives back what came of it, to read, or '' when there's nothing more to say.
+export function answer(g, k) {
+  const p = g.pend[0], e = EVENTS[p.id], c = ctx(g), o = answers(g).opts[k]; g.pend.shift();
+  let res = o.go ? o.go(c, p.d) : ''; if (typeof res === 'object' && res) return res; // { play: 'raft' }: a game first
+  if (res) say(g, res); if (!alive(g).length) end(g, false);
+  return res || '';
+}
+
+// ------------------------------------------------------------------ rivers
+export function riverNow(g, r) {
+  const c = r.cell, mean = D.temp[c], doy = (g.doy + g.day) % 365, melt = mean < 10 && doy > 80 && doy < 175 ? 1.28 : 1;
+  const depth = (1.45 + 1.0 * Math.log2(r.flow / 24)) * melt * (.78 + g.wet * .55) * ((g.leg && g.leg.shoal && g.leg.shoal[r.k]) || 1);
+  return { name: r.name, depth: Math.max(.6, depth), width: Math.round(55 * Math.sqrt(r.flow / 24) * (.9 + g.wet * .3) / 5) * 5, ice: g.cold > 6 && r.flow < 700, flow: r.flow };
+}
+export const riverHere = (g, k) => legOf(g).crossings.find(c => c.k === k);
+export function crossed(g, k) { g.leg.over.push(k); g.stats.rivers++; }
+// A crossing that went wrong: how bad runs from 0 to 1.
+export function wreck(g, how, name) {
+  const lost = []; g.stats.wrecks++;
+  const f = lose(g, 'food', g.food * how * (.4 + rnd(g) * .4)); if (f > 4) lost.push(`${f} lb of food`);
+  for (const [w, s, m] of [['clothes', 'set of clothes', 'sets of clothes'], ['wheels', 'wheel', 'wheels'], ['axles', 'axle', 'axles'], ['medicine', 'box of medicine', 'boxes of medicine']]) if (g[w] && chance(g, how * .75)) { const n = lose(g, w, 1 + rnd(g) * g[w] * how); if (n) lost.push(`${n} ${n > 1 ? m : s}`); }
+  if (g.bullets && chance(g, how)) { const n = lose(g, 'bullets', g.bullets * how * .6); if (n) lost.push(`${n} bullets`); }
+  if (g.oxen > 1 && chance(g, how * .8)) { const n = lose(g, 'oxen', 1 + (how > .6 ? 1 : 0)); if (n) lost.push(n > 1 ? `${n} oxen` : 'an ox'); }
+  let t = lost.length ? `The river took ${list(lost)}.` : 'Everything got wet, and nothing was lost.';
+  if (chance(g, (how - .35) * .55)) { const p = one(g, alive(g)); die(g, p, `drowning in ${name}`); t += ` ${p.name} drowned.`; }
+  return t;
+}
+export const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+
+// ------------------------------------------------------------------ stops
+export function setOut(g, to) {
+  const l = waysOn(g.at, g.been).find(l => l.to === to);
+  g.leg = { to, gone: 0, k: 0, miles: l.miles, over: [], paid: [], cells: l.cells }; g.lastEv = g.day;
+  say(g, `Left ${stops[g.at].name} for ${stops[to].name}, ${Math.round(l.miles)} miles.`);
+}
+function arrive(g) {
+  const to = g.leg.to; g.been.push(g.at); g.at = to; g.leg = null; g.halt = 0; g.seenStop = false;
+  say(g, `Reached ${stops[to].name}.`);
+  if (to === trail.end) end(g, true); else push(g, 'arrive', {});
+}
+// What a stop sells, and for how much. Prices climb away from the coast you left, and way stations charge for being there.
+export function shop(g) {
+  const s = stops[g.at], far = 1 - clamp(trail.rem[s.i] / trail.rem[stopCell(trail.start)], 0, 1), up = { capital: 1, city: 1.05, town: 1.2, village: 1.45, post: 1.65 }[s.kind];
+  if (!up) return null;
+  const k = g.at === trail.start && !g.been.length ? 1 : up * (1 + far * .45), has = { capital: 9, city: 9, town: 8, village: 5, post: 6 }[s.kind], out = {};
+  const all = ['food', 'bullets', 'clothes', 'oxen', 'medicine', 'wheels', 'axles', 'tongues'];
+  all.forEach((w, n) => { const stock = n < 1 || (hash3(s.i, n, g.been.length + 1) % 9) < has; if (stock) out[w] = Math.round(PRICES[w] * k * (w === 'food' ? 100 : 4)) / (w === 'food' ? 100 : 4); });
+  return out;
+}
+export const LOT = { food: 50, bullets: 20, clothes: 1, oxen: 2, medicine: 1, wheels: 1, axles: 1, tongues: 1 };
+export const lotPrice = (w, p) => w === 'food' ? p * 50 : p;
+export function buy(g, w, n = 1) {
+  const p = shop(g)[w]; for (let i = 0; i < n; i++) { const c = lotPrice(w, p); if (g.money + 1e-6 < c || (w === 'food' && g.food + 50 > FOOD_MAX) || (w === 'oxen' && g.oxen >= 12)) return i; g.money = Math.round((g.money - c) * 100) / 100; g[w] += LOT[w]; }
+  return n;
+}
+export function unbuy(g, w, had) { if (g[w] - LOT[w] < had) return false; g[w] -= LOT[w]; g.money = Math.round((g.money + lotPrice(w, shop(g)[w])) * 100) / 100; return true; }
+
+export function camp(g, days) { for (let i = 0; i < days && !g.pend.length && !g.over; i++) tick(g, { rest: true }); }
+export function dose(g, p) { if (g.medicine < 1 || !p.ail || p.dosed) return false; g.medicine--; p.dosed = true; p.left = Math.ceil(p.left * .7); p.hp = Math.min(100, p.hp + 5); say(g, `Gave ${p.name} medicine.`); return true; }
+
+// ------------------------------------------------------------------ the end
+export function end(g, there) { g.over = { there, day: g.day, date: dateOf(g).text }; g.pend = g.pend.filter(p => p.id === 'death'); if (there) g.over.score = score(g); }
+export function score(g) {
+  const rows = [], a = alive(g), add = (n, what, each, pts) => { if (n > 0) rows.push([n, what, Math.round(pts)]); };
+  for (const w of ['Good', 'Fair', 'Poor', 'Very poor']) { const n = a.filter(p => healthWord(p.hp) === w).length, each = { Good: 500, Fair: 400, Poor: 300, 'Very poor': 200 }[w]; add(n, `in ${w.toLowerCase()} health`, each, n * each); }
+  add(1, 'wagon', 50, 50); add(g.oxen, 'oxen', 4, g.oxen * 4); add(g.wheels + g.axles + g.tongues, 'spare parts', 2, (g.wheels + g.axles + g.tongues) * 2);
+  add(g.clothes, 'sets of clothes', 2, g.clothes * 2); add(g.bullets, 'bullets', 0, Math.floor(g.bullets / 50)); add(Math.round(g.food), 'lb of food', 0, Math.floor(g.food / 25)); add(Math.floor(g.money), 'dollars', 0, Math.floor(g.money / 5));
+  const early = a.length ? Math.max(0, 335 - ((g.doy + g.day) - 0)) : 0; add(early, 'days ahead of December, for the pick of the land', 3, early * 3);
+  const sum = rows.reduce((t, r) => t + r[2], 0); return { rows, sum, times: TRADES[g.job].times, total: Math.round(sum * TRADES[g.job].times) };
+}
+export { waysOn, stops, trail, milesLeft, makeName, realmMid };

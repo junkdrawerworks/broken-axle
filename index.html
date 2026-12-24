@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Broken Axle</title>
+  <meta name="description" content="Take five people and a wagon 2,000 miles across a country that isn’t on any map. The land is new every time: rivers to ford, passes that close with snow, and dysentery.">
+  <meta property="og:title" content="Broken Axle">
+  <meta property="og:description" content="Five people, one wagon, and 2,000 miles nobody has mapped.">
+  <meta property="og:image" content="https://broken-axle.junkdrawer.works/og.png">
+  <meta property="og:url" content="https://broken-axle.junkdrawer.works/">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#1c383c">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="preload" href="fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/zilla-slab.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <main id="app">
+    <div id="picture">
+      <canvas id="scene" role="img" aria-label="The trail"></canvas>
+      <canvas id="chart" hidden role="img" aria-label="A map of the ways on"></canvas>
+      <h1 id="name" hidden>Broken Axle</h1>
+      <div id="sign" hidden><b></b><span></span></div>
+      <div id="corner"><button id="b-map" hidden>Map</button><button id="b-menu" hidden aria-label="Menu">Menu</button></div>
+      <div id="hud" hidden></div>
+    </div>
+    <section id="panel"></section>
+  </main>
+  <div id="live" aria-live="polite"></div>
+  <div id="sheet" hidden role="dialog" aria-modal="true"></div>
+  <noscript>Broken Axle needs JavaScript to grow the country and drive the wagon.</noscript>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
