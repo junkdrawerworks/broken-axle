@@ -63,6 +63,9 @@ export const here = g => g.leg ? g.leg.cells[g.leg.k] : stopCell(g.at);
 export const legOf = g => { const l = waysOn(g.at, g.been).find(l => l.to === g.leg.to); return l; };
 export const toGo = g => g.leg ? Math.max(0, g.leg.miles - g.leg.gone) : 0;
 export const finish = () => stops[trail.end];
+// How far west they have come, of the trail's miles: the most that any place on their path has put behind them, by what the
+// ways are chosen by (see waysOn). A quicker road can be a longer one, so counting the miles still to go could run backward.
+export const west = g => { const all = trail.rem[stopCell(trail.start)]; return Math.max(0, ...g.path.map(c => trail.miles * (1 - trail.rem[c] / all))); };
 // The usual temperature (°C) at a cell on a day of the year: its yearly mean, swinging wider the further north it lies.
 export function usual(cell, doy) { const y = yOf(cell) / H; return D.temp[cell] + (6 + 9 * (1 - y)) * Math.cos((doy - 205) / 365 * 2 * Math.PI) + 2; }
 export const hotness = t => t > 36 ? 'Scorching' : t > 29 ? 'Hot' : t > 20 ? 'Warm' : t > 11 ? 'Mild' : t > 3 ? 'Cool' : t > -7 ? 'Cold' : 'Bitter cold';

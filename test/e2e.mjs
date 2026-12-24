@@ -345,6 +345,13 @@ assert.match(await onScreen(p), /^Burl has drowned in the River Silverton/); awa
 await press('Wagon', p); assert.match(await p.textContent('#sheet'), /Burl drowned in the River Silverton\. “He could swim”/); await press('Close', p);
 await p.evaluate(() => { const { g, G } = axle; g.party.forEach(q => G.die(g, q, 'cholera')); g.graves.forEach(q => { q.done = 1; }); g.pend = []; G.end(g, false); axle.ending(); }); assert.match(await onScreen(p), /Burl, \w+ \d+, drowned in the River Silverton\. “He could swim”.*Ada, \w+ \d+, died of cholera\./s);
 await p.context().close();
+// How far west they are: the first two stops on this trail used to count as nothing, and the ending counted something else. It
+// says what the trail said, and the rest of the way with it.
+p = await another(); await begin(p, 286401, 'farmer'); await outfit(p);
+await p.evaluate(() => { const { g, G, T } = axle; for (const to of ['Redwick', 'Marford']) { const l = G.waysOn(g.at, g.been).find(l => T.stops[l.to].name === to); g.path.push(...l.cells.slice(1)); g.odo += l.miles; g.been.push(g.at); g.at = l.to; } G.setOut(g, G.waysOn(g.at, g.been)[0].to); axle.place(); });
+assert.equal(await p.textContent('#panel .west'), '139 of 1,916 miles west'); assert.ok(Math.abs(parseFloat(await p.evaluate(() => document.querySelector('#panel .way i').style.width)) - 7.25) < .1, 'the bar is not as full as the count');
+await p.evaluate(() => { const { g, G } = axle; g.party.forEach(q => G.die(g, q, 'cholera')); g.graves.forEach(q => { q.done = 1; }); g.pend = []; G.end(g, false); axle.ending(); }); assert.match(await onScreen(p), /The wagon stands 139 miles west of Fernholt, 1,777 short of /);
+await p.context().close();
 // Two people who die on the day everyone else arrives.
 p = await another(); await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);
 await nearlyThere(p); await p.evaluate(() => { const { g, G } = axle; g.log.length = 0; for (let k = 1; k <= 120; k++) G.say(g, `Entry ${k}.`); }); // a long journal
