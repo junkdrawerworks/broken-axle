@@ -462,6 +462,15 @@ await p.waitForTimeout(300); await press('Shout', p); await p.waitForTimeout(900
 assert.equal(await p.evaluate(() => axle.view.dark > .9), true, 'day broke before the end of the night was read');
 await p.evaluate(() => { axle.g.pend = []; }); await press('Go on', p); await pictured(() => axle.view.dark < .1);
 await p.context().close();
+// Sound can be turned off before the first tune, on the title page. The menu says the same, and it's still off after a reload.
+// Nothing can be heard here, so the sounds that start are counted.
+p = await another();
+await p.addInitScript(() => { window.played = 0; const go = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { played++; return go.apply(this, a); }; }); await p.reload();
+await press('Sound is on', p); await p.reload();
+assert.equal(await p.locator('#panel button', { hasText: 'Sound is off' }).count(), 1, 'turning the sound off was forgotten');
+await begin(p, 77, 'banker'); assert.equal(await p.evaluate(() => played), 0, 'a tune was played with the sound off');
+await p.locator('#b-menu').click(); await press('Sound is off', p); assert.equal(await p.locator('#sheet button', { hasText: 'Sound is on' }).count(), 1); assert.ok(await p.evaluate(() => played) > 0, 'turning the sound on made no sound');
+await p.context().close();
 // Medicine can be given at a stop, from the same sheet as on the trail, and the stop shows it when that closes.
 p = await another();
 await begin(p, 77, 'banker'); await outfit(p);

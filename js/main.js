@@ -7,7 +7,7 @@ import { INKS, look, freshView, ease, draw, mix } from './scene.js';
 import { drawMap, fit } from './map.js';
 import { hunt } from './hunt.js';
 import { raft } from './raft.js';
-import { sfx, setSound } from './sound.js';
+import { sfx, setSound, unlock } from './sound.js';
 import { poster } from './poster.js';
 import { guardEdges } from './edge-guard.js';
 
@@ -102,7 +102,7 @@ function title(said) {
       old && btn(old.over ? 'See how it ended' : `Go on from ${G.dateOf(old).text}`, resume, { go: !incoming, hint: old.over ? `${left ? `${left} of ${old.party.length}` : 'Nobody'} arrived, day ${old.day}` : `${plural(left, 'traveler')} left, day ${old.day}` }),
       btn('Set out across new country', () => setup({}), { go: !old && !incoming }),
       btn('Today’s trail', () => { const d = today(); setup({ seed: seedOf(d), daily: d }); }, { hint: done ? `Your best: ${fmtInt(done.score)}` : 'The same country for everyone' })),
-    h('div.row', { style: 'margin-top:8px' }, h('button', { onclick: record }, 'Record book'), h('button', { onclick: how }, 'How it works')), foot());
+    h('div.row.fit', { style: 'margin-top:8px' }, h('button', { onclick: record }, 'Record book'), h('button', { onclick: how }, 'How it works'), soundButton()), foot());
 }
 function resume() {
   const s = saved(); if (!s) return title(); mine = onDisk();
@@ -316,10 +316,13 @@ function mapSheet() {
   c.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * .0015), ...xy(e)); }, { passive: false, signal }); addEventListener('resize', soon, { signal }); paint(); const tip = h('p.dim.small', { style: 'padding:8px 18px calc(10px + env(safe-area-inset-bottom));margin:0' }, `${fmtInt(Math.round(g.odo))} miles behind you, about ${fmtInt(Math.round(G.milesLeft(G.here(g))))} to go. ${g.maps === 'all' ? '' : 'The map fills in where you’ve been, or been told about.'}`); if (!g.over) sheet.append(tip); paint();
   onClose = () => { ears.abort(); carryOn(was); };
 }
+// On the title page and in the menu, and the same setting in both.
+const soundButton = () => { const say = () => prefs.sound ? 'Sound is on' : 'Sound is off', b = btn(say(), () => { prefs.sound = !prefs.sound; setSound(prefs.sound); keep(PREFS, prefs); b.firstChild.textContent = say(); sfx.coin(); }); return b; };
+for (const e of ['pointerup', 'keydown']) addEventListener(e, unlock, true);
 function menu() {
   const was = running; pause(); refresh(); save(); const twiceTo = (label, ask, then) => { let sure = !ask; const b = btn(label, () => { if (!sure) { sure = true; b.firstChild.textContent = ask; return; } onClose = null; closeSheet(); then(); }); return b; };
-  const quit = twiceTo('Give up this crossing', 'Give it up for good? Press again.', () => { leave(); title(); }), later = twiceTo('Leave it here for now', !kept && 'It isn’t kept, so this ends it. Press again.', title); const s = btn(prefs.sound ? 'Sound is on' : 'Sound is off', () => { prefs.sound = !prefs.sound; setSound(prefs.sound); keep(PREFS, prefs); s.firstChild.textContent = prefs.sound ? 'Sound is on' : 'Sound is off'; sfx.coin(); });
-  openSheet('Broken Axle', h('div.in', {}, g && h('p', {}, `${world.name}. ${G.trailName(g)}. ${kept ? 'Your crossing is saved after every day.' : UNKEPT}`), h('div.opts', {}, s, btn('How it works', () => { const then = onClose; onClose = null; closeSheet(); how(); onClose = then; }), later, g && !g.over && quit), foot())); onClose = () => carryOn(was);
+  const quit = twiceTo('Give up this crossing', 'Give it up for good? Press again.', () => { leave(); title(); }), later = twiceTo('Leave it here for now', !kept && 'It isn’t kept, so this ends it. Press again.', title);
+  openSheet('Broken Axle', h('div.in', {}, g && h('p', {}, `${world.name}. ${G.trailName(g)}. ${kept ? 'Your crossing is saved after every day.' : UNKEPT}`), h('div.opts', {}, soundButton(), btn('How it works', () => { const then = onClose; onClose = null; closeSheet(); how(); onClose = then; }), later, g && !g.over && quit), foot())); onClose = () => carryOn(was);
 }
 function how() {
   openSheet('How it works', h('div.in', {}, ['Get your party from the eastern shore to the western one. At each stop you choose the way on, and the ways really do differ: the rivers, passes and deserts on the map are the ones you’ll meet.',

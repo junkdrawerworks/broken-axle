@@ -1,7 +1,9 @@
 // A few sounds, made here rather than loaded: a shot, a splash, a knock, and a plucked string for good news and bad.
 let ac = null, on = true, out = null; const buf = {};
-export const setSound = v => { on = v; };
-const ready = () => { if (!on) return null; try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (!out) { out = ac.createGain(); out.gain.value = .5; out.connect(ac.destination); } if (ac.state === 'suspended') ac.resume(); return ac; } catch { return null; } };
+// Turning it off stops the tune that's playing, too: it fades in a blink, and what's left of it goes nowhere.
+export const setSound = v => { on = v; if (v || !out) return; const o = out, t = ac.currentTime; out = null; o.gain.setValueAtTime(o.gain.value, t); o.gain.linearRampToValueAtTime(0, t + .03); setTimeout(() => o.disconnect(), 80); };
+const ready = () => { if (!on) return null; try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (!out) { out = ac.createGain(); out.gain.value = .5; out.connect(ac.destination); } if (ac.state !== 'running') ac.resume().catch(() => {}); return ac; } catch { return null; } };
+export const unlock = () => { ready(); }; // from a tap, since a phone lets nothing play before one, or after a call has cut in
 const noise = () => { if (buf.n) return buf.n; const b = ac.createBuffer(1, ac.sampleRate, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return buf.n = b; };
 function burst(type, f0, f1, len, vol, when = 0) { const a = ready(); if (!a) return; const t = a.currentTime + when, s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); s.buffer = noise(); s.loop = true; f.type = type; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len); s.connect(f).connect(g).connect(out); s.start(t, Math.random() * .5); s.stop(t + len); }
 // A string: noise going round a short delay, a little duller each time (Karplus and Strong, 1983).

@@ -55,7 +55,7 @@ button.link { background: none; text-decoration: underline; text-underline-offse
 .opts small { font-size: 15.5px; opacity: .85; text-align: right; flex: 0 1 48%; line-height: 1.2; font-weight: 400; text-wrap: balance; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .pair button { flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; } .pair small { flex: none; text-align: left; }
 .row { display: flex; gap: 8px; }
-.row > button { text-align: center; padding-inline: 6px; }
+.row > button { text-align: center; padding-inline: 6px; } .row.fit > button { flex: 1 1 auto; width: auto; font-size: 16px; }
 
 /* who's who, and how they are */
 .party { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: min(9px, 1.6cqw); list-style: none; padding: 0; margin-block: 12px; }
