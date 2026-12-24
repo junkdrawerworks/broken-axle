@@ -35,7 +35,7 @@ const btn = (label, on, { hint, go, off, press } = {}) => h(go ? 'button.go' : '
 const put = (el, ...kids) => el.replaceChildren(...kids.flat(9).filter(Boolean)), show = (...kids) => {
   put(panel, kids); panel.scrollTop = 0; shownAt = performance.now(); const head = panel.querySelector('h2'), board = !panel.querySelector('input') && panel.querySelector('.board');
   // The focus reads out the heading. What's told is the first thing under it, the board in the grass if there is one, and the line that says what changed.
-  if (mode !== 'trail') tell([panel.querySelector('p'), panel.querySelector('p.line')].map(e => e ? e.textContent : '').join(' ') + (board ? ` On the board: ${[...board.children].map(e => e.textContent).join('. ')}.` : ''));
+  if (mode !== 'trail') { const said = e => e && e.textContent, full = e => /[.!?…]”?$/.test(said(e)) ? said(e) : `${said(e)}.`; tell([said(panel.querySelector('p')), said(panel.querySelector('p.line')), board && `On the board: ${[...board.children].map(full).join(' ')}`].filter(Boolean).join(' ')); }
   focusOn(head); // the heading, not a button: a Space meant for the last screen mustn't answer this one
 };
 // Tells somebody who is listening to the page what they can't see change. It is emptied first, so that the same words twice
