@@ -359,6 +359,12 @@ p = await another(); await begin(p, 77, 'banker'); await outfit(p);
   for (const oxen of [5, 8, 12]) assert.equal((await at(oxen))[0], four, `${oxen} oxen`); assert.equal((await at(3))[0], says(n * 4 / 3, ' with three oxen')); assert.equal((await at(2))[0], says(n * 2, ' with two oxen')); assert.equal((await at(1))[0], says(n * 4, ' with one ox'));
   await fits('a way with one ox', p); const days = Math.ceil(n * 1.5); assert.equal((await at(4, days * 15))[1], `Food for ${days} days`); assert.equal((await at(2, days * 15))[1], `Only food for ${days} days`); }
 await p.context().close();
+// Two days that a result has told are counted off on the trail, not waited out as two more, and the page can close partway.
+p = await another(); await onTheTrail(p); await p.evaluate(() => { axle.g.pend = [{ id: 'oxlame', d: {} }]; axle.place(); }); await p.waitForTimeout(300); await press('Rest it two days', p); assert.match(await onScreen(p), /After two days of grass it walked fine/);
+{ const last = () => p.textContent('#panel .last'), day = () => p.evaluate(() => { axle.G.tick(axle.g); axle.save(); axle.place(); }), again = async () => { await p.reload(); await goOn(p); };
+  assert.match(await p.evaluate(() => { [...document.querySelectorAll('#panel button')].find(b => b.textContent === 'Go on').click(); axle.pause(); return document.querySelector('#panel .last').textContent; }), /^In camp, day 1 of 2\. A lame ox\. After two days of grass it walked fine/);
+  await again(); assert.match(await last(), /^In camp, day 1 of 2\. /); await day(); assert.match(await last(), /^In camp, day 2 of 2\. /); await again(); assert.match(await last(), /^In camp, day 2 of 2\. /); await day(); assert.doesNotMatch(await onScreen(p), /In camp/); assert.equal(await p.evaluate(() => axle.g.day), 2); }
+await p.context().close();
 // Two people who die on the day everyone else arrives.
 p = await another(); await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);
 await nearlyThere(p); await p.evaluate(() => { const { g, G } = axle; g.log.length = 0; for (let k = 1; k <= 120; k++) G.say(g, `Entry ${k}.`); }); // a long journal

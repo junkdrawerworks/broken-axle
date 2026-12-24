@@ -188,6 +188,15 @@ const warned = (id, o, what, n, name) => !COST[what] || (n < 0) === ['days', 'il
   for (const [id, label, oxen] of [['oxlame', 'Keep moving', 7], ['oxlame', 'Keep moving', 1], ['hail', 'Get under the wagon', 7]]) { let lost = 0; for (let rs = 0; rs < 60; rs++) { const [said, line, left] = after(id, label, { oxen }, rs * 7919); if (left < oxen) { lost++; assert.equal(line, '', `“${said}” and then “${line}”`); } } assert.ok(lost, `no ox was lost to ${id}`); }
   for (let n = 1; n <= 5; n++) { const g = G.newGame({ ...f, names, job: 'banker' }), heard = new Set(); g.party.slice(n).forEach(p => { p.alive = false; }); G.push(g, 'preacher'); for (let k = 0; k < 40; k++) for (const q of G.answers(g).text.match(/“\w+ of you,”/g) || []) heard.add(q); assert.deepEqual([...heard], [`“${['One', 'Two', 'Three', 'Four', 'Five'][n - 1]} of you,”`]); } }
 
+// The days in camp that a result has told already are counted off on the trail, the first to the last, and then the wagon
+// goes on. A mend can take a try or two, a day each. The page can close and open again on any of them.
+{ const after = (id, pick, rs, more = {}) => { const g = Object.assign(G.packUsual(G.newGame({ ...f0, names, job: 'banker' })), more, { rs }); G.setOut(g, G.waysOn(g.at, g.been)[0].to); g.leg.gone = 5; G.push(g, id, EVENTS[id].start?.(G.ctx(g)) || {}); for (let k = 0; g.pend.length && k < 9; k++) G.answer(g, pick(G.answers(g).opts)); return g; };
+  const named = re => o => o.findIndex(o => re.test(o.label) && !o.off), seen = {}; let whole = 0;
+  for (const [id, pick, more] of [['wheel', named(/mend/i), { wheels: 0 }], ['oxlame', named(/Rest it/)], ['lost', o => 0]]) for (let k = 0; k < 40; k++) { let g = after(id, pick, k * 7919, more), n = g.halt; if (!n) continue; const read = [];
+    for (let d = 0; g.halt && !g.pend.length; d++) { read.push(G.campDay(g)); if (d % 2) g = copy(g); G.tick(g); } if (g.pend.length || g.over) continue; // somebody fell ill
+    whole++; seen[`${id} ${n}`] = 1; assert.deepEqual(read, n === 1 ? ['In camp today. '] : Array.from({ length: n }, (_, d) => `In camp, day ${d + 1} of ${n}. `)); assert.equal(G.campDay(g), ''); }
+  assert.deepEqual(Object.keys(seen).sort(), ['lost 1', 'lost 2', 'lost 3', 'oxlame 2', 'wheel 1', 'wheel 2', 'wheel 3', 'wheel 4']); assert.ok(whole > 90, `only ${whole} stays in camp were left in peace`); }
+
 // The count of miles west never falls, whatever ways are taken. It has moved by the first stop, and is the whole trail at the
 // far shore. On trail 286401 the first two stops used to count as nothing, 271 miles along.
 { for (let n = 0; n < 30; n++) { const seed = 3000 + n * 7411, f = T.findTrail(seed, T.shapeOf(seed)), g = G.newGame({ ...f, names, job: 'banker' }); let was = G.west(g); assert.equal(was, 0);

@@ -49,7 +49,7 @@ export function newGame({ seed, shape, number = seed, names, job, month = 4, dai
     v: 1, seed, shape, number, daily, sent, job, day: 0, doy, rs: hash3(seed, daily ? 7 : (Math.random() * 1e9) | 0, 3) | 0,
     party: names.map(n => ({ name: n, hp: 100, ail: null, left: 0, alive: true })),
     money: TRADES[job].money, oxen: 0, food: 0, clothes: 0, bullets: 0, wheels: 0, axles: 0, tongues: 0, medicine: 0,
-    ox: 100, pace: 0, rations: 0, at: trail.start, been: [], leg: null, halt: 0, odo: 0,
+    ox: 100, pace: 0, rations: 0, at: trail.start, been: [], leg: null, halt: 0, camped: 0, odo: 0,
     sky: { t: 12, kind: 'clear' }, drift: 0, wet: .35, cold: 0, snow: 0, tired: 0,
     path: [stopCell(trail.start)], maps: job === 'surveyor' ? 'all' : [], pend: [], log: [], graves: [], marks: marks.concat(boards(seed)).map(m => ({ ...m })), lastHunt: -99, stats: { hunted: 0, rivers: 0, shots: 0, wrecks: 0 }, over: null,
   };
@@ -236,7 +236,7 @@ export function answers(g) { const p = g.pend[0]; if (!p) return null; const e =
 // goes under it is in the journal with it (see tell).
 export function answer(g, k) {
   const p = g.pend[0], c = ctx(g), a = answers(g), o = a.opts[k], was = snap(g); g.pend.shift();
-  let res = o.go ? o.go(c, p.d) : ''; if (typeof res === 'object' && res) return res; // { play: 'raft' }: a game first
+  let res = o.go ? o.go(c, p.d) : ''; if (g.halt > was.halt) g.camped = g.halt; if (typeof res === 'object' && res) return res; // { play: 'raft' }: a game first
   if (res || !g.pend.some(q => q.id === p.id)) tell(g, was, a.title, res); // unless the same thing is about to be asked again
   if (!alive(g).length) end(g, false);
   return res || '';
@@ -358,6 +358,8 @@ export function stay(g, n) {
   if (g.leg && !g.pend.some(p => p.id === 'river')) { g.halt += n; return 0; }
   return pass(g, n);
 }
+// Those days are counted off on the trail, since what came of the answer has told them already: day 1 of 3, not 3 more.
+export const campDay = g => !g.halt ? '' : g.camped > 1 ? `In camp, day ${g.camped - g.halt + 1} of ${g.camped}. ` : 'In camp today. ';
 // Days that go by now, whatever else is waiting. It is put aside until they have. Gives back how many did.
 export function pass(g, n) {
   const from = g.day, aside = g.pend.map(p => p.id === 'river' ? { ...p, d: { ...p.d, said: '' } } : p); // the river has moved since anyone measured it
