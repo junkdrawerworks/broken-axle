@@ -73,7 +73,8 @@ button.link { background: none; text-decoration: underline; text-underline-offse
 .stores { font-variant-numeric: lining-nums tabular-nums; margin-bottom: 8px; } .stores span { white-space: nowrap; } .opts + .stores { margin-top: 14px; } .stores .low { color: #ffc3a3; font-weight: 600; }
 .west { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 14px; margin: 2px auto 0; font-size: 15px; line-height: 1.2; color: var(--dim); } .west span + span { color: #ffc3a3; }
 .west ~ .party { margin-block: 6px 8px; } .west ~ .stores { margin-bottom: 4px; }
-.last { min-height: 2.84em; margin-bottom: 8px; }
+.worn { margin: 0 auto 6px; font-size: min(15px, 5.15cqw); line-height: 18px; color: #ffc3a3; } .worn span { white-space: nowrap; }
+.last { min-height: 2.84em; margin-bottom: 8px; } .worn ~ .last { min-height: calc(2.84em - 24px); } /* so that Stop doesn't move when that line comes */
 
 /* the shop, the score, settings */
 table { width: 100%; border-collapse: collapse; font-variant-numeric: lining-nums tabular-nums; } td, th { padding: 5px 0; vertical-align: middle; text-align: left; font-weight: 400; } td:last-child, th.n, td.n { text-align: right; } tr + tr td { border-top: 1px solid var(--ink2); }
@@ -103,7 +104,7 @@ label { display: block; font-size: 16px; color: var(--dim); }
   #panel { padding-top: 22px; } #panel > * { max-width: 860px; } .names { grid-template-columns: repeat(5, 1fr); }
   .opts.two { grid-template-columns: 1fr 1fr; } .two .pair { display: contents; } .two .pair button { flex-direction: row; align-items: center; justify-content: space-between; } .two .pair small { flex: 0 1 48%; text-align: right; } .shop { display: grid; grid-template-columns: 1fr 1fr; column-gap: 44px; } .shop tr { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--ink2); } .shop tr td { border: 0; } h2 { font-size: 50px; } .where h2 { font-size: 44px; } #name { top: 7%; font-size: min(170px, 18dvh); } .talk { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
 }
-@media (max-height: 699px) and (orientation: portrait) { #app { grid-template-rows: 37dvh minmax(0, 1fr); } }
+@media (max-height: 699px) and (orientation: portrait) { #app { grid-template-rows: 37dvh minmax(0, 1fr); } .west ~ .party { margin-block: 4px 6px; } .west ~ .stores, .last { line-height: 1.28; } .west ~ .worn { margin-bottom: 4px; } }
 /* A phone on its side: the picture beside the panel, and the phone's own edges at the left, the right and the foot. */
 @media (max-height: 520px) and (orientation: landscape) and (min-width: 480px) {
   #app { grid-template-rows: minmax(0, 1fr); grid-template-columns: 54% 1fr; } #app.playing { grid-template-rows: minmax(0, 1fr); grid-template-columns: 74% 1fr; } #name { font-size: 13vw; } #panel { padding-left: 18px; }

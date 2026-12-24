@@ -244,7 +244,7 @@ function trailScreen() {
 function stopOrGo() {
   if (!running) return play(); pause(); refresh();
   const ill = G.alive(g).map(p => { const is = `in ${G.healthWord(p.hp).toLowerCase()} health`; return p.ail ? `${p.name} ${G.AILMENTS[p.ail].has} and is ${is}.` : p.hp > 48 ? '' : `${p.name} is ${is}.`; });
-  tell([`Stopped, ${G.dateOf(g).text}. ${plural(Math.ceil(G.toGo(g)), 'mile')} to ${T.stops[g.leg.to].name}.`, slow() && `${slow()}.`, `Food for ${plural(foodDays(), 'day')}.`, ...ill].filter(Boolean).join(' '));
+  tell([`Stopped, ${G.dateOf(g).text}. ${plural(Math.ceil(G.toGo(g)), 'mile')} to ${T.stops[g.leg.to].name}.`, slow() && `${slow()}.`, worn() && `${worn()}.`, `Food for ${plural(foodDays(), 'day')}.`, ...ill].filter(Boolean).join(' '));
 }
 // What the journal has gained since an entry, in the words of it.
 const since = e => g.log.slice(g.log.lastIndexOf(e) + 1).map(q => q[1]).join(' ');
@@ -254,9 +254,11 @@ const told = (text, about, line) => [about && h('b', {}, `${about}. `), text || 
 const entry = ([d, ...e]) => { const q = g.graves.find(q => q.day === d && e[0] === G.diedOf(q.n, q.cause)); return h('p.small', {}, h('b', {}, `${G.dateOf(g, d).text}. `), told(...e), e[0] && e[2] && h('span.dim', {}, ` ${e[2]}`), q && q.e && h('i', {}, ` “${q.e}”`)); };
 // Why the wagon is slower than it should be, when it is (see pull and roll in game.js).
 const slow = () => !g.oxen ? 'No oxen' : g.oxen < 4 ? `Slow: only ${['', 'one ox', 'two oxen', 'three oxen'][g.oxen]}` : g.ox <= 40 ? 'Slow: worn-out oxen' : g.snow > 8 ? 'Slow: deep snow' : '';
+// Why people are losing health day by day, when they are.
+const worn = () => { const why = G.weakening(g); return why.length ? `Weakening: ${why.join(', ')}` : ''; };
 function refresh() {
   sign(); if (mode !== 'trail' || !g.leg) return; const to = T.stops[g.leg.to], left = Math.ceil(G.toGo(g)), far = T.trail.miles, west = clamp(Math.round(far - G.milesLeft(G.here(g))), 0, far) + 0, last = g.log[g.log.length - 1];
-  parts.top.replaceChildren(h('div.where', {}, h('h2', {}, to.name), h('span.big', {}, plural(left, 'mile'))), h('div.way', {}, h('i', { style: `width:${west / far * 100}%` })), h('p.west', {}, h('span', {}, `${fmtInt(west)} of ${fmtInt(far)} miles west`), slow() && h('span', {}, slow())), partyRow(), stores(), h('p.last', {}, g.halt > 0 ? `In camp, ${plural(g.halt, 'more day')}. ` : '', g.leg.to === T.trail.end && left < 30 ? 'You can see the sea. ' : '', last && told(...last.slice(1))));
+  parts.top.replaceChildren(h('div.where', {}, h('h2', {}, to.name), h('span.big', {}, plural(left, 'mile'))), h('div.way', {}, h('i', { style: `width:${west / far * 100}%` })), h('p.west', {}, h('span', {}, `${fmtInt(west)} of ${fmtInt(far)} miles west`), slow() && h('span', {}, slow())), partyRow(), worn() && h('p.worn', {}, worn().split(', ').map((t, k) => [k ? ', ' : '', h('span', {}, t)])), stores(), h('p.last', {}, g.halt > 0 ? `In camp, ${plural(g.halt, 'more day')}. ` : '', g.leg.to === T.trail.end && left < 30 ? 'You can see the sea. ' : '', last && told(...last.slice(1))));
   parts.main.firstChild.textContent = running ? 'Stop' : g.day === g.lastEv && g.leg.gone === 0 ? 'Roll out' : 'Go on';
 }
 function play() { if (running) return; if (g.pend.length || g.over || !g.leg) return place(); if (mode !== 'trail') trailScreen(); running = true; refresh(); timer = setTimeout(day, 380); }
@@ -363,8 +365,8 @@ function closeSheet() {
   leaveSheet();
 }
 function wagonSheet() {
-  let sick; const box = h('div.in', {}), seg = (names, cur, set) => h('div.seg', {}, names.map((n, k) => h('button', { 'aria-pressed': String(k === cur), onclick: () => { set(k); save(); fill(); const b = called(box, n[0]); focusOn(b); tell(b.parentNode.nextSibling.textContent); } }, n[0])));
-  const fill = () => put(box, h('h3', { style: 'margin-top:0' }, 'Pace'), seg(G.PACES, g.pace, k => { g.pace = k; }), h('p.dim', {}, ['Easiest on people and oxen. The usual way to arrive.', 'About a quarter faster. It wears down people and oxen.', 'Three days’ miles in two, while it lasts. People get ill and oxen lie down.'][g.pace]), h('h3', {}, 'Meals'), seg(G.RATIONS, g.rations, k => { g.rations = k; }), h('p.dim', {}, `${Math.round(G.dailyFood(g))} lb a day. ${['Keeps people well.', 'They’ll manage, and mention it.', 'Not for long.'][g.rations]}`),
+  let sick; const box = h('div.in', {}), seg = (names, cur, set) => h('div.seg', {}, names.map((n, k) => h('button', { 'aria-pressed': String(k === cur), onclick: () => { set(k); save(); fill(); const b = called(box, n[0]); focusOn(b); tell(`${b.parentNode.nextSibling.textContent} ${G.prospect(g)}`); } }, n[0])));
+  const fill = () => put(box, h('h3', { style: 'margin-top:0' }, 'Pace'), seg(G.PACES, g.pace, k => { g.pace = k; }), h('p.dim', {}, ['Easiest on people and oxen. The usual way to arrive.', 'About a quarter faster. It wears down people and oxen.', 'Three days’ miles in two, while it lasts. People get ill and oxen lie down.'][g.pace]), h('h3', {}, 'Meals'), seg(G.RATIONS, g.rations, k => { g.rations = k; }), h('p.dim', {}, `${Math.round(G.dailyFood(g))} lb a day. ${['Keeps people well.', 'They’ll manage, and mention it.', 'Not for long.'][g.rations]}`), h('p', {}, G.prospect(g)),
     G.alive(g).some(p => p.ail) && h('div', {}, sick = h('h3', {}, 'The sick'), h('div.opts', { style: 'margin-top:4px' }, G.alive(g).filter(p => p.ail).map(p => btn(`Give ${p.name} medicine`, () => { if (G.dose(g, p)) { G.say(g, `Gave ${p.name} medicine.`); sfx.better(); } save(); fill(); focusOn(sick.parentNode.querySelector('button:enabled') || sick); tell(`Gave ${p.name} medicine.`); }, { hint: `${G.ailing(g, p)}. ${p.dosed ? 'Already had some' : g.medicine ? `${plural(g.medicine, 'box', 'boxes')} left` : 'No medicine left'}`, off: p.dosed || !g.medicine })))),
     h('h3', {}, 'In the wagon'), h('table', {}, [['Food', `${fmtInt(g.food)} lb`], ['Oxen', `${g.oxen}${g.oxen ? `, ${g.ox > 70 ? 'strong' : g.ox > 40 ? 'tired' : 'worn out'}` : ''}`], ['Sets of clothes', g.clothes], ['Bullets', g.bullets], ['Spare wheels', g.wheels], ['Spare axles', g.axles], ['Spare tongues', g.tongues], ['Medicine', plural(g.medicine, 'box', 'boxes')], ['Money', `$${g.money.toFixed(2)}`]].map(([a, b]) => h('tr', {}, h('td', {}, a), h('td', {}, String(b))))),
     h('h3', {}, 'The journal'), g.log.slice(-14).reverse().map(entry));
