@@ -65,5 +65,12 @@ for (const [kill, least, most] of [[false, .5, .55], [true, .9, .95]]) {
   q.quit(); const from = clock; while (!q.res) await run(1 / 60); const took = (clock - from) / 1000; assert.ok(took >= least && took <= most, `the result came ${took.toFixed(2)} s after ${kill ? 'a kill' : 'heading back'}`); assert.equal(q.res.lb > 0, kill);
   await still('the hunt');
 }
+
+// A tap while the rifle is loading is heard, and isn't a shot. A shot that goes by close behind an animal says so, but not one
+// that goes ahead of it, and not time after time. And the hunt knows how long there has been nothing about.
+{ const q = await hunting(B.GRASS), a = q.beast, S = H / 400, z = a.b.s * a.sc * S, rx = Math.max(17, 36 * z), aside = async u => { q.now.herd.splice(0, 99, a); Object.assign(a, { x: W / 2, y: H * .72 + 40 * S, v: 0 }); words.length = 0; await q.shoot(a.x - u * rx * a.dir, a.y - (a.b.fly ? 0 : 30 * z), 1.4); return words.includes('Behind it'); };
+  assert.equal(await aside(-2), false, 'a shot ahead of it was behind it'); assert.equal(await aside(4), false, 'a shot nowhere near it was behind it'); assert.equal(await aside(2), true); assert.equal(await aside(2), false, 'it says so every time'); await aside(2); await aside(2); assert.equal(await aside(2), true);
+  const left = q.now.bullets; heard.length = 0; await q.shoot(20, 20, .3); await q.shoot(20, 20, .1); assert.deepEqual([left - q.now.bullets, heard], [1, ['shot', 'click']]);
+  assert.equal(q.now.empty, 0); const from = clock; for (let k = 0; k < 30; k++) { q.now.herd.length = 0; await run(.1); } const s = (clock - from) / 1000; assert.ok(Math.abs(q.now.empty - s) < .1, `nothing about for ${s} s, and it counts ${q.now.empty}`); }
 Math.random = random;
 console.log('the hunt and the raft: all good');
