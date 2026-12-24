@@ -23,8 +23,8 @@ const boards = () => { const o = load(GRAVES, {}); return isMap(o) ? o : {}; };
 function h(tag, props = {}, ...kids) { const [t, ...cls] = tag.split('.'), e = document.createElement(t); if (cls.length) e.className = cls.join(' '); for (const [k, v] of Object.entries(props)) { if (v === undefined || v === null || v === false) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v); } for (const c of kids.flat(9)) if (c || c === 0) e.append(c); return e; }
 const btn = (label, on, { hint, go, off, press } = {}) => h(go ? 'button.go' : 'button', { onclick: on, disabled: !!off, 'aria-pressed': press === undefined ? null : String(press) }, h('span', {}, label), hint && h('small', {}, hint));
 const put = (el, ...kids) => el.replaceChildren(...kids.flat(9).filter(Boolean)), show = (...kids) => {
-  const had = panel.contains(document.activeElement); put(panel, kids); panel.scrollTop = 0; shownAt = performance.now(); const head = panel.querySelector('h2'), first = panel.querySelector('p');
-  if (mode !== 'trail') $('#live').textContent = [head, first].filter(Boolean).map(e => e.textContent).join('. ');
+  const had = panel.contains(document.activeElement); put(panel, kids); panel.scrollTop = 0; shownAt = performance.now(); const head = panel.querySelector('h2'), first = panel.querySelector('p'), line = panel.querySelector('p.line');
+  if (mode !== 'trail') $('#live').textContent = [head, first].filter(Boolean).map(e => e.textContent).join('. ') + (line ? ' ' + line.textContent : '');
   if (had && head) { head.tabIndex = -1; head.focus({ preventScroll: true }); } // the heading, not a button: a Space meant for the last screen mustn't answer this one
 };
 const calm = matchMedia('(prefers-reduced-motion: reduce)'); let shownAt = 0
@@ -145,7 +145,7 @@ function place() { // whichever screen the game is at
 function stopScreen() {
   pause(); mode = 'stop'; chrome(); const s = T.stops[g.at], sells = G.shop(g), start = G.atStart(g), look1 = s.kind === 'landmark' && !(g.looked || []).includes(g.at);
   show(h('h2', {}, s.name), h('p.dim', { style: 'margin-top:-4px' }, Q.subtitle(s), '.'), h('p', {}, Q.describeStop(g)), partyRow(), stores(),
-    h('div.opts.two', {}, btn(start ? 'Choose a way west' : 'Choose the way on', ways, { go: 1, hint: g.oxen ? '' : 'You need oxen first', off: !g.oxen && !!sells }), look1 && btn('Look around', () => note(s.name, Q.explore(g), place)), sells && btn(start ? 'Outfitter' : 'Buy supplies', shop, { hint: `$${Math.floor(g.money)} left` }), btn('Ask about the road', talkScreen), btn('Rest here', restScreen, { hint: G.feel(g) < 60 ? 'They could use it' : '' }), !sells && btn('Hunt', huntScreen, { hint: `${plural(g.bullets, 'bullet')}`, off: !g.bullets })));
+    h('div.opts.two', {}, btn(start ? 'Choose a way west' : 'Choose the way on', ways, { go: 1, hint: g.oxen ? '' : 'You need oxen first', off: !g.oxen && !!sells }), look1 && btn('Look around', () => note(s.name, Q.explore(g), place, lastLine())), sells && btn(start ? 'Outfitter' : 'Buy supplies', shop, { hint: `$${Math.floor(g.money)} left` }), btn('Ask about the road', talkScreen), btn('Rest here', restScreen, { hint: G.feel(g) < 60 ? 'They could use it' : '' }), !sells && btn('Hunt', huntScreen, { hint: `${plural(g.bullets, 'bullet')}`, off: !g.bullets })));
 }
 function talkScreen() { show(h('h2', {}, 'What people say'), h('div.talk', {}, Q.talk(g).map(t => h('p', {}, h('b', {}, t.who[0].toUpperCase() + t.who.slice(1) + ': '), t.t))), h('div.opts', {}, btn('Back', stopScreen, { go: 1 }))); save(); }
 const WARES = { food: ['Food', 'lb'], oxen: ['Oxen', ''], clothes: ['Clothes', ''], bullets: ['Bullets', ''], wheels: ['Spare wheels', ''], axles: ['Spare axles', ''], tongues: ['Spare tongues', ''], medicine: ['Medicine', ''] };
@@ -222,12 +222,13 @@ function event() {
 const board = (n, e) => h('div.board', {}, h('b', {}, n), h('span', {}, e || 'No words'));
 async function choose(k) {
   if (twice()) return;
-  const d = g.pend[0].d, head = panel.querySelector('h2').textContent, was = g.day + g.halt, t = G.answer(g, k); if (g.day + g.halt > was || g.starved) camping = null; if (t && t.play === 'raft') return float(t, d); save();
-  if (t) { if (/The river took|parted|current took|went under/.test(t)) sfx.splash(); return note(head, t, next); } next();
+  const d = g.pend[0].d, head = panel.querySelector('h2').textContent, was = g.day + g.halt, t = G.answer(g, k); if (g.day + g.halt > was || g.starved) camping = null; if (t && t.play === 'raft') return float(t, head); save();
+  if (t) { if (/The river took|parted|current took|went under/.test(t)) sfx.splash(); return note(head, t, next, lastLine()); } next();
 }
 // A rest that was interrupted carries on, unless the answer was a rest of its own or there's no food left to rest on.
 const next = () => { save(); if (camping && !g.pend.length && !g.over) return inCamp(); if (g.pend.length || g.over || !g.leg) return place(); trailScreen(); play(); };
-function note(head, text, then) { mode = 'event'; chrome(); show(head && h('h2', {}, head), h('p', { style: 'font-size:20px' }, text), h('div.opts', {}, btn('Go on', then, { go: 1 }))); panel.querySelector('button').focus({ preventScroll: true }); save(); }
+const lastLine = () => g.log[g.log.length - 1][3]; // what the last thing in the journal changed, for under it
+function note(head, text, then, line) { mode = 'event'; chrome(); show(head && h('h2', {}, head), h('p', { style: 'font-size:20px' }, text), line && h('p.dim.line', {}, line), h('div.opts', {}, btn('Go on', then, { go: 1 }))); panel.querySelector('button').focus({ preventScroll: true }); save(); }
 function deathScreen(d) {
   sfx.death(); const grave = g.graves.find(q => q.n === d.who && !q.done) || g.graves[g.graves.length - 1], said = h('span', {}, grave.e || '\u00a0'); // the words are kept as they are typed
   const inp = h('input', { type: 'text', maxLength: 60, value: grave.e, placeholder: 'What should the board say?', 'aria-label': 'What should the board say?', autocomplete: 'off', enterKeyHint: 'done', oninput: () => { said.textContent = inp.value || '\u00a0'; grave.e = inp.value; save(); }, onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) bury(); } });
@@ -238,11 +239,11 @@ function deathScreen(d) {
   show(h('h2', {}, `${d.who} has died of ${d.cause}`), h('div.board', {}, h('b', {}, d.who), said), inp, h('div.opts', {}, btn(G.alive(g).length ? 'Bury them and go on' : 'Leave the board', bury, { go: 1 })));
 }
 async function minigame(run) { busy = true; chrome(); $('#app').classList.add('playing'); scene.classList.add('play'); $('#hud').hidden = false; context(scene); const size = () => { context(scene); return sizeOf(scene); }; try { return await run(size); } finally { busy = false; $('#app').classList.remove('playing'); scene.classList.remove('play'); $('#hud').hidden = true; chrome(); } }
-async function float(t) {
-  const name = G.riverHere(g, t.k).name, hud = $('#hud');
+async function float(t, head) {
+  const name = G.riverHere(g, t.k).name, was = G.snap(g), hud = $('#hud');
   show(h('h2', {}, 'Afloat'), h('p', {}, 'Slide a finger up and down the picture to steer, or use the arrow keys. Keep off the rocks and the timber until you reach the far bank.'));
   const r = await minigame(size => raft({ canvas: scene, view, depth: t.depth, sfx, size, hud: s => { if (!busy) return; hud.hidden = false; hud.replaceChildren(h('span', {}, `${Math.round(s.go * 100)}% across`), h('span', {}, s.hits ? plural(s.hits, 'knock') : 'No knocks')); } }));
-  G.crossed(g, t.k); const text = !r.hits ? 'You floated across without touching a thing. Nobody will believe you.' : r.hits === 1 && G.chance(g, .5) ? 'One good knock, a lot of shouting, and you were over.' : `You hit ${plural(r.hits, 'thing')} on the way. ` + G.wreck(g, Math.min(1, r.hits * .2), name); G.say(g, text); if (!G.alive(g).length) G.end(g, false); note('The far bank', text, next);
+  G.crossed(g, t.k); const text = !r.hits ? 'You floated across without touching a thing. Nobody will believe you.' : r.hits === 1 && G.chance(g, .5) ? 'One good knock, a lot of shouting, and you were over.' : `You hit ${plural(r.hits, 'thing')} on the way. ` + G.wreck(g, Math.min(1, r.hits * .2), name); const line = G.tell(g, was, head, text); if (!G.alive(g).length) G.end(g, false); note('The far bank', text, next, line);
 }
 
 // ------------------------------------------------------------------ hunting, resting, the wagon
@@ -253,8 +254,8 @@ function huntScreen() {
   show(h('h2', {}, 'Hunting'), h('p', {}, `It takes the rest of the day. Tap an animal to shoot, a little ahead of it if it’s running. Bison and bears take two shots. You can carry ${G.CARRY} lb back.`), again && h('p', {}, 'You hunted near here lately, and word has got round.'), h('div.opts', {}, btn('Go out', async () => {
     const hud = $('#hud'); let quit = null; const stop = h('button', { onclick: () => quit && quit() }, 'Head back'), a = h('span', {}), b = h('span', {}), c = h('span', {}); hud.replaceChildren(a, b, c, stop); const bag = h('p', {}, 'Tap an animal to shoot. Aim a little ahead of it.'); show(bag);
     const r = await minigame(size => hunt({ canvas: scene, view, bullets: g.bullets, scarce: again ? 1 : 0, sfx, size, stop: q => { quit = q; }, hud: s => { if (!busy) return; hud.hidden = false; a.textContent = `${Math.ceil(s.left)} s`; b.textContent = plural(s.bullets, 'bullet'); c.textContent = `${s.lb} lb`; const n = Object.entries(s.got); if (n.length) bag.textContent = `So far: ${G.list(n.map(([k, q]) => q > 1 ? `${q} ${MANY[k] || k + 's'}` : `${/^[aeiou]/.test(k) ? 'an' : 'a'} ${k}`))}.`; } }));
-    g.bullets -= r.shots; g.stats.shots += r.shots; const got = Math.min(G.CARRY, r.lb), before = g.food; G.gain(g, 'food', got); g.stats.hunted += got; g.lastHunt = g.day; G.tick(g, { rest: true });
-    const took = Math.round(Math.min(got, G.FOOD_MAX - before)), text = !r.lb ? (r.shots ? `You came back with nothing, and ${plural(r.shots, 'bullet')} lighter.` : 'You had a nice walk.') : r.lb > G.CARRY ? `You shot ${fmtInt(r.lb)} lb of ${Object.keys(r.got).sort((x, y) => r.got[y] - r.got[x])[0]} and could carry ${G.CARRY} of it.` : `You brought back ${took} lb of meat.`; G.say(g, text); note('Back at the wagon', text, () => { save(); g.pend.length || g.over ? place() : back(); });
+    const was = G.snap(g); g.bullets -= r.shots; g.stats.shots += r.shots; const got = Math.min(G.CARRY, r.lb), before = g.food; G.gain(g, 'food', got); g.stats.hunted += got; g.lastHunt = g.day; G.tick(g, { rest: true });
+    const took = Math.round(Math.min(got, G.FOOD_MAX - before)), text = !r.lb ? (r.shots ? `You came back with nothing, and ${plural(r.shots, 'bullet')} lighter.` : 'You had a nice walk.') : r.lb > G.CARRY ? `You shot ${fmtInt(r.lb)} lb of ${Object.keys(r.got).sort((x, y) => r.got[y] - r.got[x])[0]} and could carry ${G.CARRY} of it.` : `You brought back ${took} lb of meat.`; const line = G.tell(g, was, 'Hunting', text); note('Back at the wagon', text, () => { save(); g.pend.length || g.over ? place() : back(); }, line);
   }, { go: 1, hint: plural(g.bullets, 'bullet') }), btn('Not today', back)));
 }
 function restScreen() {

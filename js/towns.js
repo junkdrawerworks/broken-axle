@@ -1,7 +1,7 @@
 // What a stop looks like, what people there say, and what there is to find. The advice is true: it is read off the road ahead.
 import { D, B, GOODS, BIOME_NAME, makeName, realmDisplay, clamp, hash3, fmtInt, world } from './world.js';
 import { stops, trail, waysOn, xOf, yOf } from './trail.js';
-import { rnd, one, chance, between, gain, hurt, lose, alive, riverNow, usual, dateOf, sicken, say, push } from './game.js';
+import { rnd, one, chance, between, gain, hurt, lose, alive, riverNow, usual, dateOf, sicken, push, snap, tell } from './game.js';
 import { POSTS } from './trail.js';
 
 export const FT = 3.2808;
@@ -49,7 +49,7 @@ export function talk(g) {
 
 // A landmark can be looked into, once.
 export function explore(g) {
-  const s = stops[g.at], c = alive(g), p = one(g, c), n = p.name, good = chance(g, .62);
+  const s = stops[g.at], c = alive(g), was = snap(g), p = one(g, c), n = p.name, good = chance(g, .62);
   g.looked = (g.looked || []).concat(g.at);
   const best = () => { for (const q of c) q.hp = Math.min(100, q.hp + 9); };
   const T = {
@@ -60,6 +60,6 @@ export function explore(g) {
     battle: () => good ? (gain(g, 'bullets', 40), 'You found forty good bullets in the grass, and walked out more quietly than you walked in.') : 'You read the names on what’s left of the flags. Neither side is anyone you’ve heard of.',
     monument: () => (best(), `Everyone added their name. ${n}’s is the largest and has a drawing of an ox.`),
   };
-  const t = T[s.sub](); say(g, t); return t;
+  const t = T[s.sub](); tell(g, was, s.name, t); return t;
 }
 export const landWords = l => { const n = { [B.GRASS]: 'grassland', [B.STEPPE]: 'dry plains', [B.SAVANNA]: 'savanna', [B.TFOREST]: 'woods', [B.TRAIN]: 'wet forest', [B.TAIGA]: 'pine forest', [B.TUNDRA]: 'tundra', [B.ICE]: 'ice', [B.SNOW]: 'snowfields', [B.DESERT]: 'desert', [B.TROP]: 'warm forest', [B.JUNGLE]: 'jungle', [B.ALPINE]: 'bare rock', [B.MARSH]: 'marsh' }, t = Object.values(l.land).reduce((a, b) => a + b, 0); const top = Object.entries(l.land).filter(([b, k]) => n[b] && k / t > .16).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([b]) => n[b]); return top.join(' and ') || 'mixed country'; };

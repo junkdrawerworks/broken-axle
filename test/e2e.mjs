@@ -120,6 +120,15 @@ assert.doesNotMatch(await page.textContent('#sheet'), /\[object|undefined|NaN|fa
 await fits('the wagon sheet');
 await press('Close');
 
+// Under what came of an answer is a line with what it changed. It is read aloud, and it is in the journal.
+await page.evaluate(() => { const g = axle.g; g.halt = 0; g.party.forEach(p => { p.hp = 60; }); g.pend = [{ id: 'nowater', d: {} }]; axle.event(); });
+await page.waitForTimeout(300);
+await press('Travel by night');
+assert.equal(await page.textContent('#panel .line'), '1 day. Everyone is weaker.');
+assert.match(await page.textContent('#live'), /1 day\. Everyone is weaker\.$/, 'the line is not read aloud');
+assert.deepEqual(await page.evaluate(() => axle.g.log.at(-1).slice(2)), ['No water', '1 day. Everyone is weaker.']);
+await page.evaluate(() => { axle.g.halt = 0; axle.g.pend = []; axle.place(); });
+
 // Hunting and floating the wagon both start, take a tap and finish.
 await press('Hunt');
 await press('Go out');

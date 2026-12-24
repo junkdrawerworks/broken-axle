@@ -60,7 +60,45 @@ const f0 = T.findTrail(225528, 'continent');
 // Somebody who has died isn't still waiting to be asked about.
 { const g = G.newGame({ ...f0, names, job: 'banker' }); G.push(g, 'sick', { who: 'Dot', ail: 'fever' }); G.push(g, 'sick', { who: 'Ada', ail: 'fever' }); G.die(g, g.party[3], 'drowning'); assert.deepEqual(g.pend.map(p => `${p.id} ${p.d.who}`), ['sick Ada', 'death Dot']); }
 
+// Nothing changes silently. Every answer to everything that can happen, many times over, with plenty in the wagon and with
+// next to nothing: whatever it changed is in what it says, or in the line under that.
+const { EVENTS } = await import('../js/events.js'), Q = await import('../js/towns.js'), copy = o => JSON.parse(JSON.stringify(o));
+const SAID = { // what counts as saying it, for each thing that can change
+  food: /\d lb\b|pounds/, money: /\$\d/, bullets: /bullet/, medicine: /medicine/, oxen: /\b(an|one|\w+ elderly) ox\b|two oxen/, clothes: /clothes/, wheels: /wheel/, axles: /axle/, tongues: /tongue/,
+  weaker: /Everyone is weaker|NAME is (weaker|hurt)|NAME drowned/, better: /[Ee]veryone feels better|NAME.* feels? better/, ox: /oxen are (weaker|stronger)|so are the oxen|pulling much better/, map: /map|drew/, ill: /dysentery|fever/, broken: /(wheel|axle|tongue) (broke|is broken)|broke an? (wheel|axle|tongue)/,
+};
+const TIME = ['', /\b(1|a|all|whole) day/i, /\b(2|two) days/i, /\b(3|three) days/, /\b(4|four) days/, /\b(5|five) days/];
+const changes = (b, g) => { // what is different after an answer, but for what days that have gone by take by themselves
+  const out = [], n = g.day + g.halt - b.day - b.halt, lived = g.day > b.day, d = k => Math.round(g[k] - b[k]);
+  for (const k of ['food', 'money', 'bullets', 'medicine', 'oxen', 'clothes', 'wheels', 'axles', 'tongues']) if (d(k) && !(lived && k === 'food')) out.push([k, d(k)]);
+  if (n) out.push(['days', n]); if (g.maps.length > b.maps.length) out.push(['map', 1]);
+  if (g.pend.some(p => ['wheel', 'axle', 'tongue'].includes(p.id) && !b.pend.some(q => q.id === p.id))) out.push(['broken', 1]);
+  if (!lived) { if (g.oxen && Math.abs(g.ox - b.ox) > 1) out.push(['ox', g.ox - b.ox]); g.party.forEach((p, k) => { const q = b.party[k], h = p.hp - q.hp; if (Math.abs(h) > .5) out.push([h < 0 ? 'weaker' : 'better', h, p.name]); if (p.ail && p.ail !== q.ail) out.push(['ill', 1]); }); }
+  return out;
+};
+const told = (what, n, name, text) => what === 'days' ? TIME[n].test(text) : what === 'weaker' || what === 'better' ? new RegExp(SAID[what].source.replaceAll('NAME', name)).test(text) : SAID[what].test(text);
+const silent = new Set(); let answered = 0;
+{ const f = T.findTrail(77, 'continent'), g0 = G.newGame({ ...f, names, job: 'banker' }); g0.rs = 5; Object.assign(g0, { oxen: 6, food: 600, clothes: 5, bullets: 60, wheels: 1, axles: 1, tongues: 1, medicine: 2, money: 200, ox: 60 });
+  const queue = [g0.at]; let to = -1; while (to < 0) { const k = queue.shift(); for (const l of G.waysOn(k, [])) { if (l.crossings.length && l.miles > 90) { g0.at = k; to = l.to; break; } queue.push(l.to); } }
+  G.setOut(g0, to); g0.leg.gone = 5; g0.party.forEach((p, k) => { p.hp = 70 - k; }); const river = G.legOf(g0).crossings[0].k, realm = (await import('../js/world.js')).D.realms.findIndex(Boolean), ILLS = Object.keys(G.AILMENTS);
+  const POOR = { oxen: 1, food: 0, clothes: 0, bullets: 0, wheels: 0, axles: 0, tongues: 0, medicine: 0, money: 0 }, FEW = { ...POOR, oxen: 2, food: 12, bullets: 9, money: 30, clothes: 1 };
+  for (const [purse, job] of [[{}, 'banker'], [FEW, 'wheelwright'], [POOR, 'surveyor']]) for (const id in EVENTS) if (!['arrive', 'death'].includes(id)) for (let s = 0; s < 60; s++) {
+    const g = Object.assign(copy(g0), purse, { rs: s * 7919 + 13, job, maps: job === 'surveyor' ? 'all' : [], cold: s % 3 * 5.5, wet: s % 5 / 5 });
+    if (id === 'sick') { const p = g.party[s % 5]; G.sicken(g, p, ILLS[s % ILLS.length]); G.push(g, id, { who: p.name, ail: p.ail }); }
+    else G.push(g, id, id === 'border' ? { realm } : id === 'grave' ? { m: 0 } : id === 'river' ? { k: river } : EVENTS[id].start?.(G.ctx(g)) || {});
+    const a = G.answers(g); a.opts.forEach((o, k) => {
+      if (o.off) return; const h = copy(g); h.rs = s * 104729 + k * 31 + 7; const b = copy(h), n = h.log.length, res = G.answer(h, k); if (typeof res !== 'string') return; answered++;
+      const last = h.log.length > n ? h.log.at(-1) : [], text = [res, last[3], h.pend.at(-1)?.d.said, h.pend[0] && G.answers(copy(h)).text].filter(Boolean).join(' '), at = `${a.title}, ${o.label}: “${text}”`;
+      for (const [what, d, name] of changes(b, h)) if (!told(what, d, name, text)) silent.add(`${at} doesn’t say ${name || what} ${d}`);
+      if (res) assert.deepEqual([last[1], last[2]], [res, a.title], `${at} isn’t in the journal`);
+    });
+  }
+  // The same for what a landmark holds.
+  for (const s of new Set(T.stops.filter(s => s.kind === 'landmark').map(s => s.sub))) for (let k = 0; k < 30; k++) { const g = copy(g0); g.rs = k * 7919; g.leg = null; g.at = T.stops.findIndex(q => q.sub === s); const b = copy(g), text = Q.explore(g) + ' ' + (g.log.at(-1)[3] || ''); for (const [what, d, name] of changes(b, g)) if (!told(what, d, name, text)) silent.add(`${s}: “${text}” doesn’t say ${name || what} ${d}`); }
+  assert.deepEqual([...silent].slice(0, 9), [], `${silent.size} answers changed something and didn’t say so`);
+}
+
 // Today's trail deals everybody the same luck: the same choices come out the same.
 const f = T.findTrail(5, 'continent'), day = () => { const g = play(G.newGame({ ...f, names, job: 'doctor', month: 4, daily: '2026-12-24' })); return [g.day, g.over.there, g.over.score.total, g.log.length]; };
 assert.deepEqual(day(), day());
-console.log(`rules: ${crossings} crossings, ${arrived.sensible} of 40 careful ones arrived and ${arrived.careless} of 40 careless ones`);
+console.log(`rules: ${crossings} crossings, ${arrived.sensible} of 40 careful ones arrived and ${arrived.careless} of 40 careless ones; ${answered} answers say what they changed`);

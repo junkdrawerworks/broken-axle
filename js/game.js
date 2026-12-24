@@ -83,7 +83,8 @@ function weather(g) {
   g.snow = clamp(g.snow + (kind === 'blizzard' ? 9 : kind === 'snow' ? 4 : 0) - (t > 0 ? t * .9 : 0) - .2, 0, 40);
 }
 
-export function say(g, text) { g.log.push([g.day, text]); if (g.log.length > 80) g.log.splice(0, g.log.length - 80); }
+// The journal: the day and what happened and, for something that was answered, its title and what it changed.
+export function say(g, text, title = '', line = '') { g.log.push(title || line ? [g.day, text, title, line] : [g.day, text]); if (g.log.length > 80) g.log.splice(0, g.log.length - 80); }
 export function push(g, id, d = {}) { g.pend.push({ id, d }); }
 
 // ------------------------------------------------------------------ the day
@@ -189,12 +190,48 @@ export function ctx(g) {
   return { g, cell, b: D.biome[cell], e: elevM(cell), t: g.sky.t, sky: g.sky.kind, realm, tongue: realm ? realm.tongue : 'vale', month: dateOf(g).m, rough: 1 / GOING[D.biome[cell]] };
 }
 export function answers(g) { const p = g.pend[0]; if (!p) return null; const e = EVENTS[p.id], c = ctx(g); return { id: p.id, title: typeof e.title === 'function' ? e.title(c, p.d) : e.title, text: e.text(c, p.d), opts: e.opts ? e.opts(c, p.d).filter(Boolean) : [{ label: 'Go on' }], art: e.art }; }
-// Answers the event in front. Gives back what came of it, to read, or '' when there's nothing more to say.
+// Answers the event in front. Gives back what came of it, to read, or '' when there's nothing more to say. The line that
+// goes under it is in the journal with it (see tell).
 export function answer(g, k) {
-  const p = g.pend[0], e = EVENTS[p.id], c = ctx(g), o = answers(g).opts[k]; g.pend.shift();
+  const p = g.pend[0], c = ctx(g), a = answers(g), o = a.opts[k], was = snap(g); g.pend.shift();
   let res = o.go ? o.go(c, p.d) : ''; if (typeof res === 'object' && res) return res; // { play: 'raft' }: a game first
-  if (res) say(g, res); if (!alive(g).length) end(g, false);
+  if (res || !g.pend.some(q => q.id === p.id)) tell(g, was, a.title, res); // unless the same thing is about to be asked again
+  if (!alive(g).length) end(g, false);
   return res || '';
+}
+
+// ------------------------------------------------------------------ what changed
+// What came of something tells the story, and the line under it says what changed, in plain words, less whatever the
+// story has said already. Take snap(g) first, then tell() writes both in the journal and gives back the line.
+export const snap = g => ({ ...g, party: g.party.map(p => ({ ...p })), pend: g.pend.slice() });
+export function tell(g, was, title, text) { const line = tally(was, g, text); if (text || line) say(g, text, title, line); return line; }
+const COUNT = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'], many = (n, a, b) => n > 1 ? `${n} ${b}` : `${/^[aeiou]/.test(a) ? 'an' : 'a'} ${a}`;
+export const days = n => n === 1 ? 'a day' : `${COUNT[n] || n} days`;
+// Each thing in the wagon: how to say that n of it went, or came, and what in the story means that it has been said.
+const THINGS = {
+  food: [n => `${n} lb of food gone`, n => `You gained ${n} lb of food`, /\blb\b|pounds/],
+  money: [n => `$${n} spent`, n => `You gained $${n}`, /\$\d/],
+  bullets: [n => `${n} ${n > 1 ? 'bullets' : 'bullet'} used`, n => `You gained ${many(n, 'bullet', 'bullets')}`, /bullet/],
+  medicine: [n => `${n} ${n > 1 ? 'boxes' : 'box'} of medicine used`, n => `You gained ${many(n, 'box of medicine', 'boxes of medicine')}`, /of medicine|are medicine/],
+  oxen: [n => `You lost ${many(n, 'ox', 'oxen')}`, n => `You gained ${many(n, 'ox', 'oxen')}`, /\b(an|one|\w+ elderly) ox\b|two oxen/],
+};
+for (const [k, a, b] of [['clothes', 'set of clothes', 'sets of clothes'], ['wheels', 'wheel', 'wheels'], ['axles', 'axle', 'axles'], ['tongues', 'tongue', 'tongues']]) THINGS[k] = [n => `You lost ${many(n, a, b)}`, n => `You gained ${many(n, a, b)}`, new RegExp(a.split(' ').pop())];
+export function tally(was, g, text = '') {
+  const out = [], n = g.day + g.halt - was.day - was.halt, lived = g.day > was.day; // days that have gone by took their own food and health
+  if (n > 0 && !new RegExp(`\\b(${n === 1 ? 'a|all|whole' : COUNT[n]}|${n}) days?\\b`, 'i').test(text)) out.push(n === 1 ? '1 day' : `${n} days`);
+  for (const k in THINGS) { const d = Math.round(g[k] - was[k]), [went, came, said] = THINGS[k]; if (d && !(lived && k === 'food') && !said.test(text)) out.push(d < 0 ? went(-d) : came(d)); }
+  for (const p of g.pend) if (['wheel', 'axle', 'tongue'].includes(p.id) && !was.pend.some(q => q.id === p.id) && !new RegExp(`${p.id} broke|broke an? ${p.id}`).test(text)) out.push(`${p.id === 'axle' ? 'An' : 'A'} ${p.id} is broken`);
+  if (!lived) {
+    const now = alive(g).map(p => [p, was.party[g.party.indexOf(p)]]);
+    for (const [p, q] of now) if (p.ail && p.ail !== q.ail && !text.includes(AILMENTS[p.ail].of)) out.push(`${p.name} ${AILMENTS[p.ail].has}`);
+    const down = now.filter(([p, q]) => q.hp - p.hp > .5), up = now.filter(([p, q]) => p.hp - q.hp > .5), names = a => a.map(([p]) => p.name), ox = g.oxen ? g.ox - was.ox : 0;
+    let team = ox < -1 ? 'the oxen are weaker' : ox > 1 && !/pulling much better/.test(text) ? 'the oxen are stronger' : '';
+    if (down.length > 1) { out.push(`Everyone is weaker${ox < -1 ? ', and so are the oxen' : ''}`); if (ox < -1) team = ''; }
+    else if (down.length && !text.includes('is hurt')) out.push(`${names(down)} ${down[0][1].hp - down[0][0].hp < 9 ? 'is weaker' : 'is hurt'}`);
+    if (up.length && !/feels better/.test(text)) out.push(up.length > 2 || (up.length > 1 && up.length === now.length) ? 'Everyone feels better' : `${list(names(up))} ${up.length > 1 ? 'feel' : 'feels'} better`);
+    if (team) out.push(team[0].toUpperCase() + team.slice(1));
+  }
+  return out.map(t => t + '.').join(' ');
 }
 
 // ------------------------------------------------------------------ rivers

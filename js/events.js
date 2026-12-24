@@ -1,11 +1,10 @@
 // What happens on the way. Each event: w(c) how likely it is here (0 for not here), start(c) what it settles before it is
 // shown (names, amounts), text, and opts, each with go() doing the thing and saying what came of it.
 import { B, D, GOODS, makeName, realmDisplay, fertility } from './world.js';
-import { rnd, chance, between, one, alive, lose, gain, hurt, die, sicken, push, say, wreck, list, riverNow, riverHere, crossed, AILMENTS, PARTS, camp, stay, dose, dateOf, legOf, pickW } from './game.js';
+import { rnd, chance, between, one, alive, lose, gain, hurt, die, sicken, push, say, wreck, list, riverNow, riverHere, crossed, AILMENTS, PARTS, camp, stay, dose, dateOf, legOf, pickW, days } from './game.js';
 import { stops, trail } from './trail.js';
 
 const local = c => makeName(c.tongue, () => rnd(c.g), { bare: true });
-const days = n => n === 1 ? 'a day' : `${['', '', 'two', 'three', 'four', 'five', 'six', 'seven'][n] || n} days`;
 const who = c => one(c.g, alive(c.g)).name;
 const wait = (c, n) => { c.g.halt += n; };
 const WOODS = [B.TAIGA, B.TFOREST, B.TRAIN, B.TROP, B.JUNGLE], OPEN = [B.GRASS, B.STEPPE, B.SAVANNA];
@@ -17,7 +16,7 @@ const TRY = { axles: .3, wheels: .42, tongues: .5 };
 function broken(part, title, line) {
   return {
     title, art: 'broken', w: c => (part === 'axles' ? 1.1 : part === 'wheels' ? 1.4 : .8) * (.5 + c.rough * .6) * (1 + c.g.pace * .5) + (c.e > 1100 ? .6 : 0),
-    start: () => ({ tries: 0 }), text: (c, d) => d.tries ? `The ${PARTS[part].slice(6)} is still broken. ${['', 'You have learned one way not to do it.', 'You have learned two ways not to do it.', 'The oxen have stopped watching.'][Math.min(3, d.tries)]}` : line(c),
+    start: () => ({ tries: 0 }), text: (c, d) => d.tries ? `A day’s work, and the ${PARTS[part].slice(6)} is still broken. ${['', 'You have learned one way not to do it.', 'You have learned two ways not to do it.', 'The oxen have stopped watching.'][Math.min(3, d.tries)]}` : line(c),
     opts: (c, d) => {
       const g = c.g, one = PARTS[part].slice(6);
       return [
@@ -114,13 +113,13 @@ grave: { title: 'By the trail', art: 'grave', text: (c, d) => c.g.marks[d.m].min
       const drown = Math.min(.95, Math.max(0, (r.depth - 2.2) * .2));
       return r.ice ? [
         { label: 'Walk it over the ice', hint: g.cold > 10 ? 'It looks thick' : 'It looks thick enough', go: () => chance(g, g.cold > 10 ? .04 : .16) ? over('The ice went under the back wheels. ' + wreck(g, .6, rv.name)) : over('You crossed one at a time, a long way apart, not breathing much.') },
-        { label: 'Wait for a harder frost', go: () => { camp(g, 1); return back(''); } },
+        { label: 'Wait for a harder frost', go: () => { const was = g.cold; camp(g, 1); const now = riverNow(g, rv); return back(!now.ice ? `A day later the ice has gone, and it’s ${now.depth.toFixed(1)} feet deep.` : `A day later the ice is ${g.cold > was + .5 ? 'thicker' : g.cold < was ? 'thinner' : 'much the same'}.`); } },
       ] : [
         { label: 'Ford it', hint: r.depth < 2.6 ? 'It should be all right' : r.depth < 3.7 ? 'It’ll be over the axles' : 'It’s over the wagon bed', go: () => { if (chance(g, drown)) return over(`The current took the wagon${r.depth > 4 ? ' and rolled it' : ' sideways'}. ` + wreck(g, Math.min(1, .15 + (r.depth - 2) * .17), rv.name)); if (r.depth > 2.6 && chance(g, .4)) { wait(c, 1); return over('You got across, wet to the neck, and spent a day drying the flour.'); } return over('You got across. The oxen went first and didn’t look back.'); } },
         r.depth >= 2.4 && { label: 'Caulk the wagon and float it', hint: 'You steer', go: () => ({ play: 'raft', k: d.k, depth: r.depth, width: r.width }) },
         near && { label: 'Take the ferry', hint: g.money >= fee ? `$${fee}, and a wait` : `$${fee}. You can’t pay it`, off: g.money < fee, go: () => { g.money -= fee; const n = between(g, 0, 3); if (n) wait(c, n); const sank = chance(g, .025); return over(sank ? 'The ferry’s rope parted halfway. ' + wreck(g, .5, rv.name) : n ? `There was a line. You crossed after ${days(n)}, dry.` : 'You went straight across, dry, and it was worth every cent.'); } },
-        !d.shoal && { label: 'Look for a better ford', hint: 'Two days', go: () => { camp(g, 2); (g.leg.shoal || (g.leg.shoal = {}))[d.k] = chance(g, .75) ? .68 : .95; d = { ...d, shoal: 1 }; const now = riverNow(g, rv); return back(`${now.depth < r.depth * .8 ? 'You found a wider, shallower place upstream' : 'You went five miles each way, and this is the better ford'}. It’s ${now.depth.toFixed(1)} feet deep.`); } },
-        { label: 'Wait a day', hint: 'Rivers go down, and up', go: () => { camp(g, 1); const now = riverNow(g, rv); return back(now.depth < r.depth - .04 ? `It’s dropped to ${now.depth.toFixed(1)} feet.` : now.depth > r.depth + .04 ? `It’s come up to ${now.depth.toFixed(1)} feet.` : `No change. ${now.depth.toFixed(1)} feet.`); } },
+        !d.shoal && { label: 'Look for a better ford', hint: 'Two days', go: () => { const from = g.day; camp(g, 2); (g.leg.shoal || (g.leg.shoal = {}))[d.k] = chance(g, .75) ? .68 : .95; d = { ...d, shoal: 1 }; const now = riverNow(g, rv); const spent = `You looked for ${days(g.day - from)}`; return back(now.ice ? `${spent}, and by then it had frozen from bank to bank.` : `${spent}${now.depth < r.depth * .8 ? ', and found a wider, shallower place upstream' : ', five miles each way, and this is the better ford'}. It’s ${now.depth.toFixed(1)} feet deep.`); } },
+        { label: 'Wait a day', hint: 'Rivers go down, and up', go: () => { camp(g, 1); const now = riverNow(g, rv), deep = now.depth.toFixed(1), was = r.depth.toFixed(1); return back(now.ice ? 'A day later it’s frozen from bank to bank.' : +deep < +was ? `A day later it’s dropped to ${deep} feet.` : +deep > +was ? `A day later it’s come up to ${deep} feet.` : `A day later it’s the same, ${deep} feet deep.`); } },
       ];
     } },
 };
