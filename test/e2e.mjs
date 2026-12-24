@@ -142,6 +142,7 @@ assert.equal(await page.isHidden('#hud'), true, 'the counter stayed up after the
 await page.evaluate(() => { axle.g.pend = []; axle.G.die(axle.g, axle.g.party[1], 'dysentery'); axle.pause(); axle.event(); });
 await page.fill('#panel input[type=text]', 'Said it was only a stream');
 await fits('the grave');
+await page.waitForTimeout(300);
 await press('Bury them');
 assert.match(await page.evaluate(() => localStorage['broken-axle.graves']), /only a stream/, 'the board was not kept');
 
@@ -342,6 +343,23 @@ await goOn(p);
 assert.deepEqual([await p.textContent('.total'), await rows(p)], [score, 1], 'opening the ending again changed it');
 await press('Set out again', p);
 assert.equal(await keptBy(p, 'save'), null, 'a finished crossing was still kept after setting out again');
+await p.context().close();
+
+// Somebody dies while the wagon is moving, and their screen puts its button where Stop was. A tap meant for Stop goes by.
+p = await another();
+await onTheTrail(p);
+await p.evaluate(() => { for (const k of [1, 2]) Object.assign(axle.g.party[k], { hp: .1, ail: 'cholera', left: 5, bad: 4 }); });
+await roll(p);
+const stray = await p.evaluate(async () => {
+  const r = [...document.querySelectorAll('#panel button')].find(b => b.textContent === 'Stop').getBoundingClientRect(), wait = ms => new Promise(f => setTimeout(f, ms));
+  while (!/died of/.test(document.querySelector('#panel').textContent) || axle.mode !== 'event') await wait(5);
+  const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).closest('button'); hit.click(); await wait(300); hit.click();
+  const buried = [hit.textContent, axle.g.graves.filter(q => q.done).length]; await wait(400);
+  // Then a double tap on it buries one of them, not both.
+  const bury = () => document.querySelector('#panel .go').click(); bury(); await wait(90); bury();
+  return [...buried, axle.g.graves.filter(q => q.done).length];
+});
+assert.deepEqual(stray, ['Bury them and go on', 0, 1], 'a tap where Stop was, or a double tap, buried somebody');
 await p.context().close();
 
 // Installs as an app.

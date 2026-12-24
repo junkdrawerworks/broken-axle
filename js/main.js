@@ -113,6 +113,10 @@ function begin(o) {
 }
 
 // ------------------------------------------------------------------ stops
+// A screen that comes up by itself can put a button where Stop was a moment ago, so for that moment taps on it go by.
+// After the player's own tap nothing waits, but the second tap of a double tap never answers for them (see twice).
+let quiet = 0; panel.addEventListener('click', e => { if (performance.now() < quiet) { e.stopPropagation(); e.preventDefault(); } }, true);
+const comeUp = () => { quiet = performance.now() + (g.pend[0] && g.pend[0].id === 'death' ? 600 : 350); place(); }, twice = () => performance.now() - shownAt < 260;
 function place() { // whichever screen the game is at
   clearTimeout(timer); if (g.over && !g.pend.some(p => p.id === 'death')) return ending(); // everyone gets a board before the end is told
   if (g.pend.length) return event(); if (g.leg) return trailScreen(); return stopScreen();
@@ -180,7 +184,7 @@ function play() { if (running) return; if (g.pend.length || g.over || !g.leg) re
 function pause() { running = false; clearTimeout(timer); }
 function day() {
   if (!running) return; G.tick(g); save();
-  if (g.pend.length || g.over) { pause(); refresh(); timer = setTimeout(place, g.pend[0] && g.pend[0].id === 'arrive' ? 520 : 260); return; }
+  if (g.pend.length || g.over) { pause(); refresh(); timer = setTimeout(comeUp, g.pend[0] && g.pend[0].id === 'arrive' ? 520 : 260); return; }
   refresh(); timer = setTimeout(day, DAY);
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && running) { pause(); refresh(); } });
@@ -196,7 +200,7 @@ function event() {
 }
 const board = (n, e) => h('div.board', {}, h('b', {}, n), h('span', {}, e || 'No words'));
 async function choose(k) {
-  if (performance.now() - shownAt < 260) return; // a tap that was meant for Stop
+  if (twice()) return;
   const d = g.pend[0].d, head = panel.querySelector('h2').textContent, t = G.answer(g, k); if (t && t.play === 'raft') return float(t, d); save();
   if (t) { if (/The river took|parted|current took|went under/.test(t)) sfx.splash(); return note(head, t, next); } next();
 }
@@ -206,6 +210,7 @@ function deathScreen(d) {
   sfx.death(); const grave = g.graves.find(q => q.n === d.who && !q.done) || g.graves[g.graves.length - 1], said = h('span', {}, grave.e || '\u00a0'); // the words are kept as they are typed
   const inp = h('input', { type: 'text', maxLength: 60, value: grave.e, placeholder: 'What should the board say?', 'aria-label': 'What should the board say?', autocomplete: 'off', enterKeyHint: 'done', oninput: () => { said.textContent = inp.value || '\u00a0'; grave.e = inp.value; save(); }, onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) bury(); } });
   const bury = () => {
+    if (twice()) return;
     grave.e = inp.value.trim(); grave.done = 1; const all = boards(), key = g.seed + g.shape; if (!Array.isArray(all[key])) all[key] = []; all[key].push({ n: grave.n, e: grave.e, c: grave.c }); all[key] = all[key].slice(-12); const ks = Object.keys(all); if (ks.length > 40) delete all[ks[0]]; keep(GRAVES, all); g.pend.shift(); next();
   };
   show(h('h2', {}, `${d.who} has died of ${d.cause}`), h('div.board', {}, h('b', {}, d.who), said), inp, h('div.opts', {}, btn(G.alive(g).length ? 'Bury them and go on' : 'Leave the board', bury, { go: 1 })));
@@ -234,7 +239,7 @@ function restScreen() {
   mode = 'event'; chrome(); const back = () => g.leg ? trailScreen() : stopScreen();
   show(h('h2', {}, 'How long will you rest?'), h('p', {}, 'Everyone gets some strength back, and so do the oxen. The food goes down at the same rate.'), partyRow(), stores(), h('div.opts', {}, [1, 3, 6].map(n => btn(plural(n, 'day'), () => rest(n, back))), btn('Never mind', back)));
 }
-function rest(n, back) { mode = 'rest'; chrome(); const line = h('p', {}, ''); let left = n; const p = h('div', {}); show(h('h2', {}, 'In camp'), line, p); const step = () => { if (mode !== 'rest') return; if (!left || g.pend.length || g.over) { save(); return g.pend.length || g.over ? place() : back(); } G.tick(g, { rest: true }); left--; line.textContent = left ? `${plural(left, 'more day')}.` : 'Time to go.'; p.replaceChildren(partyRow(), stores()); sign(); timer = setTimeout(step, 720); }; timer = setTimeout(step, 700); }
+function rest(n, back) { mode = 'rest'; chrome(); const line = h('p', {}, ''); let left = n; const p = h('div', {}); show(h('h2', {}, 'In camp'), line, p); const step = () => { if (mode !== 'rest') return; if (!left || g.pend.length || g.over) { save(); return g.pend.length || g.over ? comeUp() : back(); } G.tick(g, { rest: true }); left--; line.textContent = left ? `${plural(left, 'more day')}.` : 'Time to go.'; p.replaceChildren(partyRow(), stores()); sign(); timer = setTimeout(step, 720); }; timer = setTimeout(step, 700); }
 function openSheet(head, ...kids) { put(sheet, h('div.top', {}, h('h2', {}, head), h('button', { onclick: closeSheet }, 'Close')), ...kids); sheet.hidden = false; sheet.querySelector('button').focus(); }
 let onClose = null; function closeSheet() { sheet.hidden = true; sheet.replaceChildren(); const f = onClose; onClose = null; if (f) f(); }
 function wagonSheet() {
