@@ -183,10 +183,12 @@ function ground(c, w, h, v, I, S, gy) {
   c.fillStyle = I.road; c.beginPath(); c.moveTo(0, gy + 28 * S); c.lineTo(w, gy + 25 * S); c.lineTo(w, gy + 62 * S); c.lineTo(0, gy + 66 * S); c.closePath(); c.fill();
   if (I.road !== I.ground) c.fillStyle = css(mix(I.raw.road, I.raw.ground, .5)); for (const yy of [38, 53]) for (let i = Math.floor(off / (46 * S)) - 1, e = i + w / (46 * S) + 3; i < e; i++) c.fillRect(i * 46 * S + R(i, yy) * 20 * S - off, gy + yy * S, (16 + R(i, yy + 1) * 24) * S, 2.4 * S);
   // Things beside the trail, going by at walking pace.
-  const [kind, dens] = TREES[v.biome] || ['none', 0], col = css(mix(I.raw.mid2, I.raw.ink, .55)), lit = css(mix(I.raw.mid2, I.raw.ink, .15)), gap = 120 * S;
+  const [kind, dens] = TREES[v.biome] || ['none', 0], col = css(mix(I.raw.mid2, I.raw.ink, .55)), lit = css(mix(I.raw.mid2, I.raw.ink, .15)), gap = 120 * S, big = v.stop && ['city', 'capital'].includes(v.stop.kind);
   for (let i = Math.floor(off / gap) - 2, e = i + w / gap + 5; i < e; i++) {
     const X = i * gap + R(i, 91) * gap * .8 - off, r = R(i, 92);
-    if (r < dens * .8) plant(c, kind, X, gy + 20 * S, (kind === 'reed' ? 40 : kind === 'bush' ? 34 : 52) * S * (.8 + R(i, 93) * .5), col, lit, i, v);
+    // Nothing grows in front of a stop: the trees get smaller toward it, so that none of them pops in or out.
+    const by = v.stop ? clamp((Math.abs(X - v.stopAt - (big ? 24 * S : 0)) / S - (big ? 125 : v.stop.kind === 'town' ? 95 : 75)) / 25, 0, 1) : 1;
+    if (r < dens * .8) { if (by > .2) plant(c, kind, X, gy + 20 * S, (kind === 'reed' ? 40 : kind === 'bush' ? 34 : 52) * S * (.8 + R(i, 93) * .5) * by, col, lit, i, v); }
     else if (r > 1 - .15 - v.rough * .3) rock(c, X, gy + 22 * S, (9 + R(i, 94) * 15) * S, css(mix(I.raw.farS, I.raw.ground, .25)), css(mix(I.raw.farS, I.raw.ink, .35)));
   }
 }
@@ -257,8 +259,29 @@ function buildings(c, w, h, v, I, S, gy) {
   else if (s.kind === 'town') { tower(x0 + 6 * S, 12, 58); row(x0 - 96 * S, 5, 1.05, seed); }
   else if (s.kind === 'village') row(x0 - 50 * S, 3, 1, seed);
   else if (s.kind === 'post') {
-    house(x0 - 22 * S, seed, 1.35, .9); c.fillStyle = I.ink; c.fillRect(x0 + 40 * S, y - 58 * S, 2.6 * S, 58 * S); c.fillStyle = I.acc; c.beginPath(); c.moveTo(x0 + 42 * S, y - 58 * S); c.lineTo(x0 + 68 * S, y - 50 * S); c.lineTo(x0 + 42 * S, y - 42 * S); c.closePath(); c.fill();
-    if (s.sub === 'wells') { c.fillStyle = shd; c.fillRect(x0 - 62 * S, y - 13 * S, 26 * S, 13 * S); c.fillStyle = I.ink; c.fillRect(x0 - 61 * S, y - 32 * S, 2.4 * S, 20 * S); c.fillRect(x0 - 40 * S, y - 32 * S, 2.4 * S, 20 * S); c.fillStyle = roof2; c.fillRect(x0 - 66 * S, y - 36 * S, 34 * S, 5 * S); }
+    // Each kind of way station has its own buildings, the ones its words describe.
+    const box = (x, up, a, b, col) => { c.fillStyle = col; c.fillRect(x0 + x * S, y - (up + b) * S, a * S, b * S); }, shape = (col, pts) => { c.fillStyle = col; c.beginPath(); for (const [a, b] of pts) c.lineTo(x0 + a * S, y - b * S); c.closePath(); c.fill(); };
+    const log = css(mix([122, 82, 54], I.raw.ink, .25 + v.dark * .4)), log2 = css(mix([154, 109, 72], I.raw.ink, .12 + v.dark * .4)), snow = css(mix([248, 247, 240], mix(I.raw.hor, [30, 46, 78], v.dark * .4), .1 + v.dark * .5)), hut = (x = -22, sc = 1.35) => house(x0 + x * S, seed, sc, .9);
+    if (s.sub === 'marsh') { // a house on legs, with a ladder up to it
+      for (const q of [-20, -4, 12]) box(q, 0, 2.6, 28, I.ink); box(-24, 26, 44, 3, log); c.save(); c.translate(0, -27 * S); hut(-21); c.restore();
+      c.strokeStyle = I.ink; c.lineWidth = 1.8 * S; c.beginPath(); for (const q of [22, 28]) { c.moveTo(x0 + q * S, y - 28 * S); c.lineTo(x0 + (q + 10) * S, y); } for (const q of [5, 11, 17, 23]) { c.moveTo(x0 + (22 + q * .36) * S, y - (28 - q) * S); c.lineTo(x0 + (28 + q * .36) * S, y - (28 - q) * S); } c.stroke();
+    } else if (s.sub === 'woods') { // two tents, a log pile and stumps
+      for (const [x, a, b, col] of [[-62, 34, 30, W1], [-30, 40, 38, roof]]) { shape(col, [[x, 0], [x + a / 2, b], [x + a, 0]]); shape(v.dark > .5 ? glow : I.ink, [[x + a * .32, 0], [x + a * .5, b * .6], [x + a * .68, 0]]); }
+      for (const [x, u] of [[21, 10], [31, 10], [41, 10], [26, 18], [36, 18], [31, 26]]) { c.fillStyle = log; disc(c, x0 + x * S, y - u * S, 5 * S); c.fillStyle = log2; disc(c, x0 + x * S, y - u * S, 3.2 * S); } for (const x of [-84, 53]) { box(x, 0, 11, 14, log); box(x - 1, 13, 13, 3, log2); }
+    } else if (s.sub === 'pass') { // a low stone hut under snow, and a cairn
+      const stone = k => css(mix(mix([236, 224, 200], [30, 46, 78], dim), I.raw.farS, k)), st = stone(.3), st2 = stone(.62); box(-30, 0, 46, 27, st); box(6, 0, 10, 27, st2); for (const [a, b, l] of [[-29, 9, 8], [-12, 8, 6], [-20, 21, 9], [-4, 22, 8], [-30, 16, 6]]) box(a, b, l, 3, st2); box(-5, 0, 8, 19, glow); box(-22, 11, 8, 8, glow); box(9, 34, 6, 14, st2);
+      shape(roof2, [[-34, 26], [-22, 39], [10, 39], [21, 26]]); shape(snow, [[-31, 30], [-22, 42], [10, 42], [18, 31], [12, 33], [4, 30], [-4, 34], [-13, 30], [-22, 34]]);
+      for (const [u, a, col] of [[8, 12, st2], [15, 9.5, st], [22, 7, st2], [28, 4.6, st]]) { c.fillStyle = col; blob(c, x0 + 42 * S, y - u * S, a * S, 4.6 * S); }
+    } else if (s.sub === 'ice') { // a hut banked up with snow, and furs on a rack
+      c.fillStyle = snow; blob(c, x0 - 4 * S, y, 40 * S, 14 * S); hut(); c.fillStyle = snow; blob(c, x0 - 4 * S, y - S, 34 * S, 5 * S);
+      for (const q of [34, 62]) box(q, 0, 2.4, 30, I.ink); box(32, 26, 34, 2.4, I.ink); for (const [q, col] of [[37, roof], [46, log], [55, shd]]) shape(col, [[q, 26], [q + 7, 26], [q + 6, 9], [q + 3.5, 5], [q + 1, 9]]);
+    } else if (s.sub === 'ferry') { // the landing, the rope and the flat boat
+      hut(10, 1.25); c.fillStyle = water(I); c.beginPath(); c.moveTo(x0 - 132 * S, y); c.quadraticCurveTo(x0 - 112 * S, y - 16 * S, x0 - 60 * S, y - 16 * S); c.quadraticCurveTo(x0 - 10 * S, y - 16 * S, x0 + 8 * S, y); c.fill(); for (const q of [-112, -8]) box(q, 0, 4, 42, log);
+      c.strokeStyle = I.ink; c.lineWidth = 1.6 * S; c.beginPath(); c.moveTo(x0 - 109 * S, y - 39 * S); c.quadraticCurveTo(x0 - 58 * S, y - 28 * S, x0 - 6 * S, y - 39 * S); c.moveTo(x0 - 58 * S, y - 33 * S); c.lineTo(x0 - 58 * S, y - 16 * S); c.stroke(); shape(log, [[-94, 17], [-22, 17], [-31, 7], [-85, 7]]); box(-92, 16, 68, 3.4, log2); box(-86, 19, 3, 9, log); box(-33, 19, 3, 9, log);
+    } else {
+      hut(); box(40, 0, 2.6, 58, I.ink); shape(I.acc, [[42, 58], [68, 50], [42, 42]]);
+      if (s.sub === 'wells') { box(-62, 0, 26, 13, shd); box(-61, 12, 2.4, 20, I.ink); box(-40, 12, 2.4, 20, I.ink); box(-66, 31, 34, 5, roof2); }
+    }
   } else {
     c.fillStyle = W1;
     if (s.sub === 'ruin') for (let k = 0; k < 6; k++) { const ht = (26 + R(seed, k) * 44) * S, X = x0 + (k - 3) * 24 * S; c.fillStyle = W1; c.fillRect(X, y - ht, 9 * S, ht); c.fillStyle = shd; c.fillRect(X + 6 * S, y - ht, 3 * S, ht); c.fillStyle = W1; c.fillRect(X - 2.5 * S, y - ht, 14 * S, 4.5 * S); if (k === 2) c.fillRect(X, y - ht - 6 * S, 34 * S, 6 * S); }
