@@ -216,6 +216,8 @@ function trailScreen() {
 }
 // Something in the journal: what it was about, then what happened. Older crossings kept only what happened.
 const told = (text, about, line) => [about && h('b', {}, `${about}. `), text || line];
+// All of an entry: the date, that, what it changed and, where somebody died, the words on their board.
+const entry = ([d, ...e]) => { const q = g.graves.find(q => q.day === d && e[0] === G.diedOf(q.n, q.cause)); return h('p.small', {}, h('b', {}, `${G.dateOf(g, d).text}. `), told(...e), e[0] && e[2] && h('span.dim', {}, ` ${e[2]}`), q && q.e && h('i', {}, ` “${q.e}”`)); };
 // Why the wagon is slower than it should be, when it is (see pull and roll in game.js).
 const slow = () => !g.oxen ? 'No oxen' : g.oxen < 4 ? `Slow: only ${['', 'one ox', 'two oxen', 'three oxen'][g.oxen]}` : g.ox <= 40 ? 'Slow: worn-out oxen' : g.snow > 8 ? 'Slow: deep snow' : '';
 function refresh() {
@@ -319,7 +321,7 @@ function wagonSheet() {
   const fill = () => put(box, h('h3', { style: 'margin-top:0' }, 'Pace'), seg(G.PACES, g.pace, k => { g.pace = k; }), h('p.dim', {}, ['Easiest on people and oxen. The usual way to arrive.', 'About a quarter faster. It wears down people and oxen.', 'Three days’ miles in two, while it lasts. People get ill and oxen lie down.'][g.pace]), h('h3', {}, 'Meals'), seg(G.RATIONS, g.rations, k => { g.rations = k; }), h('p.dim', {}, `${Math.round(G.dailyFood(g))} lb a day. ${['Keeps people well.', 'They’ll manage, and mention it.', 'Not for long.'][g.rations]}`),
     G.alive(g).some(p => p.ail) && h('div', {}, h('h3', {}, 'The sick'), h('div.opts', { style: 'margin-top:4px' }, G.alive(g).filter(p => p.ail).map(p => btn(`Give ${p.name} medicine`, () => { if (G.dose(g, p)) { G.say(g, `Gave ${p.name} medicine.`); sfx.better(); } save(); fill(); }, { hint: `${G.ailing(g, p)}. ${p.dosed ? 'Already had some' : g.medicine ? `${plural(g.medicine, 'box', 'boxes')} left` : 'No medicine left'}`, off: p.dosed || !g.medicine })))),
     h('h3', {}, 'In the wagon'), h('table', {}, [['Food', `${fmtInt(g.food)} lb`], ['Oxen', `${g.oxen}${g.oxen ? `, ${g.ox > 70 ? 'strong' : g.ox > 40 ? 'tired' : 'worn out'}` : ''}`], ['Sets of clothes', g.clothes], ['Bullets', g.bullets], ['Spare wheels', g.wheels], ['Spare axles', g.axles], ['Spare tongues', g.tongues], ['Medicine', plural(g.medicine, 'box', 'boxes')], ['Money', `$${g.money.toFixed(2)}`]].map(([a, b]) => h('tr', {}, h('td', {}, a), h('td', {}, String(b))))),
-    h('h3', {}, 'The journal'), g.log.slice(-14).reverse().map(([d, ...e]) => h('p.small', {}, h('b', {}, `${G.dateOf(g, d).text}. `), told(...e), e[0] && e[2] && h('span.dim', {}, ` ${e[2]}`))));
+    h('h3', {}, 'The journal'), g.log.slice(-14).reverse().map(entry));
   fill(); openSheet('The wagon', box); onClose = () => { if (mode === 'trail') refresh(); else if (mode === 'stop') { const y = panel.scrollTop; stopScreen(); panel.scrollTop = y; } };
 }
 const mapCanvas = h('canvas', { role: 'img' });
@@ -332,6 +334,16 @@ function mapSheet() {
   c.addEventListener('pointermove', e => { const p = pts.get(e.pointerId); if (!p) return; const n = xy(e); if (pts.size === 1) { v.ox += n[0] - p[0]; v.oy += n[1] - p[1]; } else { const o = [...pts].find(([i]) => i !== e.pointerId)[1], a = Math.hypot(p[0] - o[0], p[1] - o[1]), b = Math.hypot(n[0] - o[0], n[1] - o[1]); if (a > 5) zoom(b / a, (n[0] + o[0]) / 2, (n[1] + o[1]) / 2); } pts.set(e.pointerId, n); soon(); }, { signal });
   c.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * .0015), ...xy(e)); }, { passive: false, signal }); addEventListener('resize', turned, { signal }); const tip = h('p.dim.small', { style: 'padding:8px 18px calc(10px + env(safe-area-inset-bottom));margin:0' }, `${fmtInt(Math.round(g.odo))} miles behind you, about ${fmtInt(Math.round(G.milesLeft(G.here(g))))} to go. ${g.maps === 'all' ? '' : 'The map fills in where you’ve been, or been told about.'}`); if (!g.over) sheet.append(tip); turned(); paint();
   onClose = () => { ears.abort(); carryOn(was); };
+}
+// The whole crossing, from the first day, to read once it is over.
+function journalSheet(start, to) {
+  const all = g.log.map(entry), b = btn('Copy it', () => copy([`${start} to ${to}`, ...all.map(p => p.textContent), `${G.trailName(g)} · ${new URL(SITE).host}`].join('\n'), b, 'Copied', 'The journal'));
+  openSheet('The journal', h('div.in', {}, all), h('div.opts', {}, b));
+}
+// Puts something on the clipboard, and the button says so. Where the clipboard is shut, it is shown, to copy by hand.
+async function copy(text, b, done, head, shown = text) {
+  try { await navigator.clipboard.writeText(text); b.lastChild.textContent = done; }
+  catch { const long = shown.includes('\n'), o = { value: shown, readOnly: true, 'aria-label': head, onfocus: e => e.target.select() }; openSheet(head, h('div.in', {}, h('p', {}, 'Copy this:'), long ? h('textarea', o) : h('input', { type: 'text', ...o }))); }
 }
 // On the title page and in the menu, and the same setting in both.
 const soundButton = () => { const say = () => prefs.sound ? 'Sound is on' : 'Sound is off', b = btn(say(), () => { prefs.sound = !prefs.sound; setSound(prefs.sound); keep(PREFS, prefs); b.firstChild.textContent = say(); sfx.coin(); }); return b; };
@@ -363,10 +375,10 @@ function ending() {
   pause(); mode = 'end'; chrome(); save(); const o = g.over, start = T.stops[T.trail.start].name, to = T.stops[T.trail.end].name, a = G.alive(g);
   if (o.there) sfx.arrive();
   const link = SITE + '#t=' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ s: g.seed, h: g.shape, n: G.numberOf(g) === g.seed ? undefined : g.number, d: g.daily || undefined, g: g.graves.map(q => [q.n, q.c, q.e]), r: [o.there ? o.score.total : 0, o.there ? a.length : 0, g.day] })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  const send = btn('Send somebody this trail', async () => { const text = o.there ? `I got ${a.length} of 5 from ${start} to ${to} in ${plural(g.day, 'day')}.` : `Nobody made it from ${start} to ${to}. Mind the graves.`; try { if (navigator.share && matchMedia('(pointer: coarse)').matches) return await navigator.share({ title: 'Broken Axle', text, url: link }); await navigator.clipboard.writeText(text + ' ' + link); send.lastChild.textContent = 'Link copied'; } catch (e) { if (e.name === 'AbortError') return; openSheet('The link', h('div.in', {}, h('p', {}, 'Copy this:'), h('input', { type: 'text', value: link, readOnly: true, onfocus: e => e.target.select() }))); } }, { hint: g.graves.length ? 'Your graves go with it' : 'The same country' });
+  const send = btn('Send somebody this trail', async () => { const text = o.there ? `I got ${a.length} of 5 from ${start} to ${to} in ${plural(g.day, 'day')}.` : `Nobody made it from ${start} to ${to}. Mind the graves.`; try { if (navigator.share && matchMedia('(pointer: coarse)').matches) return await navigator.share({ title: 'Broken Axle', text, url: link }); } catch (e) { if (e.name === 'AbortError') return; } copy(`${text} ${link}`, send, 'Link copied', 'The link', link); }, { hint: g.graves.length ? 'Your graves go with it' : 'The same country' });
   // Crossing it again: the same trail, with the boards you left and the ones that were sent with it. Today's trail only counts as today's today.
   const same = { seed: g.seed, shape: g.shape, number: G.numberOf(g), daily: g.daily === today() ? g.daily : undefined, marks: (g.marks || []).filter(m => m.sent).map(m => [m.n, m.c, m.e]) }, mineThere = boards()[g.seed + g.shape];
-  const more = [h('div.opts.two', {}, send, btn('Cross this country again', () => { leave(); setup(same); }, { hint: Array.isArray(mineThere) && mineThere.length ? 'Your boards are still there' : '' }), btn('See the map', mapSheet), btn('Title page', () => { leave(); title(); })), h('p.dim.small', { style: 'margin-top:12px' }, `${G.trailName(g)}.`),
+  const more = [h('div.opts.two', {}, send, btn('Cross this country again', () => { leave(); setup(same); }, { hint: Array.isArray(mineThere) && mineThere.length ? 'Your boards are still there' : '' }), h('div.pair', {}, btn('Read the journal', () => journalSheet(start, to)), btn('See the map', mapSheet)), btn('Title page', () => { leave(); title(); })), h('p.dim.small', { style: 'margin-top:12px' }, `${G.trailName(g)}.`),
     acts(h('div.row', {}, btn('Make a poster', () => posterSheet(start, to)), btn('Set out again', () => { leave(); setup({}); }, { go: 1 })))];
   if (!o.there) return show(h('h2', {}, 'Nobody got there'), h('p', {}, `The wagon stands ${plural(Math.round(g.odo), 'mile')} west of ${start}, ${fmtInt(Math.round(G.milesLeft(G.here(g))))} short of ${to}. Grass is coming up through the floor. Somebody will find it, and look inside.`), g.graves.map(q => h('p', {}, h('b', {}, q.n), `, ${G.dateOf(g, q.day).text}, of ${q.cause}.`, q.e ? h('i', {}, ` “${q.e}”`) : '')), more);
   const s = o.score; show(h('h2', {}, `${to}, at last`), h('p.score', {}, h('span.big', {}, `Score ${fmtInt(s.total)}`), h('span.dim', {}, placing(s.total))), h('p', {}, `You reached the western sea on ${o.date}, after ${plural(g.day, 'day')} and ${fmtInt(Math.round(g.odo))} miles. It looks a good deal like the other one.`), a.map((p, k) => h('p', {}, h('b', {}, p.name), ' ', FATES[(hash3(g.seed, g.day, 2) + k * 3) % FATES.length])), g.graves.length ? h('p', {}, `Left beside the trail: ${G.list(g.graves.map(q => q.n))}.`) : '',

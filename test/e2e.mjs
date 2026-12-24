@@ -72,8 +72,8 @@ await page.evaluate(() => document.fonts.ready);
 
 const press = async (text, p = page) => p.locator('#panel button, #sheet button', { hasText: text }).first().click({ timeout: 6000 });
 const mode = () => page.evaluate(() => axle.mode);
-const wide = () => page.evaluate(() => [document.documentElement, document.querySelector('#panel'), document.querySelector('#sheet')].some(e => e.scrollWidth > e.clientWidth + 1));
-const fits = async what => assert.equal(await wide(), false, `${what} scrolls sideways on a phone`);
+const wide = (p = page) => p.evaluate(() => [document.documentElement, document.querySelector('#panel'), document.querySelector('#sheet')].some(e => e.scrollWidth > e.clientWidth + 1));
+const fits = async (what, p) => assert.equal(await wide(p), false, `${what} scrolls sideways on a phone`);
 
 // Setting out: a trade, five names, a month, the outfitter.
 await press('Set out across');
@@ -339,14 +339,21 @@ await press('Title page', p);
 assert.equal(await p.locator('text=See how it ended').count(), 0, 'a crossing that was left came back');
 await p.context().close();
 // Two people who die on the day everyone else arrives.
-p = await another();
-await nearlyThere(p);
+p = await another(); await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+await nearlyThere(p); await p.evaluate(() => { const { g, G } = axle; g.log.length = 0; for (let k = 1; k <= 120; k++) G.say(g, `Entry ${k}.`); }); // a long journal
 assert.match(await onScreen(p), /You can see the sea/); await p.waitForFunction(() => axle.view.west > .9 && axle.view.east < .1, null, { timeout: 12000 }); // the far sea is in the picture, and the near one has gone
 await p.evaluate(() => { for (const k of [1, 2]) Object.assign(axle.g.party[k], { hp: .1, ail: 'cholera', left: 5, bad: 4 }); });
 await roll(p);
 for (const who of ['Burl', 'Clem']) { await p.waitForSelector(`text=${who} has died of cholera`, { timeout: 6000 }); await p.fill('#panel input', `${who} heard the sea`); await p.waitForTimeout(700); await press(/Bury them|Leave the board/, p); } // a death that comes up by itself takes no taps for its first 600 ms
 assert.match(await onScreen(p), /at last.*Left beside the trail: Burl and Clem/s);
 assert.match(await keptBy(p, 'graves'), /Burl heard the sea.*Clem heard the sea/);
+// The whole journal can be read there, from the first day, with the words from each board, and copied. Where the clipboard is shut, it is shown.
+{ await press('Read the journal', p); await fits('the journal', p);
+  const read = await p.locator('#sheet .in p').allTextContents(), [from, to] = await p.evaluate(() => { const { stops, trail } = axle.T; return [stops[trail.start].name, stops[trail.end].name]; }); assert.ok(read.length > 120); assert.equal(read[0], 'April 1. Entry 1.', 'the journal lost its beginning'); assert.ok(read.at(-1).endsWith(`. Reached ${to}.`), read.at(-1));
+  for (const who of ['Burl', 'Clem']) assert.equal(read.filter(t => t.endsWith(`${who} died of cholera. “${who} heard the sea”`)).length, 1, `${who}’s board isn’t in the journal`);
+  await press('Copy it', p); await p.waitForSelector('#sheet :text("Copied")');
+  const copied = await p.evaluate(() => navigator.clipboard.readText()); assert.equal(copied, [`${from} to ${to}`, ...read, 'Trail 77 · broken-axle.junkdrawer.works'].join('\n'));
+  await press('Close', p); await p.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('shut')); }); await press('Read the journal', p); await press('Copy it', p); assert.equal(await p.inputValue('#sheet textarea'), copied); await press('Close', p); }
 // The score is at the top, with its place in the record book. The same country can be crossed again, with those two boards in it.
 assert.match(await onScreen(p), /at last.*Score [\d,]+.*in the record book, behind .*You reached the western sea.*3 in \w+ health, \d00 each.*Trail 77\./is);
 const same = () => p.evaluate(() => [axle.g.seed, axle.g.shape]), crossed = await same();

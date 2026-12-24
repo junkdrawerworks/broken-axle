@@ -85,8 +85,10 @@ function weather(g) {
   g.snow = clamp(g.snow + (kind === 'blizzard' ? 9 : kind === 'snow' ? 4 : 0) - (t > 0 ? t * .9 : 0) - .2, 0, 40);
 }
 
-// The journal: the day and what happened and, for something that was answered, its title and what it changed.
-export function say(g, text, title = '', line = '') { g.log.push(title || line ? [g.day, text, title, line] : [g.day, text]); if (g.log.length > 80) g.log.splice(0, g.log.length - 80); }
+// The journal: the day and what happened and, for something that was answered, its title and what it changed. The whole
+// crossing is in it, to read at the end: the longest of 1,200 played by the tests' bot came to 112 entries.
+const ENTRIES = 400;
+export function say(g, text, title = '', line = '') { g.log.push(title || line ? [g.day, text, title, line] : [g.day, text]); if (g.log.length > ENTRIES) g.log.splice(0, g.log.length - ENTRIES); }
 export function push(g, id, d = {}) { g.pend.push({ id, d }); }
 
 // ------------------------------------------------------------------ the day
@@ -173,11 +175,12 @@ export function sicken(g, p, ail) { p.ail = ail; p.left = AILMENTS[ail].days; p.
 // 2, it will probably kill them. It is what the illness will take in the days it has left, against the health they have.
 export function howBad(g, p) { const takes = AILMENTS[p.ail].hurt * p.bad * p.left * (g.job === 'doctor' ? .5 : 1) * (p.dosed ? .6 : 1) / Math.max(1, p.hp); return takes < .55 ? 0 : takes < 1.05 ? 1 : 2; }
 export const BADLY = ['mild', 'bad', 'very bad'], ailing = (g, p) => `${AILMENTS[p.ail].of.replace(/^an? /, '').replace(/^./, c => c.toUpperCase())}, ${BADLY[howBad(g, p)]}`, aCase = (g, p) => `a ${BADLY[howBad(g, p)]} ${AILMENTS[p.ail].a || 'case'}`;
+export const diedOf = (name, cause) => `${name} died of ${cause}.`; // how the journal says it
 export function die(g, p, cause) {
   if (!p.alive) return; p.alive = false; p.hp = 0; p.died = g.day;
   p.cause = cause || (p.ail ? AILMENTS[p.ail].of : g.starved ? 'hunger' : g.sky.t < -2 ? 'the cold' : 'exhaustion');
   g.graves.push({ n: p.name, c: here(g), day: g.day, cause: p.cause, e: '' });
-  say(g, `${p.name} died of ${p.cause}.`); g.pend = g.pend.filter(e => !moot(g, e)); push(g, 'death', { who: p.name, cause: p.cause });
+  say(g, diedOf(p.name, p.cause)); g.pend = g.pend.filter(e => !moot(g, e)); push(g, 'death', { who: p.name, cause: p.cause });
 }
 export function hurt(g, n, all = true) { for (const p of all ? alive(g) : [one(g, alive(g))]) { p.hp = Math.max(1, p.hp - n); } }
 export function lose(g, what, n) { const k = Math.min(g[what], Math.round(n)); g[what] = Math.max(0, g[what] - k); return Math.round(k); }
