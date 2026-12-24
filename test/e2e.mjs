@@ -407,6 +407,23 @@ for (const button of ['Hunt', 'Rest', 'Wagon']) {
   await p.context().close();
 }
 
+// The hunt's counter shows how much there is room for and says when that is all, on one line down to 320 px wide. What was
+// shot is listed, not named after whatever there was most of. (The animals are caught as they come, and made to stand still.)
+p = await another({}, {}, () => { const { push } = Array.prototype; Array.prototype.push = function (...a) { if (a[0]?.hp && a[0].b) window.herd = this; return push.apply(this, a); }; });
+await onTheTrail(p); await p.evaluate(() => { axle.pause(); axle.place(); axle.pause(); }); await p.waitForTimeout(300); await press(/^Hunt$/, p); await press('Go out', p);
+const counts = async (what, says) => { for (const width of [320, 360, 390]) { await p.setViewportSize({ width, height: 844 }); const row = await p.evaluate(() => new Promise(f => requestAnimationFrame(() => f([...document.querySelectorAll('#hud > *')].map(e => { const r = e.getBoundingClientRect(); return [e.textContent, r.left, r.right, r.height]; })))));
+  assert.equal(row[2][0], says); row.forEach(([text, left, right, high], k) => assert.ok(high < 46 && right <= width - 12 && left >= (k ? row[k - 1][2] + 6 : 12), `${what}: “${text}” doesn’t fit in the row at ${width}`)); } };
+for (const [name, lb, after] of [['bird', 6, '6 of 120 lb'], ['rabbit', 4], ['bird', 6, '16 of 120 lb'], ['bison', 520, 'Full: 120 lb']]) {
+  await p.evaluate(async ([name, lb]) => { const wait = () => new Promise(f => setTimeout(f, 20)), scene = document.querySelector('#scene'); let q; while (!(q = window.herd?.find(q => !q.dead)) || document.querySelector('#hud span + span').style.opacity !== '1') await wait();
+    const { left, top, width, height } = scene.getBoundingClientRect(); Object.assign(q, { name, hp: 1, v: 0, sc: 1, x: width / 2, y: height * .8, b: { ...q.b, fly: 1, lb } }); scene.dispatchEvent(new PointerEvent('pointerdown', { clientX: left + q.x, clientY: top + q.y })); while (!q.dead) await wait(); }, [name, lb]);
+  if (after) await counts(name, after);
+}
+assert.equal(await p.textContent('#panel'), 'So far: 2 birds, a rabbit and a bison. That’s all you can carry. Anything more is left where it falls.');
+assert.equal(await p.locator('#hud button.go').textContent(), 'Head back');
+await p.click('#hud button'); await p.waitForSelector('text=Back at the wagon');
+assert.match(await onScreen(p), /You shot 2 birds, a rabbit and a bison, 536 lb in all, and could carry 120\. ?1 day\. 4 bullets used\./);
+await p.context().close();
+
 // Resting. A rest that somebody falls ill in carries on afterwards for the days that were left of it, and "Rest three
 // days" at a stop is three days there and then. (quiet() finds luck with nothing else in it for a while.)
 const quiet = p => p.evaluate(() => { for (let rs = 1; ; rs++) { const g = structuredClone(axle.g); g.rs = rs; axle.G.camp(g, 12); if (!g.pend.length) { axle.g.rs = rs; return; } } });
