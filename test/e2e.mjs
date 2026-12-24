@@ -178,9 +178,10 @@ assert.ok(marks.some(m => m.mine && /only a stream/.test(m.e)) || (await page.ev
 await page.evaluate(() => { axle.g.marks[0].found = true; axle.g.pend = [{ id: 'grave', d: { m: 0 } }]; axle.pause(); axle.event(); });
 assert.equal(await page.locator('#panel img').count(), 0, 'a name in a link was read as HTML');
 assert.match(await page.textContent('.board'), /<img src=x>/);
-// A link cut short just opens the title page.
+// A link cut short opens the title page, and says that it was.
 await page.goto(base + 'index.html#t=eyJzIjo3');
 await page.waitForSelector('text=Set out across');
+assert.match(await page.textContent('#panel'), /That link was cut short/);
 
 // The checks from here to the next heading each have a page of their own, in a browser that has kept only what is given.
 const KEPT = { save: 'broken-axle.v1', record: 'broken-axle.record', graves: 'broken-axle.graves' };
@@ -466,6 +467,36 @@ for (const [what, init] of [['blocked', () => Object.defineProperty(window, 'loc
   assert.equal(await p.evaluate(() => axle.mode), 'title');
   await p.context().close();
 }
+
+// A result that can't be true is left out of what a link says, and the trail in it still opens.
+for (const r of [[1e300, 1e9, 1e12], [-5, -2, -7], [12.5, 2.5, 100.25]]) {
+  p = await another();
+  await p.goto(base + '#t=' + Buffer.from(JSON.stringify({ s: 77, h: 'inland', g: [], r })).toString('base64url')); await p.reload();
+  assert.match(await onScreen(p), /^Somebody sent you a trail\.Cross the same trail/);
+  await p.context().close();
+}
+// A trail number is digits, from 1 to 9,999,999. Anything else is asked for again, and never quietly made into another.
+p = await another();
+await press('Set out across', p);
+await press('Farmer', p);
+for (const n of ['1e5', '3.7', '12345678', '0', '-5']) {
+  await p.fill('#panel input[type=number]', n);
+  await press('To the outfitter', p);
+  assert.match(await onScreen(p), /A trail number is a whole number from 1 to 9,999,999/, `${n} was taken for a trail number`);
+}
+await p.fill('#panel input[type=number]', '77');
+await p.keyboard.press('Enter');
+await p.waitForFunction(() => axle.mode === 'shop', null, { timeout: 20000 });
+assert.equal(await p.evaluate(() => axle.g.seed), 77);
+// Today's trail is today's when it's tapped, not when the title page was opened.
+await p.evaluate(() => { axle.title(); const Then = Date; window.Date = class extends Then { constructor(...a) { a.length ? super(...a) : super(Then.now() + 864e5); } }; });
+const tomorrow = await p.evaluate(() => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); });
+await press('Today’s trail', p);
+await press('Farmer', p);
+await press('To the outfitter', p);
+await p.waitForFunction(() => axle.mode === 'shop', null, { timeout: 20000 });
+assert.equal(await p.evaluate(() => axle.g.daily), tomorrow, 'a title page left open overnight gave yesterday’s trail');
+await p.context().close();
 
 // Installs as an app.
 const cdp = await ctx.newCDPSession(page);

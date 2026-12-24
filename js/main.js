@@ -30,7 +30,7 @@ const put = (el, ...kids) => el.replaceChildren(...kids.flat(9).filter(Boolean))
 const calm = matchMedia('(prefers-reduced-motion: reduce)'); let shownAt = 0
 const plural = (n, a, b = a + 's') => `${fmtInt(n)} ${n === 1 ? a : b}`;
 
-let g = null, view = null, mode = 'title', running = false, timer = 0, prefs = load(PREFS, null), incoming = null; if (!isMap(prefs)) prefs = { sound: true }; if (!Array.isArray(prefs.names) || prefs.names.length !== 5) delete prefs.names; setSound(prefs.sound);
+let g = null, view = null, mode = 'title', running = false, timer = 0, prefs = load(PREFS, null), incoming = null, cut = false; if (!isMap(prefs)) prefs = { sound: true }; if (!Array.isArray(prefs.names) || prefs.names.length !== 5) delete prefs.names; setSound(prefs.sound);
 let kept = true; const UNKEPT = 'This browser isn’t keeping your crossing. It ends when you close the page.'; // storage blocked, or full
 // The crossing under way, or a finished one until it is left, so the page can close on the ending and open on it again.
 // The record book is written with the save that has the ending in it, and only then, so no crossing is in it twice.
@@ -83,17 +83,18 @@ function chrome() { $('#name').hidden = mode !== 'title' && mode !== 'setup'; $(
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const seedOf = day => { const [y, m, d] = day.split('-').map(Number); return hash3(y, m * 40 + d, 1866) % 90000 + 1000; };
 const foot = () => h('footer.jd-foot', {}, h('a', { href: 'https://junkdrawer.works/' }, 'Part of junkdrawer.works'), ' · ', h('a', { href: 'https://junkdrawer.works/privacy.html' }, 'Privacy'));
+let drawnOn = ''; // the day the title page was drawn: left open overnight, it is drawn again when it's looked at
 function title(said) {
   pause(); mode = 'title'; g = camping = null; view = titleView(); dressed = ''; dress(view); chrome();
-  const old = saved(), left = old && old.party.filter(p => p.alive).length, day = today(), done = book().filter(r => r.daily === day).sort((a, b) => b.score - a.score)[0];
+  const old = saved(), left = old && old.party.filter(p => p.alive).length, day = drawnOn = today(), done = book().filter(r => r.daily === day).sort((a, b) => b.score - a.score)[0];
   show(
-    typeof said === 'string' && h('p', {}, said),
+    typeof said === 'string' && h('p', {}, said), cut && h('p', {}, 'That link was cut short, so the trail in it is lost. Ask for it again.'),
     incoming && h('div', {}, h('p', {}, incoming.r ? `Somebody ${incoming.r[1] ? `crossed this trail in ${plural(incoming.r[2], 'day')} with ${incoming.r[1]} of 5 left, and scored ${fmtInt(incoming.r[0])}.` : `got ${plural(incoming.r[2], 'day')} along this trail, and no further.`}${incoming.g.length ? ` They left ${plural(incoming.g.length, 'grave')} beside it.` : ''}` : 'Somebody sent you a trail.'), h('div.opts', {}, btn('Cross the same trail', () => setup({ seed: incoming.s, shape: incoming.h, daily: incoming.d, marks: incoming.g }), { go: 1 }))),
     !incoming && h('p', {}, 'Five people, one wagon, and 2,000 miles of country that isn’t on any map. It’s never the same country twice.'),
     h('div.opts', {},
       old && btn(old.over ? 'See how it ended' : `Go on from ${G.dateOf(old).text}`, resume, { go: !incoming, hint: old.over ? `${left ? `${left} of ${old.party.length}` : 'Nobody'} arrived, day ${old.day}` : `${plural(left, 'traveler')} left, day ${old.day}` }),
       btn('Set out across new country', () => setup({}), { go: !old && !incoming }),
-      btn('Today’s trail', () => setup({ seed: seedOf(day), daily: day }), { hint: done ? `Your best: ${fmtInt(done.score)}` : 'The same country for everyone' })),
+      btn('Today’s trail', () => { const d = today(); setup({ seed: seedOf(d), daily: d }); }, { hint: done ? `Your best: ${fmtInt(done.score)}` : 'The same country for everyone' })),
     h('div.row', { style: 'margin-top:8px' }, h('button', { onclick: record }, 'Record book'), h('button', { onclick: how }, 'How it works')), foot());
 }
 function resume() {
@@ -116,15 +117,18 @@ function who(o) {
   const prev = prefs.names || five(), ins = prev.map((n, i) => h('input', { type: 'text', value: n, maxLength: 12, 'aria-label': i ? `Traveler ${i + 1}` : 'You', autocomplete: 'off', spellcheck: false })); let month = 4;
   const seg = h('div.seg', {}, [[3, 'March'], [4, 'April'], [5, 'May'], [6, 'June'], [7, 'July']].map(([m, n]) => h('button', { 'aria-pressed': String(m === month), onclick: e => { month = m; for (const b of seg.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); say.textContent = SAY[m]; } }, n)));
   const SAY = { 3: 'Cold and muddy at first, with time to spare before winter.', 4: 'When most people go. High rivers, good grass after.', 5: 'Rivers are dropping. You’ll want to keep moving.', 6: 'Easy going until autumn catches up with you.', 7: 'You’ll meet winter somewhere, probably on a hill.' }, say = h('p.dim', { style: 'margin-top:6px' }, SAY[4]);
-  const under = saved(), num = h('input', { type: 'number', min: 1, max: 9999999, placeholder: 'Any', 'aria-label': 'Trail number' });
+  const under = saved(), num = h('input', { type: 'number', min: 1, max: 9999999, inputMode: 'numeric', placeholder: 'Any', 'aria-label': 'Trail number', onkeydown: e => { if (e.key === 'Enter') set(); }, oninput: () => { bad.textContent = ''; } }), bad = h('p.why', { role: 'alert' });
+  // A number means the same trail for everybody, so one that isn't a trail's is asked for again, not made into another.
+  const asked = () => (!num.value && !num.validity.badInput ? 0 : /^\d+$/.test(num.value) && +num.value >= 1 && +num.value <= 9999999 ? +num.value : -1);
+  const set = () => { if (asked() < 0) { bad.textContent = 'A trail number is a whole number from 1 to 9,999,999.'; num.focus(); return; } const seen = new Set(), names = ins.map((x, i) => { let n = x.value.trim() || prev[i] || NAMES[i]; while (seen.has(n)) n += ' II'.slice(0, 3); seen.add(n); return n; }); prefs.names = names; keep(PREFS, prefs); begin({ ...o, names, month, seed: o.seed || asked() || (Math.random() * 900000 | 0) + 1000 }); };
   show(h('h2', {}, 'Who’s going?'), h('div.names', {}, ins, h('button', { onclick: () => five().forEach((n, i) => { ins[i].value = n; }) }, 'Other names')), h('h3', {}, 'When will you leave?'), seg, say,
-    !o.seed && h('div', {}, h('h3', {}, 'Trail number'), num, h('p.dim.small', { style: 'margin-top:6px' }, 'Leave it empty for new country, or type a number to cross one again.')),
-    under && !under.over && h('p.dim', {}, 'You have a crossing under way. This one will take its place.'), h('div.opts', {}, btn('To the outfitter', () => { const seen = new Set(), names = ins.map((x, i) => { let n = x.value.trim() || prev[i] || NAMES[i]; while (seen.has(n)) n += ' II'.slice(0, 3); seen.add(n); return n; }); prefs.names = names; keep(PREFS, prefs); begin({ ...o, names, month, seed: o.seed || clamp(parseInt(num.value, 10) || 0, 0, 9999999) || (Math.random() * 900000 | 0) + 1000 }); }, { go: 1 })), h('button.link', { onclick: () => setup(o) }, 'Back'));
+    !o.seed && h('div', {}, h('h3', {}, 'Trail number'), num, bad, h('p.dim.small', { style: 'margin-top:6px' }, 'Leave it empty for new country, or type a number to cross one again.')),
+    under && !under.over && h('p.dim', {}, 'You have a crossing under way. This one will take its place.'), h('div.opts', {}, btn('To the outfitter', set, { go: 1 })), h('button.link', { onclick: () => setup(o) }, 'Back'));
 }
 function begin(o) {
   growing(() => {
     const t = T.findTrail(o.seed, o.shape || T.shapeOf(o.seed)), was = boards()[t.seed + t.shape], old = Array.isArray(was) ? was : [];
-    g = G.newGame({ ...o, ...t, marks: (o.marks || []).map(m => ({ n: m[0], c: m[1], e: m[2], sent: 1 })).concat(old.map(m => ({ ...m, mine: 1 }))) }); incoming = null; try { if (location.hash) history.replaceState(null, '', location.pathname + location.search); } catch { /* framed */ }
+    g = G.newGame({ ...o, ...t, marks: (o.marks || []).map(m => ({ n: m[0], c: m[1], e: m[2], sent: 1 })).concat(old.map(m => ({ ...m, mine: 1 }))) }); incoming = null; cut = false; try { if (location.hash) history.replaceState(null, '', location.pathname + location.search); } catch { /* framed */ }
     view = freshView(G.here(g)); sfx.start(); mine = onDisk(); save(); shop();
   });
 }
@@ -204,7 +208,7 @@ function day() {
   if (g.pend.length || g.over) { pause(); refresh(); timer = setTimeout(comeUp, g.pend[0] && g.pend[0].id === 'arrive' ? 520 : 260); return; }
   refresh(); timer = setTimeout(day, DAY);
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden && running) { pause(); refresh(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && running) { pause(); refresh(); } if (!document.hidden && mode === 'title' && sheet.hidden && drawnOn !== today()) title(); });
 
 // ------------------------------------------------------------------ what happened
 function event() {
@@ -328,10 +332,17 @@ addEventListener('keydown', e => {
   if (e.key === ' ' && mode === 'trail') { e.preventDefault(); running ? (pause(), refresh()) : play(); } else if (e.key.toLowerCase() === 'm' && g && mode !== 'title') mapSheet(); else if (/^[1-9]$/.test(e.key) && ['event', 'ways', 'stop', 'title', 'setup'].includes(mode)) { const b = panel.querySelectorAll('.opts button')[+e.key - 1]; if (b && !b.disabled) b.click(); }
 });
 function readLink() {
-  const t = /[#&]t=([\w-]+)/.exec(location.hash), s = /[#&]seed=(\d+)/.exec(location.hash), sh = /shape=(continent|inland|twin)/.exec(location.hash); incoming = null;
-  try { if (t) { const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)))); if (Number.isInteger(o.s) && o.s > 0) incoming = { s: o.s, h: ['continent', 'inland', 'twin'].includes(o.h) ? o.h : 'continent', d: /^\d{4}-\d\d-\d\d$/.test(o.d) ? o.d : null, g: (Array.isArray(o.g) ? o.g : []).filter(q => Array.isArray(q) && Number.isInteger(q[1]) && q[1] >= 0 && q[1] < W * H).slice(0, 5).map(q => [String(q[0]).slice(0, 16), q[1], String(q[2] || '').slice(0, 60)]), r: Array.isArray(o.r) && o.r.length === 3 && o.r.every(Number.isFinite) ? o.r : null }; } else if (s) incoming = { s: +s[1] % 1e7, h: sh ? sh[1] : 'continent', d: null, g: [], r: null }; } catch { /* a link cut short: the title page as usual */ }
+  const t = /[#&]t=([\w-]*)/.exec(location.hash), s = /[#&]seed=(\d+)/.exec(location.hash), sh = /shape=(continent|inland|twin)/.exec(location.hash), whole = (n, a, b) => Number.isInteger(n) && n >= a && n <= b; incoming = null; cut = false;
+  if (!t) { if (s && +s[1] % 1e7) incoming = { s: +s[1] % 1e7, h: sh ? sh[1] : 'continent', d: null, g: [], r: null }; return; }
+  try {
+    const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)))); if (!whole(o.s, 1, 1e7 + 11)) throw new Error('no trail in it');
+    const boards = (Array.isArray(o.g) ? o.g : []).filter(q => Array.isArray(q) && whole(q[1], 0, W * H - 1)).slice(0, 5).map(q => [String(q[0]).slice(0, 16), q[1], String(q[2] || '').slice(0, 60)]);
+    // How they did, if it can be true: a score, how many of the five were left, and the days it took.
+    const r = Array.isArray(o.r) && o.r.length === 3 && whole(o.r[0], 0, 99999) && whole(o.r[1], 0, 5) && whole(o.r[2], 1, 2000) ? o.r : null;
+    incoming = { s: o.s, h: ['continent', 'inland', 'twin'].includes(o.h) ? o.h : 'continent', d: /^\d{4}-\d\d-\d\d$/.test(o.d) ? o.d : null, g: boards, r };
+  } catch { cut = true; }
 }
-addEventListener('hashchange', () => { readLink(); if (incoming && (mode === 'title' || !g)) title(); });
+addEventListener('hashchange', () => { readLink(); if ((incoming || cut) && (mode === 'title' || !g)) title(); });
 guardEdges({ surfaces: [scene, mapCanvas] });
 readLink(); title(); requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && window.self === window.top) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
