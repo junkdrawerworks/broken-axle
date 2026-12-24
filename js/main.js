@@ -96,7 +96,7 @@ function title(said) {
   const old = saved(), left = old && old.party.filter(p => p.alive).length, day = drawnOn = today(), done = book().filter(r => r.daily === day).sort((a, b) => b.score - a.score)[0];
   show(
     typeof said === 'string' && h('p', {}, said), cut && h('p', {}, 'That link was cut short, so the trail in it is lost. Ask for it again.'),
-    incoming && h('div', {}, h('p', {}, incoming.r ? `Somebody ${incoming.r[1] ? `crossed this trail in ${plural(incoming.r[2], 'day')} with ${incoming.r[1]} of 5 left, and scored ${fmtInt(incoming.r[0])}.` : `got ${plural(incoming.r[2], 'day')} along this trail, and no farther.`}${incoming.g.length ? ` They left ${plural(incoming.g.length, 'grave')} beside it.` : ''}` : 'Somebody sent you a trail.'), h('div.opts', {}, btn('Cross the same trail', () => setup({ seed: incoming.s, shape: incoming.h, daily: incoming.d, marks: incoming.g }), { go: 1 }))),
+    incoming && h('div', {}, h('p', {}, incoming.r ? `Somebody ${incoming.r[1] ? `crossed this trail in ${plural(incoming.r[2], 'day')} with ${incoming.r[1]} of 5 left, and scored ${fmtInt(incoming.r[0])}.` : `got ${plural(incoming.r[2], 'day')} along this trail, and no farther.`}${incoming.g.length ? ` They left ${plural(incoming.g.length, 'grave')} beside it.` : ''}` : 'Somebody sent you a trail.'), h('div.opts', {}, btn('Cross the same trail', () => setup({ seed: incoming.s, shape: incoming.h, number: incoming.n, daily: incoming.d, marks: incoming.g }), { go: 1 }))),
     !incoming && h('p', {}, 'Five people, one wagon, and 2,000 miles of country that isn’t on any map. It’s never the same country twice.'),
     h('div.opts', {},
       old && btn(old.over ? 'See how it ended' : `Go on from ${G.dateOf(old).text}`, resume, { go: !incoming, hint: old.over ? `${left ? `${left} of ${old.party.length}` : 'Nobody'} arrived, day ${old.day}` : `${plural(left, 'traveler')} left, day ${old.day}` }),
@@ -137,7 +137,7 @@ function who(o) {
 function begin(o) {
   growing(() => {
     const t = T.findTrail(o.seed, o.shape || T.shapeOf(o.seed)), was = boards()[t.seed + t.shape], old = Array.isArray(was) ? was : [];
-    g = G.newGame({ ...o, ...t, marks: (o.marks || []).map(m => ({ n: m[0], c: m[1], e: m[2], sent: 1 })).concat(old.map(m => ({ ...m, mine: 1 }))) }); incoming = null; cut = false; try { if (location.hash) history.replaceState(null, '', location.pathname + location.search); } catch { /* framed */ }
+    g = G.newGame({ ...o, ...t, number: o.number || o.seed, marks: (o.marks || []).map(m => ({ n: m[0], c: m[1], e: m[2], sent: 1 })).concat(old.map(m => ({ ...m, mine: 1 }))) }); incoming = null; cut = false; try { if (location.hash) history.replaceState(null, '', location.pathname + location.search); } catch { /* framed */ }
     view = freshView(G.here(g)); sfx.start(); mine = onDisk(); save(); shop();
   });
 }
@@ -356,10 +356,10 @@ function enter() { if (!g.over.there) return; const b = book(); b.push({ n: g.pa
 function ending() {
   pause(); mode = 'end'; chrome(); save(); const o = g.over, start = T.stops[T.trail.start].name, to = T.stops[T.trail.end].name, a = G.alive(g);
   if (o.there) sfx.arrive();
-  const link = SITE + '#t=' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ s: g.seed, h: g.shape, d: g.daily || undefined, g: g.graves.map(q => [q.n, q.c, q.e]), r: [o.there ? o.score.total : 0, o.there ? a.length : 0, g.day] })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const link = SITE + '#t=' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ s: g.seed, h: g.shape, n: G.numberOf(g) === g.seed ? undefined : g.number, d: g.daily || undefined, g: g.graves.map(q => [q.n, q.c, q.e]), r: [o.there ? o.score.total : 0, o.there ? a.length : 0, g.day] })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const send = btn('Send somebody this trail', async () => { const text = o.there ? `I got ${a.length} of 5 from ${start} to ${to} in ${plural(g.day, 'day')}.` : `Nobody made it from ${start} to ${to}. Mind the graves.`; try { if (navigator.share && matchMedia('(pointer: coarse)').matches) return await navigator.share({ title: 'Broken Axle', text, url: link }); await navigator.clipboard.writeText(text + ' ' + link); send.lastChild.textContent = 'Link copied'; } catch (e) { if (e.name === 'AbortError') return; openSheet('The link', h('div.in', {}, h('p', {}, 'Copy this:'), h('input', { type: 'text', value: link, readOnly: true, onfocus: e => e.target.select() }))); } }, { hint: g.graves.length ? 'Your graves go with it' : 'The same country' });
   // Crossing it again: the same trail, with the boards you left and the ones that were sent with it. Today's trail only counts as today's today.
-  const same = { seed: g.seed, shape: g.shape, daily: g.daily === today() ? g.daily : undefined, marks: (g.marks || []).filter(m => m.sent).map(m => [m.n, m.c, m.e]) }, mineThere = boards()[g.seed + g.shape];
+  const same = { seed: g.seed, shape: g.shape, number: G.numberOf(g), daily: g.daily === today() ? g.daily : undefined, marks: (g.marks || []).filter(m => m.sent).map(m => [m.n, m.c, m.e]) }, mineThere = boards()[g.seed + g.shape];
   const more = [h('div.opts.two', {}, send, btn('Cross this country again', () => { leave(); setup(same); }, { hint: Array.isArray(mineThere) && mineThere.length ? 'Your boards are still there' : '' }), btn('See the map', mapSheet), btn('Title page', () => { leave(); title(); })), h('p.dim.small', { style: 'margin-top:12px' }, `${G.trailName(g)}.`),
     acts(h('div.row', {}, btn('Make a poster', () => posterSheet(start, to)), btn('Set out again', () => { leave(); setup({}); }, { go: 1 })))];
   if (!o.there) return show(h('h2', {}, 'Nobody got there'), h('p', {}, `The wagon stands ${plural(Math.round(g.odo), 'mile')} west of ${start}, ${fmtInt(Math.round(G.milesLeft(G.here(g))))} short of ${to}. Grass is coming up through the floor. Somebody will find it, and look inside.`), g.graves.map(q => h('p', {}, h('b', {}, q.n), `, ${G.dateOf(g, q.day).text}, of ${q.cause}.`, q.e ? h('i', {}, ` “${q.e}”`) : '')), more);
@@ -386,7 +386,7 @@ function readLink() {
     const boards = (Array.isArray(o.g) ? o.g : []).filter(q => Array.isArray(q) && whole(q[1], 0, W * H - 1)).slice(0, 5).map(q => [String(q[0]).slice(0, 16), q[1], String(q[2] || '').slice(0, 60)]);
     // How they did, if it can be true: a score, how many of the five were left, and the days it took.
     const r = Array.isArray(o.r) && o.r.length === 3 && whole(o.r[0], 0, 99999) && whole(o.r[1], 0, 5) && whole(o.r[2], 1, 2000) ? o.r : null;
-    incoming = { s: o.s, h: ['continent', 'inland', 'twin'].includes(o.h) ? o.h : 'continent', d: /^\d{4}-\d\d-\d\d$/.test(o.d) ? o.d : null, g: boards, r };
+    incoming = { s: o.s, h: ['continent', 'inland', 'twin'].includes(o.h) ? o.h : 'continent', n: whole(o.n, Math.max(1, o.s - 11), o.s) ? o.n : undefined, d: /^\d{4}-\d\d-\d\d$/.test(o.d) ? o.d : null, g: boards, r };
   } catch { cut = true; }
 }
 addEventListener('hashchange', () => { readLink(); if ((incoming || cut) && (mode === 'title' || !g)) title(); });

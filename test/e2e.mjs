@@ -621,6 +621,18 @@ await p.fill('#panel input[type=number]', '77');
 await p.keyboard.press('Enter');
 await p.waitForFunction(() => axle.mode === 'shop', null, { timeout: 20000 });
 assert.equal(await p.evaluate(() => axle.g.seed), 77);
+// 110965 has no trail in it, so it takes the next country that has. The number shown at the end is still the one that brings this
+// country back, for you and for somebody you send it to: 110966, typed, is a country of another shape.
+const over = p => p.evaluate(() => { const g = axle.g; g.leg = null; g.at = axle.T.trail.end; g.path.push(axle.T.stopCell(g.at)); axle.G.end(g, true); axle.ending(); });
+const typed = async n => { await p.evaluate(() => axle.title()); await press('Set out across', p); await press('Farmer', p); await p.fill('#panel input[type=number]', n); await press('To the outfitter', p); await p.waitForFunction(() => axle.g && axle.mode === 'shop', null, { timeout: 30000 }); return p.evaluate(() => axle.g.seed + axle.g.shape); };
+const moved = await typed('110965'); assert.equal(moved, '110966continent');
+await over(p); assert.match(await onScreen(p), /Trail 110965\./, 'the ending shows a number that is another country');
+assert.notEqual(await typed('110966'), moved); assert.equal(await typed('110965'), moved);
+await p.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined })); await p.evaluate(() => Object.defineProperty(navigator, 'share', { value: undefined }));
+await over(p); await press('Send somebody this trail', p); const sent = await p.inputValue('#sheet input'), friend = await another();
+await friend.goto(base + sent.slice(sent.indexOf('#'))); await friend.reload(); await press('Cross the same trail', friend); await press('Farmer', friend); await press('To the outfitter', friend); await friend.waitForFunction(() => axle.g && axle.mode === 'shop', null, { timeout: 30000 });
+assert.deepEqual(await friend.evaluate(() => [axle.g.seed + axle.g.shape, axle.G.trailName(axle.g)]), [moved, 'Trail 110965'], 'the trail came with another number');
+await friend.context().close(); await p.keyboard.press('Escape');
 // Today's trail is today's when it's tapped, not when the title page was opened.
 await p.evaluate(() => { axle.title(); const Then = Date; window.Date = class extends Then { constructor(...a) { a.length ? super(...a) : super(Then.now() + 864e5); } }; });
 const tomorrow = await p.evaluate(() => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); });

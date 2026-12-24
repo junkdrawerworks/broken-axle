@@ -43,10 +43,10 @@ export const one = (g, a) => a[Math.floor(rnd(g) * a.length)];
 const LEFT = [['Josiah Tunk', 'He said it was only a stream.'], ['Philippa Rudge', 'She told everyone it was edible.'], ['Old Marsh', 'The ox is fine.'], ['Wilhelmina Catt', 'Never did find the other boot.'], ['Amos Threlkeld', 'Took the cutoff.'], ['Name unknown', 'He had a good hat. We kept it.'], ['Dorothea Vine', 'She was right about the bridge.'], ['Barnaby Stope', '“One more mile.”'], ['Peg Larkin', 'Mended four axles. Not the fifth.'], ['Tobias Quill', 'Dysentery, as he always said it would be.'], ['Hester Boom', 'Could not be told about bears.'], ['Ephraim Gudge', 'He packed the piano himself.']];
 function boards(seed) { const n = trail.cells.length, k0 = hash3(seed, 5, 5) % LEFT.length; return [.12, .31, .5, .67, .86].map((f, k) => { const [name, e] = LEFT[(k0 + k * 5) % LEFT.length]; return { n: name, e, c: trail.cells[Math.floor(n * (f + (hash3(seed, k, 6) % 100) / 1400))] }; }); }
 
-export function newGame({ seed, shape, names, job, month = 4, daily = null, marks = [] }) {
+export function newGame({ seed, shape, number = seed, names, job, month = 4, daily = null, marks = [] }) {
   const doy = [0, 0, 0, 59, 90, 120, 151, 181][month] || 90;
   return {
-    v: 1, seed, shape, daily, job, day: 0, doy, rs: hash3(seed, daily ? 7 : (Math.random() * 1e9) | 0, 3) | 0,
+    v: 1, seed, shape, number, daily, job, day: 0, doy, rs: hash3(seed, daily ? 7 : (Math.random() * 1e9) | 0, 3) | 0,
     party: names.map(n => ({ name: n, hp: 100, ail: null, left: 0, alive: true })),
     money: TRADES[job].money, oxen: 0, food: 0, clothes: 0, bullets: 0, wheels: 0, axles: 0, tongues: 0, medicine: 0,
     ox: 100, pace: 0, rations: 0, at: trail.start, been: [], leg: null, halt: 0, odo: 0,
@@ -334,7 +334,10 @@ export function dose(g, p) { if (g.medicine < 1 || !p.ail || p.dosed) return fal
 // ------------------------------------------------------------------ the end
 export function end(g, there) { g.over = { there, day: g.day, date: dateOf(g).text }; g.pend = g.pend.filter(p => p.id === 'death'); if (there) g.over.score = score(g); }
 // What a trail is called: its number, and the day it was everybody's, if it was.
-export const trailName = g => { const [y, m, d] = (g.daily || '').split('-').map(Number); return `Trail ${g.seed}${m ? `, the trail for ${MONTHS[m - 1]} ${d}, ${y}` : ''}`; };
+// The number the trail was asked for by. A number with no trail in it takes the next one that has, and that one, typed, can be
+// a country of another shape, so it's the first that brings this country back.
+export const numberOf = g => g.number || g.seed;
+export const trailName = g => { const [y, m, d] = (g.daily || '').split('-').map(Number); return `Trail ${numberOf(g)}${m ? `, the trail for ${MONTHS[m - 1]} ${d}, ${y}` : ''}`; };
 export function score(g) {
   const rows = [], a = alive(g), add = (n, one, many, pts) => { if (n > 0 && Math.round(pts) > 0) rows.push([n, n === 1 ? one : many, Math.round(pts)]); }; // nothing that counts for nothing
   for (const w of ['Good', 'Fair', 'Poor', 'Very poor']) { const n = a.filter(p => healthWord(p.hp) === w).length, each = { Good: 500, Fair: 400, Poor: 300, 'Very poor': 200 }[w]; add(n, `in ${w.toLowerCase()} health`, `in ${w.toLowerCase()} health, ${each} each`, n * each); }
