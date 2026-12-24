@@ -443,6 +443,17 @@ await p.locator('#panel input').tap(); await p.waitForTimeout(300); await p.keyb
 assert.deepEqual(await p.evaluate(() => [document.activeElement.tagName, document.querySelector('.board span').textContent, axle.g.graves[0].done ?? 0]), ['BODY', 'Sang flat', 0], 'Enter on the board should put the keyboard away and bury nobody');
 await p.fill('#panel input', 'x'.repeat(57)); assert.match(await onScreen(p), /Room for 3 more letters/);
 await p.context().close();
+// A breakdown is on the wagon while it lasts, and what happens at night is in the dark until its result has been read.
+p = await another();
+await onTheTrail(p);
+const happens = (id, d = {}, at = p) => at.evaluate(([id, d]) => { axle.pause(); axle.g.pend = [{ id, d }]; axle.place(); }, [id, d]), pictured = f => p.waitForFunction(f, null, { timeout: 8000 });
+await happens('axle', { tries: 0 }); await pictured(() => axle.view.broke > .9 && axle.view.part === 'axle');
+await press('Fit the spare', p); await pictured(() => axle.view.broke < .1);
+await happens('thief'); await pictured(() => axle.view.dark > .9 && axle.view.camp > .9);
+await p.waitForTimeout(300); await press('Shout', p); await p.waitForTimeout(900);
+assert.equal(await p.evaluate(() => axle.view.dark > .9), true, 'day broke before the end of the night was read');
+await p.evaluate(() => { axle.g.pend = []; }); await press('Go on', p); await pictured(() => axle.view.dark < .1);
+await p.context().close();
 // Medicine can be given at a stop, from the same sheet as on the trail, and the stop shows it when that closes.
 p = await another();
 await begin(p, 77, 'banker'); await outfit(p);

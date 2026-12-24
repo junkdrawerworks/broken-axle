@@ -57,7 +57,8 @@ addEventListener('storage', e => { if (e.key !== SAVE && e.key !== null) return;
 const sizeOf = el => ({ w: el.clientWidth, h: el.clientHeight });
 function context(el) { const { w, h } = sizeOf(el), d = Math.min(2, devicePixelRatio || 1), W2 = Math.round(w * d), H2 = Math.round(h * d); if (el.width !== W2 || el.height !== H2) { el.width = W2; el.height = H2; } const c = el.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0); return c; }
 const MILE = 9; // how far the near ground moves for a mile, before scaling
-let last = 0, busy = false, vel = 0, T0 = 0;
+const NIGHTS = ['thief', 'wolves', 'goodcamp', 'fiddle'], PARTS_GO = ['axle', 'wheel', 'tongue']; // what happens by the fire, and what brings the wagon to a stop
+let last = 0, busy = false, vel = 0, T0 = 0, after = null; // after: the event that has just been answered, while its result is up
 function titleView() { return Object.assign(freshView(0, { biome: B.GRASS, relief: innerWidth < 700 ? .85 : .58, rough: .5, high: 900, cold: 8, wet: 500 }), { mood: .1, going: 1, sun: innerWidth < 900 ? [.87, .5] : [.1, .46] }); } // before any country has been grown
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000 || 0); last = now; T0 += dt; if (busy || document.hidden || !view) return;
@@ -69,7 +70,9 @@ function frame(now) {
     v.east = sea(v.east, out ? g.leg ? clamp(1 - g.leg.gone / 60, 0, 1) : 1 : 0, 1.2); v.west = sea(v.west, home ? g.leg ? clamp(1 - G.toGo(g) / 70, 0, 1) : 1 : 0, 1.2);
     v.sky = g.sky.kind; v.snow = near(v.snow, g.snow, 1); v.party = G.alive(g).length; v.oxen = g.oxen; v.narrow = w < 600;
     const walking = running && !ev && (g.lastMoved || 0) > .2; vel = near(vel, walking ? g.lastMoved * MILE / (DAY / 1000) : 0, 5); v.going = vel > 4; v.scroll -= vel * dt * (calm.matches ? .3 : 1); v.wheel += vel * dt * .075;
-    const camped = mode === 'rest' || (running && g.halt > 0 && g.lastMoved === 0); v.dark = near(v.dark, camped ? 1 : 0, 4); v.camp = near(v.camp, camped ? 1 : 0, 6); v.mood = near(v.mood, .5 + .4 * Math.sin(g.day * .42 + 5), 1.4);
+    // What's happening is in the picture while its screen is up, and a night stays dark until what came of it has been read.
+    const up = mode === 'event' ? after || ev : null, camped = mode === 'rest' || (running && g.halt > 0 && g.lastMoved === 0) || !!(up && NIGHTS.includes(up.id)), bad = ev && PARTS_GO.includes(ev.id); if (bad) v.part = ev.id; v.broke = near(v.broke, bad ? 1 : 0, 6); if (v.broke < .004) v.broke = 0;
+    v.dark = near(v.dark, camped ? 1 : 0, 4); v.camp = near(v.camp, camped ? 1 : 0, 6); v.mood = near(v.mood, .5 + .4 * Math.sin(g.day * .42 + 5), 1.4);
     v.river = near(v.river, ev && ev.id === 'river' ? 1 : 0, 3.4); v.ice = !!(ev && ev.id === 'river' && G.riverNow(g, G.riverHere(g, ev.d.k)).ice); v.grave = near(v.grave, ev && (ev.id === 'grave' || ev.id === 'death') || (g.over && !g.over.there) ? 1 : 0, 5);
     // Where you're going comes up on the left; where you've been drops back to the right.
     const px = MILE * S, togo = g.leg ? G.toGo(g) : 0, gone = g.leg ? g.leg.gone : 0; const at = g.leg ? (togo < gone ? [T.stops[g.leg.to], w * .27 - togo * px] : [T.stops[g.at], w * .27 + gone * px]) : [T.stops[g.at], w * .27];
@@ -229,7 +232,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && run
 
 // ------------------------------------------------------------------ what happened
 function event() {
-  pause(); mode = 'event'; chrome(); const p = g.pend[0]; if (!p) return place();
+  pause(); mode = 'event'; after = null; chrome(); const p = g.pend[0]; if (!p) return place();
   if (p.id === 'arrive') { g.pend.shift(); save(); sfx.stop(); return place(); }
   if (p.id === 'death') return deathScreen(p.d);
   const a = G.answers(g); ({ axle: sfx.crack, wheel: sfx.crack, tongue: sfx.crack, sick: sfx.sick }[p.id] || (() => {}))();
@@ -239,11 +242,11 @@ function event() {
 const board = (n, e) => h('div.board', {}, h('b', {}, n), h('span', {}, e || 'No words'));
 async function choose(k) {
   if (twice()) return;
-  const d = g.pend[0].d, head = panel.querySelector('h2').textContent, was = g.day + g.halt, t = G.answer(g, k); if (g.day + g.halt > was || g.starved) camping = null; if (t && t.play === 'raft') return float(t, head); save();
-  if (t) { if (/The river took|parted|current took|ice broke/.test(t)) sfx.splash(); return note(head, t, next, lastLine()); } next();
+  const head = panel.querySelector('h2').textContent, was = g.day + g.halt, ev = g.pend[0], t = G.answer(g, k); if (g.day + g.halt > was || g.starved) camping = null; if (t && t.play === 'raft') return float(t, head); save();
+  if (t) { if (/The river took|parted|current took|ice broke/.test(t)) sfx.splash(); after = ev; return note(head, t, next, lastLine()); } next();
 }
 // A rest that was interrupted carries on, unless the answer was a rest of its own or there's no food left to rest on.
-const next = () => { save(); if (camping && !g.pend.length && !g.over) return inCamp(); if (g.pend.length || g.over || !g.leg) return place(); trailScreen(); play(); };
+const next = () => { after = null; save(); if (camping && !g.pend.length && !g.over) return inCamp(); if (g.pend.length || g.over || !g.leg) return place(); trailScreen(); play(); };
 const lastLine = () => g.log[g.log.length - 1][3]; // what the last thing in the journal changed, for under it
 function note(head, text, then, line) { mode = 'event'; chrome(); show(head && h('h2', {}, head), h('p', { style: 'font-size:20px' }, text), line && h('p.dim.line', {}, line), h('div.opts', {}, btn('Go on', then, { go: 1 }))); panel.querySelector('button').focus({ preventScroll: true }); save(); }
 function deathScreen(d) {

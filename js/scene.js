@@ -34,7 +34,7 @@ export function look(cell) {
   for (let dy = -11; dy <= 2; dy++) for (let dx = -9; dx <= 6; dx++) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const v = elevM(Y * W + X); if (v > hi) hi = v; if (Math.abs(dx) < 4 && Math.abs(dy) < 4 && v > 0) { near += Math.abs(v - e); n++; } }
   return { biome: D.biome[cell], relief: clamp((hi - e * .55) / 2300, .06, 1), rough: clamp(near / Math.max(1, n) / 260, .05, 1), high: e, cold: D.temp[cell], wet: precip(cell) };
 }
-export function freshView(cell, l = look(cell)) { return { ...l, inks: { ...INKS[l.biome] }, scroll: 0, mood: .5, dark: 0, sky: 'clear', snow: 0, wheel: 0, party: 5, oxen: 6, going: 0, stop: null, stopAt: 9999, river: 0, grave: 0, camp: 0, west: 0, east: 0, wagon: true, seed: 1 }; }
+export function freshView(cell, l = look(cell)) { return { ...l, inks: { ...INKS[l.biome] }, scroll: 0, mood: .5, dark: 0, sky: 'clear', snow: 0, wheel: 0, party: 5, oxen: 6, going: 0, stop: null, stopAt: 9999, river: 0, grave: 0, camp: 0, west: 0, east: 0, broke: 0, part: '', wagon: true, seed: 1 }; }
 // Eases the view toward a spot, so one country's inks turn into the next's.
 export function ease(v, l, dt) {
   const k = 1 - Math.exp(-dt * 1.7), to = INKS[l.biome];
@@ -202,17 +202,24 @@ function front(c, w, h, v, I, S, gy) {
 }
 
 // ------------------------------------------------------------------ the wagon, its team and its people (facing left, going west)
+// v.broke, from 0 to 1, is how far something has given way, and v.part is what: a wheel lies in the road, an axle leaves
+// both front wheels leaning, and either lets the front of the wagon down. When the tongue goes, the oxen walk on without it.
 const stand = (w, h, S) => w / h < 1.25 ? [w * .5, S * .92] : [w * .52, S * 1.12]; // where the front wheel is, and how big everything is
 function team(c, w, h, v, I, S, gy, t) {
   const [x, s] = stand(w, h, S), y = gy + 56 * S, step = v.wheel, bob = v.going ? Math.sin(step * 2) * .8 * s : 0;
   c.save(); c.translate(x + (v.river ? v.river * w * .16 : 0), y); c.scale(s, s);
-  const sh = 'rgba(20,24,30,.2)'; c.fillStyle = sh; blob(c, 32, 1, 72, 5); if (v.oxen) blob(c, -86, 1, 58, 4.5);
-  const pairs = Math.min(3, Math.ceil(v.oxen / 2)); // far oxen first, a little up and back
+  const sh = 'rgba(20,24,30,.2)'; const k = v.broke || 0, off = k * (v.part === 'tongue' ? 22 : 0), down = v.part === 'tongue' ? 0 : k; // how far ahead the team has gone, and how far down the front is
+  c.fillStyle = sh; blob(c, 32, 1, 72, 5); const pairs = Math.min(3, Math.ceil(v.oxen / 2)); if (pairs) blob(c, -39 - pairs * 15.7 - off, 1, 11 + pairs * 15.7, 4.5);
+  const lead = -58 - (pairs - 1) * 47 - 10; // far oxen first, a little up and back
+  c.save(); c.translate(-off, 0);
   for (let k = pairs - 1; k >= 0; k--) { if (v.oxen > k * 2 + 1) ox(c, -58 - k * 47 + 9, -5, step + k * 1.3 + 2, css(mix(I.raw.ink, I.raw.mid2, .3)), css(mix(I.raw.ink, I.raw.mid2, .18)), I); }
-  c.strokeStyle = I.ink; c.lineWidth = 2.4; if (pairs) { c.beginPath(); c.moveTo(-22, -17); c.lineTo(-58 - (pairs - 1) * 47 - 10, -26); c.stroke(); }
+  c.strokeStyle = I.ink; c.lineWidth = 2.4; if (pairs) { c.beginPath(); c.moveTo(off ? -44 : -22, off ? -18 + 9 * k : -17); c.lineTo(off ? -60 : lead, off ? -24 : -26); if (off) c.lineTo(lead, -26); c.stroke(); }
   for (let k = pairs - 1; k >= 0; k--) ox(c, -58 - k * 47, 0, step + k * 1.3, k % 2 ? css(mix(I.raw.box ? I.raw.acc : I.raw.acc, [96, 52, 34], .72)) : css(mix(I.raw.canvas ? [214, 178, 130] : [214, 178, 130], I.raw.ink, .12 + v.dark * .3)), k % 2 ? css(mix(I.raw.ink, [96, 52, 34], .5)) : css(mix([150, 108, 74], I.raw.ink, .2 + v.dark * .3)), I);
-  c.save(); c.translate(0, bob * .5);
-  wheel(c, 0, -13, 12, step, I, true); wheel(c, 62, -16, 15, step * .8, I, true);
+  c.restore();
+  if (off) { c.strokeStyle = I.boxS; c.lineWidth = 3.4; c.beginPath(); c.moveTo(-18, -19); c.lineTo(-18 - 34 * k, -19 + 19 * k); c.stroke(); } // what's left of the tongue, on the road
+  c.save(); c.translate(0, bob * .5); if (down) { c.translate(64, -17); c.rotate(-.13 * down); c.translate(-64, 17); }
+  const lean = (x, y, r, far) => { if (!down) return wheel(c, x, y, r, step, I, far); if (v.part === 'wheel' && !far) return; c.save(); c.translate(x + (far ? 7 : -5) * down, y - 6 * down); c.rotate((far ? .5 : -.42) * down); c.scale(1 - .38 * down, 1); wheel(c, 0, 0, r, step, I, far); c.restore(); };
+  lean(0, -13, 12, true); wheel(c, 62, -16, 15, step * .8, I, true);
   // The bonnet: hoops showing through cream canvas, open at the front.
   c.fillStyle = I.canvasS; c.beginPath(); c.moveTo(-17, -40); c.bezierCurveTo(-30, -78, -20, -93, 4, -92); c.lineTo(62, -93); c.bezierCurveTo(90, -92, 94, -74, 82, -40); c.closePath(); c.fill();
   c.fillStyle = I.canvas; c.beginPath(); c.moveTo(-10, -40); c.bezierCurveTo(-22, -74, -12, -91, 6, -92); c.lineTo(60, -93); c.bezierCurveTo(78, -90, 78, -66, 70, -40); c.closePath(); c.fill();
@@ -220,8 +227,8 @@ function team(c, w, h, v, I, S, gy, t) {
   c.fillStyle = css(mix(I.raw.ink, [20, 20, 24], .3)); c.beginPath(); c.moveTo(-17, -40); c.bezierCurveTo(-30, -78, -21, -91, -2, -91); c.bezierCurveTo(-18, -78, -17, -60, -10, -40); c.closePath(); c.fill();
   c.fillStyle = I.box; c.beginPath(); c.moveTo(-22, -43); c.lineTo(86, -43); c.lineTo(80, -23); c.lineTo(-16, -23); c.closePath(); c.fill(); c.fillStyle = I.boxS; c.fillRect(-18, -28, 100, 5); c.fillRect(-23, -45, 110, 4);
   c.fillStyle = I.boxS; c.fillRect(66, -38, 10, 10); c.fillStyle = I.canvasS; blob(c, 90, -31, 5, 7);
-  wheel(c, 2, -13, 13, step, I); wheel(c, 64, -17, 17, step * .8, I);
-  c.restore();
+  lean(2, -13, 13); wheel(c, 64, -17, 17, step * .8, I);
+  c.restore(); if (down && v.part === 'wheel') { c.save(); c.translate(2 - 16 * down, -13 + 18 * down); c.scale(1, 1 - .66 * down); wheel(c, 0, 0, 13, step, I); c.restore(); }
   // Whoever is left walks alongside; the driver walks by the oxen.
   const at = [-30, 24, 44, 108, 126]; for (let i = 0; i < Math.min(5, v.party); i++) person(c, at[i], 6 + (i % 2) * 3, i, step * 1.05 + i * 1.7, v, I);
   c.restore();
