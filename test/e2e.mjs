@@ -370,21 +370,21 @@ await press('Set out again', p);
 assert.equal(await keptBy(p, 'save'), null, 'a finished crossing was still kept after setting out again');
 await p.context().close();
 
-// Somebody dies while the wagon is moving, and their screen puts its button where Stop was. A tap meant for Stop goes by.
+// Somebody dies while the wagon is moving, and their screen comes up under a thumb on its way to Stop. A tap meant for Stop goes by.
 p = await another();
 await onTheTrail(p);
 await p.evaluate(() => { for (const k of [1, 2]) Object.assign(axle.g.party[k], { hp: .1, ail: 'cholera', left: 5, bad: 4 }); });
 await roll(p);
 const stray = await p.evaluate(async () => {
-  const r = [...document.querySelectorAll('#panel button')].find(b => b.textContent === 'Stop').getBoundingClientRect(), wait = ms => new Promise(f => setTimeout(f, ms));
+  const wait = ms => new Promise(f => setTimeout(f, ms));
   while (!/died of/.test(document.querySelector('#panel').textContent) || axle.mode !== 'event') await wait(5);
-  const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).closest('button'); hit.click(); await wait(300); hit.click();
+  const hit = document.querySelector('#panel .go'); hit.click(); await wait(300); hit.click();
   const buried = [hit.textContent, axle.g.graves.filter(q => q.done).length]; await wait(400);
   // Then a double tap on it buries one of them, not both.
   const bury = () => document.querySelector('#panel .go').click(); bury(); await wait(90); bury();
   return [...buried, axle.g.graves.filter(q => q.done).length];
 });
-assert.deepEqual(stray, ['Bury them and go on', 0, 1], 'a tap where Stop was, or a double tap, buried somebody');
+assert.deepEqual(stray, ['Bury them and go on', 0, 1], 'a tap as the screen came up, or a double tap, buried somebody');
 await p.context().close();
 
 // Resting. A rest that somebody falls ill in carries on afterwards for the days that were left of it, and "Rest three
@@ -410,6 +410,31 @@ assert.match(await onScreen(p), /You rested three days/);
 await press('Go on', p);
 assert.deepEqual([await day(p), await p.evaluate(() => axle.g.halt), await p.evaluate(() => axle.mode)], [9, 0, 'stop'], 'three days of rest at a stop were not taken there');
 await p.context().close();
+
+// On a small phone, and on one turned on its side, the button each screen is for is on the screen without scrolling, and
+// Stop stays in one place whatever the news says.
+for (const [width, height] of [[360, 640], [844, 390]]) {
+  p = await another({}, { viewport: { width, height } });
+  const at = `at ${width}x${height}`, sees = async (what, text) => { const b = await p.locator('#panel button', { hasText: text }).first().boundingBox(); assert.ok(b.y >= 0 && b.y + b.height <= height, `${what}: “${text}” is off the screen ${at} (${Math.round(b.y)} to ${Math.round(b.y + b.height)})`); return Math.round(b.y); };
+  await press('Set out across', p); await press('Banker', p); await sees('Who’s going', 'To the outfitter');
+  await begin(p, 77, 'banker'); await outfit(p);
+  await p.evaluate(() => { const { g, G, T } = axle; g.been = [g.at]; g.at = T.stops.findIndex((s, k) => k !== T.trail.start && T.trail.rem[T.stopCell(k)] < Infinity && G.waysOn(k, g.been).length === 3); axle.place(); });
+  await press('Choose the way on', p); await sees('three ways', 'Pick a way first');
+  await p.locator('.ways button').first().click(); await sees('three ways', 'Set out for');
+  await onTheTrail(p); await p.evaluate(() => { axle.g.lastEv = 99; }); await roll(p);
+  const stops = []; for (const news of ['It rained.', 'It took all day. They thanked you, and drove back into the ditch as you left, all of them, waving. It took all day.']) { await p.evaluate(news => { axle.pause(); axle.g.log.push([axle.g.day, news, 'A wagon in a ditch', '']); axle.place(); axle.play(); }, news); stops.push(await sees('the trail', 'Stop')); await sees('the trail', 'Wagon'); }
+  assert.equal(stops[0], stops[1], `Stop moves with the news ${at}`);
+  await p.evaluate(() => { axle.pause(); axle.g.pend = []; axle.G.die(axle.g, axle.g.party[1], 'typhoid'); axle.place(); }); await sees('a death', 'Bury them');
+  await p.context().close();
+}
+// Under the party, an illness is on one line and a long name is shown in full.
+for (const width of [360, 390]) {
+  p = await another({}, { viewport: { width, height: 700 } });
+  await onTheTrail(p);
+  const cut = await p.evaluate(() => { const { g, G } = axle, out = []; g.party[2].name = 'Clementine'; for (const ail of Object.keys(G.AILMENTS)) { G.sicken(g, g.party[2], ail); axle.place(); const [b, s] = document.querySelectorAll('.party li')[2].querySelectorAll('b, span'); if (b.scrollWidth > b.clientWidth) out.push(b.textContent); if (!s.textContent.includes(' ') && (s.scrollWidth > s.clientWidth || s.offsetHeight > 24)) out.push(s.textContent); } return out; });
+  assert.deepEqual(cut, [], `cut short or broken over two lines at ${width}`);
+  await p.context().close();
+}
 
 // The map and the menu stop a camp and the wagon while they are open, and both go on afterwards. So does How it works,
 // opened from the menu.

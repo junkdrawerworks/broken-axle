@@ -28,6 +28,7 @@ const put = (el, ...kids) => el.replaceChildren(...kids.flat(9).filter(Boolean))
   if (had && head) { head.tabIndex = -1; head.focus({ preventScroll: true }); } // the heading, not a button: a Space meant for the last screen mustn't answer this one
 };
 const calm = matchMedia('(prefers-reduced-motion: reduce)'); let shownAt = 0
+const acts = (...kids) => h(kids[0].matches('.link') ? 'div.acts.pair' : 'div.acts', {}, ...kids); // the buttons that stay at the foot of the panel, with the way back beside them if there is one
 const plural = (n, a, b = a + 's') => `${fmtInt(n)} ${n === 1 ? a : b}`;
 
 let g = null, view = null, mode = 'title', running = false, timer = 0, prefs = load(PREFS, null), incoming = null, cut = false; if (!isMap(prefs)) prefs = { sound: true }; if (!Array.isArray(prefs.names) || prefs.names.length !== 5) delete prefs.names; setSound(prefs.sound);
@@ -123,7 +124,7 @@ function who(o) {
   const set = () => { if (asked() < 0) { bad.textContent = 'A trail number is a whole number from 1 to 9,999,999.'; num.focus(); return; } const seen = new Set(), names = ins.map((x, i) => { let n = x.value.trim() || prev[i] || NAMES[i]; while (seen.has(n)) n += ' II'.slice(0, 3); seen.add(n); return n; }); prefs.names = names; keep(PREFS, prefs); begin({ ...o, names, month, seed: o.seed || asked() || (Math.random() * 900000 | 0) + 1000 }); };
   show(h('h2', {}, 'Who’s going?'), h('div.names', {}, ins, h('button', { onclick: () => five().forEach((n, i) => { ins[i].value = n; }) }, 'Other names')), h('p.dim.small', { style: 'margin-top:6px' }, 'The first name goes in the record book.'), h('h3', {}, 'When will you leave?'), seg, say,
     !o.seed && h('div', {}, h('h3', {}, 'Trail number'), num, bad, h('p.dim.small', { style: 'margin-top:6px' }, 'Leave it empty for new country, or type a number to cross one again.')),
-    under && !under.over && h('p.dim', {}, 'You have a crossing under way. This one will take its place.'), h('div.opts', {}, btn('To the outfitter', set, { go: 1 })), h('button.link', { onclick: () => setup(o) }, 'Back'));
+    under && !under.over && h('p.dim', {}, 'You have a crossing under way. This one will take its place.'), acts(h('button.link', { onclick: () => setup(o) }, 'Back'), h('div.opts', {}, btn('To the outfitter', set, { go: 1 }))));
 }
 function begin(o) {
   growing(() => {
@@ -186,20 +187,22 @@ function ways() {
     list.replaceChildren(...w.map((l, k) => { const to = T.stops[l.to], deep = Math.max(0, ...l.crossings.map(c => G.riverNow(g, c).depth)), bits = [`${Math.round(l.miles)} miles, about ${plural(usual(l), 'day')}, ${Q.landWords(l)}`]; const more = [some(l.crossings.length, 'river', deep > 4.5 ? ', a deep one' : '', deep > 4.5 ? ', one of them deep' : ''), l.top > 1100 && `over ${fmtInt(Math.round(l.top * Q.FT / 100) * 100)} feet`, some(l.borders.length, 'border fee', '', ''), to.kind === 'landmark' ? 'no shop there' : '']; const m = more.filter(Boolean).map(t => t[0].toUpperCase() + t.slice(1)).join('. '); if (m) bits.push(m); return h('button', { 'aria-pressed': String(k === sel), onclick: () => { sel = k; fill(); paint(); } }, h('span.n-way', {}, String(k + 1)), h('span', {}, h('b', {}, to.name), ` (${Q.kindOf(to).replace(/^An? /, '').toLowerCase()})`, ...bits.map(b => h('span', {}, b)))); }));
     go.replaceChildren(btn(sel < 0 ? 'Pick a way first' : `Set out for ${T.stops[w[sel].to].name}`, () => { G.setOut(g, w[sel].to); view.stopAt = scene.clientWidth * .27; save(); trailScreen(); play(); }, { go: 1, off: sel < 0, hint: `${sel >= 0 && usual(w[sel]) > foodDays() ? 'Only food' : 'Food'} for ${plural(foodDays(), 'day')}` }));
   };
-  show(h('h2', {}, w.length > 1 ? `${['', '', 'Two', 'Three'][w.length]} ways west` : 'One way west'), list, go, h('button.link', { onclick: stopScreen }, 'Not yet')); fill(); paint(); document.fonts.ready.then(() => mode === 'ways' && paint()); repaint = paint;
+  show(h('h2', {}, w.length > 1 ? `${['', '', 'Two', 'Three'][w.length]} ways west` : 'One way west'), list, acts(h('button.link', { onclick: stopScreen }, 'Not yet'), go)); fill(); paint(); document.fonts.ready.then(() => mode === 'ways' && paint()); repaint = paint;
 }
 let repaint = null; addEventListener('resize', () => { if (mode === 'ways' && repaint) repaint(); });
 
 // ------------------------------------------------------------------ on the trail
 const DAY = 1000;
-function partyRow() { return h('ul.party', {}, g.party.map(p => h(p.alive ? 'li' : 'li.gone', {}, h('b', { title: p.name }, p.name), h('div.bar', {}, h(p.hp > 30 ? 'i' : 'i.low', { style: `width:${p.hp}%` })), h(p.ail && p.alive ? 'span.ill' : 'span', {}, !p.alive ? 'Died' : p.ail ? SHORT[p.ail] : G.healthWord(p.hp))))); }
+// A name's width in ems, so the css can make a long one just small enough to show in full.
+const ruler = document.createElement('canvas').getContext('2d'), fitted = n => { ruler.font = '600 100px "Zilla Slab", serif'; const close = n.length > 7 ? .02 : 0; return `--em:${(ruler.measureText(n).width / 100 - close * n.length).toFixed(2)};--set:-${close}em`; };
+function partyRow() { return h('ul.party', {}, g.party.map(p => h(p.alive ? 'li' : 'li.gone', {}, h('b', { title: p.name, style: fitted(p.name) }, p.name), h('div.bar', {}, h(p.hp > 30 ? 'i' : 'i.low', { style: `width:${p.hp}%` })), h(p.ail && p.alive ? 'span.ill' : 'span', {}, !p.alive ? 'Died' : p.ail ? SHORT[p.ail] : G.healthWord(p.hp))))); }
 const SHORT = { dysentery: 'Dysentery', cholera: 'Cholera', typhoid: 'Typhoid', measles: 'Measles', fever: 'Fever', leg: 'Broken leg', arm: 'Broken arm', snakebite: 'Snakebite', exhaustion: 'Exhausted', frostbite: 'Frostbite', heatstroke: 'Heatstroke', thinair: 'Altitude' };
 const foodDays = () => Math.floor(g.food / Math.max(1, G.dailyFood(g))); // whole days of it, at the meals they're on
 function stores() { const d = foodDays(); return h('p.stores', {}, h(d < 8 ? 'span.low' : 'span', {}, `Food for ${plural(d, 'day')}`), ' · ', h(g.oxen < 4 ? 'span.low' : 'span', {}, plural(g.oxen, 'ox', 'oxen')), ' · ', h('span', {}, plural(g.bullets, 'bullet')), ' · ', h('span', {}, `$${Math.floor(g.money)}`)); }
 const parts = {};
 function trailScreen() {
   mode = 'trail'; chrome(); parts.top = h('div', {}); parts.main = btn('', () => running ? (pause(), refresh()) : play(), { go: 1 });
-  show(parts.top, h('div.opts', { style: 'margin-top:0' }, parts.main), h('div.row', { style: 'margin-top:8px' }, h('button', { onclick: () => { pause(); huntScreen(); } }, 'Hunt'), h('button', { onclick: () => { pause(); restScreen(); } }, 'Rest'), h('button', { onclick: () => { pause(); wagonSheet(); } }, 'Wagon'))); refresh();
+  show(h('div.trail', {}, parts.top, acts(h('div.opts', {}, parts.main), h('div.row', {}, h('button', { onclick: () => { pause(); huntScreen(); } }, 'Hunt'), h('button', { onclick: () => { pause(); restScreen(); } }, 'Rest'), h('button', { onclick: () => { pause(); wagonSheet(); } }, 'Wagon'))))); refresh();
 }
 // Something in the journal: what it was about, then what happened. Older crossings kept only what happened.
 const told = (text, about, line) => [about && h('b', {}, `${about}. `), text || line];
@@ -245,7 +248,7 @@ function deathScreen(d) {
     if (twice()) return;
     grave.e = inp.value.trim(); grave.done = 1; const all = boards(), key = g.seed + g.shape; if (!Array.isArray(all[key])) all[key] = []; all[key].push({ n: grave.n, e: grave.e, c: grave.c }); all[key] = all[key].slice(-12); const ks = Object.keys(all); if (ks.length > 40) delete all[ks[0]]; keep(GRAVES, all); g.pend.shift(); next();
   };
-  show(h('h2', {}, `${d.who} has died of ${d.cause}`), h('div.board', {}, h('b', {}, d.who), said), inp, h('div.opts', {}, btn(G.alive(g).length ? 'Bury them and go on' : 'Leave the board', bury, { go: 1 })));
+  show(h('h2', {}, `${d.who} has died of ${d.cause}`), h('div.board', {}, h('b', {}, d.who), said), inp, acts(h('div.opts', {}, btn(G.alive(g).length ? 'Bury them and go on' : 'Leave the board', bury, { go: 1 }))));
 }
 async function minigame(run) { busy = true; chrome(); $('#app').classList.add('playing'); scene.classList.add('play'); $('#hud').hidden = false; context(scene); const size = () => { context(scene); return sizeOf(scene); }; try { return await run(size); } finally { busy = false; $('#app').classList.remove('playing'); scene.classList.remove('play'); $('#hud').hidden = true; chrome(); } }
 async function float(t, head) {
