@@ -454,13 +454,13 @@ await second.goto(base); await goOn(second);
 await p.evaluate(() => { Object.assign(axle.g, { day: 80 }); axle.save(); });
 await roll(second);
 await second.waitForSelector('text=went on in another window', { timeout: 6000 });
-assert.match(await onScreen(second), /It has got to June 20 there/);
+assert.match(await onScreen(second), /It has reached June 20 there/);
 assert.equal((await stillMine()).day, 80, 'an older window wrote over the crossing');
 await press('Go on from June 20', second);
 await second.waitForFunction(() => axle.g?.day === 80, null, { timeout: 20000 });
 // The first is the older one now, and it hears of the next day in the other as soon as it is saved.
 await second.evaluate(() => { axle.g.day = 81; axle.save(); });
-await p.waitForSelector('text=It has got to June 21 there', { timeout: 6000 });
+await p.waitForSelector('text=It has reached June 21 there', { timeout: 6000 });
 await press('Go on from June 21', p);
 await p.waitForFunction(() => axle.g?.day === 81, null, { timeout: 20000 });
 // Nor does it bring back a crossing that has ended, or put it in the record book.

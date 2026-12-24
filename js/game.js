@@ -7,7 +7,7 @@ import { EVENTS } from './events.js';
 export const TRADES = {
   banker: { label: 'Banker', money: 1600, times: 1, blurb: 'Sets out with $1,600.' },
   wheelwright: { label: 'Wheelwright', money: 1000, times: 1.5, blurb: '$1,000. Mends most breakdowns without a spare.' },
-  doctor: { label: 'Doctor', money: 1000, times: 1.5, blurb: '$1,000. The sick lose half as much strength.' },
+  doctor: { label: 'Doctor', money: 1000, times: 1.5, blurb: '$1,000. The sick lose half as much health.' },
   surveyor: { label: 'Surveyor', money: 800, times: 2, blurb: '$800. Starts with the whole map and never gets lost.' },
   farmer: { label: 'Farmer', money: 500, times: 3, blurb: '$500. Oxen stay strong, and food goes further.' },
 };
