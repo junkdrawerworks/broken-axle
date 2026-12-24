@@ -184,10 +184,11 @@ await page.waitForSelector('text=Set out across');
 
 // The checks from here to the next heading each have a page of their own, in a browser that has kept only what is given.
 const KEPT = { save: 'broken-axle.v1', record: 'broken-axle.record', graves: 'broken-axle.graves' };
-const another = async (kept = {}, opts = {}) => {
+const another = async (kept = {}, opts = {}, init = null) => {
   const c = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', ...opts }), p = await c.newPage();
   p.on('pageerror', e => problems.push(e.message));
   if (Object.keys(kept).length) { await p.goto(base + 'icon.svg'); await p.evaluate(k => { for (const [key, v] of k) localStorage[key] = v; }, Object.entries(kept).map(([k, v]) => [KEPT[k], typeof v === 'string' ? v : JSON.stringify(v)])); }
+  if (init) await p.addInitScript(init);
   await p.goto(base); await p.waitForFunction(() => window.axle);
   return p;
 };
@@ -449,6 +450,22 @@ await press('Set out across', second);
 await second.evaluate(() => axle.title());
 assert.equal(await second.locator('#panel button', { hasText: /Go on from|See how/ }).count(), 0, 'a crossing that was left came back');
 await p.context().close();
+
+// A browser that won't keep anything (storage blocked), or has no more room, says so instead of saying it is saved.
+for (const [what, init] of [['blocked', () => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('no', 'SecurityError'); } })], ['full', () => { Storage.prototype.setItem = () => { throw new DOMException('no', 'QuotaExceededError'); }; }]]) {
+  p = await another({}, {}, init);
+  await begin(p, 77, 'banker');
+  assert.match(await onScreen(p), /isn’t keeping your crossing/, `storage ${what}: the outfitter did not say so`);
+  await p.click('#b-menu');
+  assert.match(await p.textContent('#sheet'), /isn’t keeping your crossing. It ends when you close the page/);
+  assert.doesNotMatch(await p.textContent('#sheet'), /saved after every day/);
+  await press('Leave it here for now', p);
+  assert.match(await p.textContent('#sheet'), /this ends it. Press again/);
+  assert.ok(await p.evaluate(() => axle.g), 'a crossing that is not kept was left at one press');
+  await press('Press again', p);
+  assert.equal(await p.evaluate(() => axle.mode), 'title');
+  await p.context().close();
+}
 
 // Installs as an app.
 const cdp = await ctx.newCDPSession(page);

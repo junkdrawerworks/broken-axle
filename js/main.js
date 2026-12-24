@@ -31,9 +31,10 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)'); let shownAt = 0
 const plural = (n, a, b = a + 's') => `${fmtInt(n)} ${n === 1 ? a : b}`;
 
 let g = null, view = null, mode = 'title', running = false, timer = 0, prefs = load(PREFS, null), incoming = null; if (!isMap(prefs)) prefs = { sound: true }; if (!Array.isArray(prefs.names) || prefs.names.length !== 5) delete prefs.names; setSound(prefs.sound);
+let kept = true; const UNKEPT = 'This browser isn’t keeping your crossing. It ends when you close the page.'; // storage blocked, or full
 // The crossing under way, or a finished one until it is left, so the page can close on the ending and open on it again.
 // The record book is written with the save that has the ending in it, and only then, so no crossing is in it twice.
-const save = () => { if (!g || elsewhere()) return; if (g.over && !g.booked) { g.booked = 1; enter(); } if (keep(SAVE, g)) mine = onDisk(); };
+const save = () => { if (!g || elsewhere()) return; if (g.over && !g.booked) { g.booked = 1; enter(); } kept = keep(SAVE, g); if (kept) mine = onDisk(); };
 const leave = () => { if (onDisk() === mine) keep(SAVE, null); g = null; };
 // The same crossing can be open in two windows, and the one left behind mustn't write over the other. `mine` is what this
 // page last read or wrote. Anything else there came from another window: nothing is written, and the screen says so.
@@ -167,7 +168,7 @@ function shop() {
   for (const k of Object.keys(WARES)) { if (!(k in p)) continue; const r = rows[k] = { n: h('output', {}, ''), less: stepper(k, -1), more: stepper(k, 1) }; body.append(h('tr', {}, h('td', {}, h('b', {}, WARES[k][0]), h('span', {}, `${price(Math.round(G.lotPrice(k, p[k]) * 100) / 100)}, ${EACH[k]}`)), h('td', {}, h('span.step', {}, r.less, r.n, r.more)))); }
   const usual = () => { G.packUsual(g); why.textContent = ''; sync(); sfx.coin(); };
   const missing = Object.keys(WARES).filter(k => !(k in p)).map(k => WARES[k][0].toLowerCase());
-  show(h('h2', {}, first ? 'The outfitter' : 'Supplies'), first ? h('p', {}, `“${fmtInt(T.trail.miles)} miles to ${T.stops[T.trail.end].name}? Six oxen, a thousand pounds of food and a set of clothes each. And an axle. Everyone laughs about the axle.”`) : h('p', {}, missing.length ? `They’re out of ${G.list(missing)}.` : 'They have everything, at a price.'), first && g.oxen < 2 && h('div.opts', { style: 'margin:0 auto 10px' }, btn('Pack me the usual', usual, { hint: 'You can change it after' })), body,
+  show(h('h2', {}, first ? 'The outfitter' : 'Supplies'), first ? h('p', {}, `“${fmtInt(T.trail.miles)} miles to ${T.stops[T.trail.end].name}? Six oxen, a thousand pounds of food and a set of clothes each. And an axle. Everyone laughs about the axle.”`) : h('p', {}, missing.length ? `They’re out of ${G.list(missing)}.` : 'They have everything, at a price.'), first && !kept && h('p.dim', {}, UNKEPT), first && g.oxen < 2 && h('div.opts', { style: 'margin:0 auto 10px' }, btn('Pack me the usual', usual, { hint: 'You can change it after' })), body,
     h('div.purse', {}, purse, why, btn(first ? 'Load the wagon' : 'Done', () => { still(); if (first && g.oxen < 2) return note('No oxen', 'The outfitter looks at your wagon, and then at the place in front of it where the oxen go. Put something back if you need the money.', shop); stopScreen(); }, { go: 1 }))); sync();
 }
 function ways() {
@@ -290,8 +291,9 @@ function mapSheet() {
   onClose = () => { ears.abort(); carryOn(was); };
 }
 function menu() {
-  const was = running; pause(); refresh(); let sure = false; const quit = btn('Give up this crossing', () => { if (!sure) { sure = true; quit.firstChild.textContent = 'Give it up for good? Press again.'; return; } onClose = null; closeSheet(); leave(); title(); }); const s = btn(prefs.sound ? 'Sound is on' : 'Sound is off', () => { prefs.sound = !prefs.sound; setSound(prefs.sound); keep(PREFS, prefs); s.firstChild.textContent = prefs.sound ? 'Sound is on' : 'Sound is off'; sfx.coin(); });
-  openSheet('Broken Axle', h('div.in', {}, g && h('p', {}, `${world.name}. Trail ${g.seed}${g.daily ? `, the trail for ${g.daily}` : ''}. Your crossing is saved after every day.`), h('div.opts', {}, s, btn('How it works', () => { const then = onClose; onClose = null; closeSheet(); how(); onClose = then; }), btn('Leave it here for now', () => { onClose = null; closeSheet(); title(); }), g && !g.over && quit), foot())); onClose = () => carryOn(was);
+  const was = running; pause(); refresh(); save(); const twiceTo = (label, ask, then) => { let sure = !ask; const b = btn(label, () => { if (!sure) { sure = true; b.firstChild.textContent = ask; return; } onClose = null; closeSheet(); then(); }); return b; };
+  const quit = twiceTo('Give up this crossing', 'Give it up for good? Press again.', () => { leave(); title(); }), later = twiceTo('Leave it here for now', !kept && 'It isn’t kept, so this ends it. Press again.', title); const s = btn(prefs.sound ? 'Sound is on' : 'Sound is off', () => { prefs.sound = !prefs.sound; setSound(prefs.sound); keep(PREFS, prefs); s.firstChild.textContent = prefs.sound ? 'Sound is on' : 'Sound is off'; sfx.coin(); });
+  openSheet('Broken Axle', h('div.in', {}, g && h('p', {}, `${world.name}. Trail ${g.seed}${g.daily ? `, the trail for ${g.daily}` : ''}. ${kept ? 'Your crossing is saved after every day.' : UNKEPT}`), h('div.opts', {}, s, btn('How it works', () => { const then = onClose; onClose = null; closeSheet(); how(); onClose = then; }), later, g && !g.over && quit), foot())); onClose = () => carryOn(was);
 }
 function how() {
   openSheet('How it works', h('div.in', {}, ['Get your party from the eastern shore to the western one. At each stop you choose the way on, and the ways really do differ: the rivers, passes and deserts on the map are the ones you’ll meet.',
