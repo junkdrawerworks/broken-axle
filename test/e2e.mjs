@@ -358,7 +358,7 @@ assert.match(await keptBy(p, 'graves'), /Burl heard the sea.*Clem heard the sea/
 // The score is at the top, with its place in the record book. The same country can be crossed again, with those two boards in it.
 assert.match(await onScreen(p), /at last.*Score [\d,]+.*in the record book, behind .*You reached the western sea.*3 in \w+ health, \d00 each.*Trail 77\./is);
 const same = () => p.evaluate(() => [axle.g.seed, axle.g.shape]), crossed = await same();
-await p.locator('#panel button', { hasText: 'Cross this country again', has: p.locator('text=Your boards are still there') }).click();
+await p.locator('#panel button', { hasText: 'Cross this country again', has: p.locator('text=Your graves are still there') }).click();
 assert.deepEqual(await p.evaluate(() => { const v = axle.view; return [v.stop, v.west, v.grave].map(Boolean); }), [false, false, false], 'the town you reached and its sea are still in the picture, and walk along');
 await press('Banker', p); assert.equal(await p.locator('input[aria-label="Trail number"]').count(), 0, 'a trail number was asked for when the country was already chosen');
 await press('To the outfitter', p); await p.waitForFunction(() => axle.g && axle.mode === 'shop', null, { timeout: 30000 });
@@ -421,8 +421,8 @@ p = await another({}, {}, () => { const { push } = Array.prototype; Array.protot
 await onTheTrail(p); await p.evaluate(() => { axle.pause(); axle.place(); axle.pause(); }); await p.waitForTimeout(300); await press(/^Hunt$/, p); await press('Go out', p);
 const counts = async (what, says) => { for (const width of [320, 360, 390]) { await p.setViewportSize({ width, height: 844 }); const row = await p.evaluate(() => new Promise(f => requestAnimationFrame(() => f([...document.querySelectorAll('#hud > *')].map(e => { const r = e.getBoundingClientRect(); return [e.textContent, r.left, r.right, r.height]; })))));
   assert.equal(row[2][0], says); row.forEach(([text, left, right, high], k) => assert.ok(high < 46 && right <= width - 12 && left >= (k ? row[k - 1][2] + 6 : 12), `${what}: “${text}” doesn’t fit in the row at ${width}`)); } };
-await p.evaluate(async () => { const said = () => document.querySelector('#panel').textContent; for (const end = Date.now() + 15000; said() !== 'Nothing about. Wait, or head back.' && Date.now() < end;) { if (window.herd) herd.length = 0; await new Promise(f => setTimeout(f, 20)); } });
-assert.equal(await p.textContent('#panel'), 'Nothing about. Wait, or head back.');
+await p.evaluate(async () => { const said = () => document.querySelector('#panel').textContent; for (const end = Date.now() + 15000; said() !== 'No animals in sight. Wait, or head back.' && Date.now() < end;) { if (window.herd) herd.length = 0; await new Promise(f => setTimeout(f, 20)); } });
+assert.equal(await p.textContent('#panel'), 'No animals in sight. Wait, or head back.');
 for (const [name, lb, after] of [['bird', 6, '6 of 120 lb'], ['rabbit', 4], ['bird', 6, '16 of 120 lb'], ['bison', 520, 'Full: 120 lb']]) {
   await p.evaluate(async ([name, lb]) => { const wait = () => new Promise(f => setTimeout(f, 20)), scene = document.querySelector('#scene'); let q; while (!(q = window.herd?.find(q => !q.dead)) || document.querySelector('#hud span + span').style.opacity !== '1') await wait();
     const { left, top, width, height } = scene.getBoundingClientRect(); Object.assign(q, { name, hp: 1, v: 0, sc: 1, x: width / 2, y: height * .8, b: { ...q.b, fly: 1, lb } }); scene.dispatchEvent(new PointerEvent('pointerdown', { clientX: left + q.x, clientY: top + q.y })); while (!q.dead) await wait(); }, [name, lb]);
@@ -440,7 +440,7 @@ for (const touch of [true, false]) {
   p = await another({}, touch ? {} : { viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false }); await onTheTrail(p); await p.waitForTimeout(300);
   await press(/^Hunt$/, p); assert.equal(/Space/.test(await onScreen(p)), !touch); if (touch) await press('Go out', p); else { await p.waitForTimeout(300); await p.keyboard.press('1'); }
   assert.equal(await onScreen(p), touch ? 'Tap an animal to shoot. Aim a little ahead of it.' : 'Tap an animal to shoot, or move a ring with the arrow keys and press Space. Aim a little ahead of the animal.');
-  await p.waitForTimeout(300); await p.keyboard.press('ArrowLeft'); await p.keyboard.press('Space'); await p.waitForTimeout(100); assert.equal(await p.textContent('#hud span + span'), '99 bullets'); if (touch) await p.waitForFunction(() => /So far|Nothing about|Space/.test(document.querySelector('#panel').textContent));
+  await p.waitForTimeout(300); await p.keyboard.press('ArrowLeft'); await p.keyboard.press('Space'); await p.waitForTimeout(100); assert.equal(await p.textContent('#hud span + span'), '99 bullets'); if (touch) await p.waitForFunction(() => /So far|No animals|Space/.test(document.querySelector('#panel').textContent));
   await p.keyboard.press('Escape'); await p.waitForSelector('text=Back at the wagon'); await p.keyboard.press('Space'); await p.keyboard.press('Enter'); await p.waitForTimeout(400); assert.match(await onScreen(p), /^Back at the wagon.*1 bullet/);
   assert.deepEqual(await p.evaluate(() => [axle.g.stats.shots, document.activeElement.textContent]), [1, 'Back at the wagon']); await p.context().close();
 }
@@ -753,12 +753,12 @@ await finish(true, 150); assert.match(await versus(), /^Whoever sent you the lin
 await press('Title page', p); await begin(p, 77, 'banker'); for (const there of [true, false]) { await finish(there, 150); assert.equal(await versus(), undefined, 'a trail nobody sent said that somebody did'); }
 await p.context().close();
 
-// A way that passes a board you were sent, or one of your own, says so until it has been found, and a way that doesn't is
+// A way that passes a grave you were sent, or one of your own, says so until it has been found, and a way that doesn't is
 // silent. It doesn't say whose it is or what is on it.
 p = await another(); await begin(p, 77, 'banker'); await outfit(p);
 await p.evaluate(() => { const { g, G, T } = axle; g.been = [g.at]; g.at = T.stops.findIndex((s, k) => k !== T.trail.start && T.trail.rem[T.stopCell(k)] < Infinity && G.waysOn(k, g.been).length === 3); });
-const boardLines = marks => p.evaluate(marks => { const { g, G } = axle, w = G.waysOn(g.at, g.been), at = w[1].cells.find((c, k) => k && !w.some((l, n) => n !== 1 && G.boardsOn({ marks: [{ c }] }, l).length)); g.marks = marks.map(m => ({ n: 'Moss', e: 'Told us', c: at, ...m })); axle.place(); [...document.querySelectorAll('#panel button')].find(b => b.textContent.startsWith('Choose the way on')).click(); return [...document.querySelectorAll('.ways button')].map(b => /[^.]*boards? this way.*/.exec([...b.querySelectorAll('span span')].at(-1).textContent)?.[0] ?? (/board|Moss|Told/.test(b.textContent) ? b.textContent : '')); }, marks);
-for (const [marks, says] of [[[{ sent: 1 }], 'Somebody you know left a board this way'], [[{ sent: 1 }, { sent: 1 }], 'Somebody you know left boards this way'], [[{ mine: 1 }], 'You left a board this way'], [[{ mine: 1 }, { sent: 1 }], 'You left a board this way, and so did somebody you know'], [[{}], ''], [[{ sent: 1, found: true }], ''], [[], '']]) {
+const boardLines = marks => p.evaluate(marks => { const { g, G } = axle, w = G.waysOn(g.at, g.been), at = w[1].cells.find((c, k) => k && !w.some((l, n) => n !== 1 && G.boardsOn({ marks: [{ c }] }, l).length)); g.marks = marks.map(m => ({ n: 'Moss', e: 'Told us', c: at, ...m })); axle.place(); [...document.querySelectorAll('#panel button')].find(b => b.textContent.startsWith('Choose the way on')).click(); return [...document.querySelectorAll('.ways button')].map(b => /[^.]*graves? this way.*/.exec([...b.querySelectorAll('span span')].at(-1).textContent)?.[0] ?? (/grave|board|Moss|Told/.test(b.textContent) ? b.textContent : '')); }, marks);
+for (const [marks, says] of [[[{ sent: 1 }], 'Somebody you know left a grave this way'], [[{ sent: 1 }, { sent: 1 }], 'Somebody you know left graves this way'], [[{ mine: 1 }], 'You left a grave this way'], [[{ mine: 1 }, { sent: 1 }], 'You left a grave this way, and so did somebody you know'], [[{}], ''], [[{ sent: 1, found: true }], ''], [[], '']]) {
   const said = await boardLines(marks); assert.ok(said.length > 1); assert.deepEqual(said, said.map((_, k) => k === 1 ? says : ''), JSON.stringify(marks)); }
 await boardLines([{ mine: 1 }, { sent: 1 }]); for (const width of [320, 390]) { await p.setViewportSize({ width, height: 844 }); await fits('a way with a board on it', p); }
 await p.context().close();
@@ -770,11 +770,11 @@ const cross = async (q, how) => { await q.waitForSelector(`#panel button:has-tex
 const theirs = q => q.evaluate(() => axle.g.marks.filter(m => m.sent).map(m => [m.n, m.c, m.e])), ours = q => q.evaluate(() => axle.g.marks.filter(m => m.mine).map(m => m.n)), store = async q => JSON.parse(await keptBy(q, 'graves') || '{}'), once = (a, b, why) => assert.deepEqual(a.map(String).sort(), b.map(String).sort(), why);
 p = await another(); await p.context().grantPermissions(['clipboard-read', 'clipboard-write']); await p.goto(linkTo(SENT)); await p.reload();
 await cross(p, 'Cross the same trail'); once(await theirs(p), SENT); await finish(true, 150);
-assert.equal(await p.locator('text=Your boards are still there').count(), 0, 'somebody else’s boards were called yours');
+assert.equal(await p.locator('text=Your graves are still there').count(), 0, 'somebody else’s boards were called yours');
 await cross(p, 'Cross this country again'); once(await theirs(p), SENT, 'crossing it again lost their boards, or has them twice'); await finish(true, 150); await press('Title page', p);
 await cross(p, 'Set out across'); once(await theirs(p), SENT, 'their boards are not there when the number is typed, or are there twice'); assert.deepEqual(await ours(p), []);
 await p.evaluate(() => { const { g, G } = axle; G.setOut(g, G.waysOn(g.at, g.been)[0].to); G.die(g, g.party[1], 'typhoid'); axle.pause(); axle.place(); }); await p.waitForTimeout(300); await press('Bury them', p); const burl = await p.evaluate(() => { axle.pause(); return [axle.g.party[1].name]; });
-await finish(true, 150); assert.equal(await p.locator('text=Your boards are still there').count(), 1); await press('Send somebody this trail', p); await p.waitForSelector('text=Link copied');
+await finish(true, 150); assert.equal(await p.locator('text=Your graves are still there').count(), 1); await press('Send somebody this trail', p); await p.waitForSelector('text=Link copied');
 const passedOn = await p.evaluate(() => navigator.clipboard.readText()); assert.deepEqual(JSON.parse(Buffer.from(passedOn.split('#t=')[1], 'base64url')).g.map(q => q[0]), burl, 'a link passed on somebody else’s boards');
 await press('Title page', p); await p.goto(base + '?' + passedOn.slice(passedOn.indexOf('#'))); await cross(p, 'Cross the same trail'); once(await ours(p), burl, 'your own link turned your board into somebody else’s'); once(await theirs(p), SENT);
 await p.context().close();
