@@ -1,6 +1,6 @@
 // Hunting: half a minute of animals crossing open ground. A shot takes a moment to get there, so aim ahead.
 import { B } from './world.js';
-import { inkFor, sky, land, ground, front, air, grain, plant, mix, mixCss, ease } from './scene.js';
+import { inkFor, sky, land, ground, front, air, grain, plant, mix, mixCss, ease, CREAM } from './scene.js';
 
 // size, weight in lb, speed, hits it takes, and how it is built
 const BEASTS = {
@@ -27,15 +27,16 @@ function beast(c, b, x, y, S, dir, a, v) {
   if (!b.hop) { leg(-15, 0, col); leg(20, 2.9, col); } else { c.fillStyle = '#f3ead6'; c.beginPath(); c.arc(28, -L - 9, 7, 0, 7); c.fill(); c.strokeStyle = sh; c.lineWidth = 6; c.beginPath(); c.moveTo(16, -L + 2); c.lineTo(24, -L + 20); c.moveTo(-18, -L + 2); c.lineTo(-24, -L + 18); c.stroke(); } c.restore();
 }
 
+const RELOAD = .62; // seconds before it will fire again
 // Runs a hunt on a canvas and resolves with { lb, shots, got } when the time, the bullets or the person's patience runs out.
 export function hunt({ canvas, view, bullets, scarce = 0, sfx, hud, stop, size }) {
   return new Promise(done => {
     const c = canvas.getContext('2d'), v = { ...view, inks: { ...view.inks }, wagon: false, river: 0, grave: 0, camp: 0, stop: null, going: 0, dark: 0 }, kinds = LIVES[v.biome] || LIVES[B.GRASS];
-    let left = 30, t = 0, last = performance.now(), next = .3, shots = 0, lb = 0, reload = 0, over = false; const herd = [], fly = [], fx = [], got = {};
+    let left = 30, t = 0, last = performance.now(), next = .3, shots = 0, lb = 0, reload = 0, over = false, aim = [0, 0]; const herd = [], fly = [], fx = [], got = {};
     const trees = []; for (let k = 0; k < 4; k++) trees.push({ x: .08 + k * .26 + Math.random() * .12, s: .8 + Math.random() * .4 });
     const kind = { [B.TAIGA]: 'pine', [B.TRAIN]: 'tall', [B.TROP]: 'broad', [B.JUNGLE]: 'jungle', [B.SAVANNA]: 'acacia', [B.DESERT]: 'cactus', [B.MARSH]: 'reed', [B.ALPINE]: 'pine', [B.STEPPE]: 'bush', [B.TUNDRA]: 'bush', [B.GRASS]: 'bush', [B.ICE]: 'none', [B.SNOW]: 'none' }[v.biome] || 'round';
     const at = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-    const fire = e => { e.preventDefault(); if (over || reload > 0) return; if (shots >= bullets) return; const [x, y] = at(e); shots++; reload = .62; fly.push({ x, y, t: .14 }); fx.push({ x, y, t: 0, k: 'aim' }); sfx.shot(); };
+    const fire = e => { e.preventDefault(); if (over || reload > 0) return; if (shots >= bullets) return; const [x, y] = at(e); shots++; reload = RELOAD; aim = [x, y]; fly.push({ x, y, t: .14 }); fx.push({ x, y, t: 0, k: 'aim' }); sfx.shot(); };
     const quit = () => { if (over) return; over = true; canvas.removeEventListener('pointerdown', fire); setTimeout(() => done({ lb, shots, got }), 500); };
     canvas.addEventListener('pointerdown', fire); stop(quit);
     (function frame(now) {
@@ -50,6 +51,8 @@ export function hunt({ canvas, view, bullets, scarce = 0, sfx, hud, stop, size }
       if (kind !== 'none') for (const q of trees) things.push({ y: gy + 34 * S, f: () => plant(c, kind, q.x * w, gy + 34 * S, 84 * S * q.s * (kind === 'bush' || kind === 'reed' ? .7 : 1), mixCss(I.raw.mid2, I.raw.ink, .6), mixCss(I.raw.mid2, I.raw.ink, .2), Math.round(q.x * 100), v) });
       things.sort((a, b) => a.y - b.y).forEach(q => q.f()); front(c, w, h, v, I, S, gy); air(c, w, h, v, I, S, t); grain(c, w, h);
       for (let k = fx.length - 1; k >= 0; k--) { const f = fx[k]; f.t += dt; const u = f.t / (f.k === 'lb' ? 1.1 : .35); if (u > 1) { fx.splice(k, 1); continue; } if (f.k === 'aim') { c.strokeStyle = `rgba(251,241,218,${1 - u})`; c.lineWidth = 2.5; c.beginPath(); c.arc(f.x, f.y, 21 - u * 15, 0, 7); c.stroke(); } else if (f.k === 'dust') { c.fillStyle = `rgba(251,241,218,${.8 - u * .8})`; for (let q = 0; q < 5; q++) { c.beginPath(); c.arc(f.x + Math.cos(q * 1.3) * 17 * u, f.y - Math.abs(Math.sin(q * 1.3)) * 21 * u, 4.5 * (1 - u) + 1, 0, 7); c.fill(); } } else { c.font = `${26 * Math.max(.8, S)}px "League Gothic", sans-serif`; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = I.ink; c.globalAlpha = 1 - u * u; c.strokeText(f.s, f.x, f.y - u * 32); c.fillStyle = '#fbf1da'; c.fillText(f.s, f.x, f.y - u * 32); c.globalAlpha = 1; c.textAlign = 'left'; } }
+      // A ring round the last shot closes while the rifle is loaded again, and a tap before then does nothing.
+      if (reload > 0 && !over && shots < bullets) { const k = 1 - reload / RELOAD; c.lineWidth = 3.5; c.strokeStyle = 'rgba(28,24,20,.35)'; c.beginPath(); c.arc(aim[0], aim[1], 27, 0, 7); c.stroke(); c.strokeStyle = CREAM; c.beginPath(); c.arc(aim[0], aim[1], 27, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); c.stroke(); }
       hud({ left: Math.max(0, left), bullets: bullets - shots, lb, reload, got, herd });
       if (!over && (left <= 0 || (shots >= bullets && !fly.length))) quit();
       if (!over || fx.length) requestAnimationFrame(frame);

@@ -170,7 +170,7 @@ function shop() {
   // One lot more or less, or the reason it can't be.
   const step = (k, d) => {
     const no = d > 0 ? { full: FULL[k], money: 'Not enough money' }[G.noMore(g, k)] : fewer(k) ? '' : g[k] ? 'They won’t buy yours' : 'You have none';
-    why.textContent = no || ''; if (no) return false; d > 0 ? G.buy(g, k) : G.unbuy(g, k, had[k]); sync(); return true;
+    why.textContent = no || ''; if (no) return false; if (d > 0) { G.buy(g, k); sfx.pay(); } else G.unbuy(g, k, had[k]); sync(); return true;
   };
   // A tap is one lot; holding still goes on buying until you let go. Nothing happens as the finger goes down, since it may be there to scroll.
   const still = () => clearInterval(repeat), stepper = (k, d) => {
@@ -235,15 +235,15 @@ function event() {
   pause(); mode = 'event'; after = null; chrome(); const p = g.pend[0]; if (!p) return place();
   if (p.id === 'arrive') { g.pend.shift(); save(); sfx.stop(); return place(); }
   if (p.id === 'death') return deathScreen(p.d);
-  const a = G.answers(g); ({ axle: sfx.crack, wheel: sfx.crack, tongue: sfx.crack, sick: sfx.sick }[p.id] || (() => {}))();
+  const a = G.answers(g); if (PARTS_GO.includes(p.id)) { if (!p.d.tries) sfx.crack(); } else if (p.id === 'sick') sfx.sick(); // it only cracks once, however long it takes to mend
   const m = p.id === 'grave' && g.marks[p.d.m];
-  show(h('h2', {}, a.title), h('p', {}, a.text), m && board(m.n, m.e), h('div.opts', {}, a.opts.map((o, k) => btn(o.label, () => choose(k), { hint: o.hint, off: o.off, go: a.opts.length === 1 }))), p.id === 'river' && stores());
+  show(h('h2', {}, a.title), h('p', {}, a.text), m && board(m.n, m.e), h('div.opts', {}, a.opts.map((o, k) => btn(o.label, () => choose(k, o.sound), { hint: o.hint, off: o.off, go: a.opts.length === 1 }))), p.id === 'river' && stores());
 }
 const board = (n, e) => h('div.board', {}, h('b', {}, n), h('span', {}, e || 'No words'));
-async function choose(k) {
+async function choose(k, sound) {
   if (twice()) return;
-  const head = panel.querySelector('h2').textContent, was = g.day + g.halt, ev = g.pend[0], t = G.answer(g, k); if (g.day + g.halt > was || g.starved) camping = null; if (t && t.play === 'raft') return float(t, head); save();
-  if (t) { if (/The river took|parted|current took|ice broke/.test(t)) sfx.splash(); after = ev; return note(head, t, next, lastLine()); } next();
+  const head = panel.querySelector('h2').textContent, was = g.day + g.halt, wrecks = g.stats.wrecks, ev = g.pend[0], t = G.answer(g, k); if (g.day + g.halt > was || g.starved) camping = null; if (t && t.play === 'raft') return float(t, head); save();
+  if (t) { const s = g.stats.wrecks > wrecks && ev.id === 'river' ? 'splash' : sound; if (s) sfx[s](); after = ev; return note(head, t, next, lastLine()); } next();
 }
 // A rest that was interrupted carries on, unless the answer was a rest of its own or there's no food left to rest on.
 const next = () => { after = null; save(); if (camping && !g.pend.length && !g.over) return inCamp(); if (g.pend.length || g.over || !g.leg) return place(); trailScreen(); play(); };
@@ -274,7 +274,7 @@ function huntScreen() {
   const again = g.day - g.lastHunt < 5;
   show(h('h2', {}, 'Hunting'), h('p', {}, `It takes the rest of the day. Tap an animal to shoot, a little ahead of it if it’s running. Bison and bears take two shots. You can carry ${G.CARRY} lb back.`), again && h('p', {}, 'You hunted near here lately, and word has gotten around. There’ll be fewer animals.'), h('div.opts', {}, btn('Go out', async () => {
     const hud = $('#hud'); let quit = null; const stop = h('button', { onclick: () => quit && quit() }, 'Head back'), a = h('span', {}), b = h('span', {}), c = h('span', {}); hud.replaceChildren(a, b, c, stop); const bag = h('p', {}, 'Tap an animal to shoot. Aim a little ahead of it.'); show(bag);
-    const r = await minigame(size => hunt({ canvas: scene, view, bullets: g.bullets, scarce: again ? 1 : 0, sfx, size, stop: q => { quit = q; }, hud: s => { if (!busy) return; hud.hidden = false; a.textContent = `${Math.ceil(s.left)} s`; b.textContent = plural(s.bullets, 'bullet'); c.textContent = `${s.lb} lb`; const n = Object.entries(s.got); if (n.length) bag.textContent = `So far: ${G.list(n.map(([k, q]) => q > 1 ? `${q} ${MANY[k] || k + 's'}` : `${/^[aeiou]/.test(k) ? 'an' : 'a'} ${k}`))}.`; } }));
+    const r = await minigame(size => hunt({ canvas: scene, view, bullets: g.bullets, scarce: again ? 1 : 0, sfx, size, stop: q => { quit = q; }, hud: s => { if (!busy) return; hud.hidden = false; a.textContent = `${Math.ceil(s.left)} s`; b.textContent = plural(s.bullets, 'bullet'); b.style.opacity = s.reload ? .5 : 1; c.textContent = `${s.lb} lb`; const n = Object.entries(s.got); if (n.length) bag.textContent = `So far: ${G.list(n.map(([k, q]) => q > 1 ? `${q} ${MANY[k] || k + 's'}` : `${/^[aeiou]/.test(k) ? 'an' : 'a'} ${k}`))}.`; } }));
     const was = G.snap(g); g.bullets -= r.shots; g.stats.shots += r.shots; const got = Math.min(G.CARRY, r.lb), before = g.food; G.gain(g, 'food', got); g.stats.hunted += got; g.lastHunt = g.day; G.tick(g, { rest: true });
     const took = Math.round(Math.min(got, G.FOOD_MAX - before)), fits = took >= got ? '' : took ? ` The wagon had room for ${took}.` : ' The wagon had no room for it.', text = !r.lb ? (r.shots ? `You came back with nothing, and ${plural(r.shots, 'bullet')} lighter.` : 'You didn’t fire a shot, but it was a nice walk.') : r.lb > G.CARRY ? `You shot ${fmtInt(r.lb)} lb of ${Object.keys(r.got).sort((x, y) => r.got[y] - r.got[x])[0]} and could carry ${G.CARRY} of it.${fits}` : `You brought back ${got} lb of meat.${fits}`; const line = G.tell(g, was, 'Hunting', text); note('Back at the wagon', text, () => { save(); g.pend.length || g.over ? place() : back(); }, line);
   }, { go: 1, hint: plural(g.bullets, 'bullet') }), btn('Not today', back)));
@@ -301,7 +301,7 @@ let onClose = null; function closeSheet() { sheet.hidden = true; sheet.replaceCh
 function wagonSheet() {
   const box = h('div.in', {}), seg = (names, cur, set) => h('div.seg', {}, names.map((n, k) => h('button', { 'aria-pressed': String(k === cur), onclick: () => { set(k); save(); fill(); } }, n[0])));
   const fill = () => put(box, h('h3', { style: 'margin-top:0' }, 'Pace'), seg(G.PACES, g.pace, k => { g.pace = k; }), h('p.dim', {}, ['Easiest on people and oxen. The usual way to arrive.', 'About a quarter faster. It wears down people and oxen.', 'Three days’ miles in two, while it lasts. People get ill and oxen lie down.'][g.pace]), h('h3', {}, 'Meals'), seg(G.RATIONS, g.rations, k => { g.rations = k; }), h('p.dim', {}, `${Math.round(G.dailyFood(g))} lb a day. ${['Keeps people well.', 'They’ll manage, and mention it.', 'Not for long.'][g.rations]}`),
-    G.alive(g).some(p => p.ail) && h('div', {}, h('h3', {}, 'The sick'), h('div.opts', { style: 'margin-top:4px' }, G.alive(g).filter(p => p.ail).map(p => btn(`Give ${p.name} medicine`, () => { if (G.dose(g, p)) G.say(g, `Gave ${p.name} medicine.`); save(); fill(); }, { hint: `${G.ailing(g, p)}. ${p.dosed ? 'Already had some' : g.medicine ? `${plural(g.medicine, 'box', 'boxes')} left` : 'No medicine left'}`, off: p.dosed || !g.medicine })))),
+    G.alive(g).some(p => p.ail) && h('div', {}, h('h3', {}, 'The sick'), h('div.opts', { style: 'margin-top:4px' }, G.alive(g).filter(p => p.ail).map(p => btn(`Give ${p.name} medicine`, () => { if (G.dose(g, p)) { G.say(g, `Gave ${p.name} medicine.`); sfx.better(); } save(); fill(); }, { hint: `${G.ailing(g, p)}. ${p.dosed ? 'Already had some' : g.medicine ? `${plural(g.medicine, 'box', 'boxes')} left` : 'No medicine left'}`, off: p.dosed || !g.medicine })))),
     h('h3', {}, 'In the wagon'), h('table', {}, [['Food', `${fmtInt(g.food)} lb`], ['Oxen', `${g.oxen}${g.oxen ? `, ${g.ox > 70 ? 'strong' : g.ox > 40 ? 'tired' : 'worn out'}` : ''}`], ['Sets of clothes', g.clothes], ['Bullets', g.bullets], ['Spare wheels', g.wheels], ['Spare axles', g.axles], ['Spare tongues', g.tongues], ['Medicine', plural(g.medicine, 'box', 'boxes')], ['Money', `$${g.money.toFixed(2)}`]].map(([a, b]) => h('tr', {}, h('td', {}, a), h('td', {}, String(b))))),
     h('h3', {}, 'The journal'), g.log.slice(-14).reverse().map(([d, ...e]) => h('p.small', {}, h('b', {}, `${G.dateOf(g, d).text}. `), told(...e), e[0] && e[2] && h('span.dim', {}, ` ${e[2]}`))));
   fill(); openSheet('The wagon', box); onClose = () => { if (mode === 'trail') refresh(); else if (mode === 'stop') { const y = panel.scrollTop; stopScreen(); panel.scrollTop = y; } };

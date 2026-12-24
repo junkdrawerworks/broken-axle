@@ -470,6 +470,13 @@ await press('Sound is on', p); await p.reload();
 assert.equal(await p.locator('#panel button', { hasText: 'Sound is off' }).count(), 1, 'turning the sound off was forgotten');
 await begin(p, 77, 'banker'); assert.equal(await p.evaluate(() => played), 0, 'a tune was played with the sound off');
 await p.locator('#b-menu').click(); await press('Sound is off', p); assert.equal(await p.locator('#sheet button', { hasText: 'Sound is on' }).count(), 1); assert.ok(await p.evaluate(() => played) > 0, 'turning the sound on made no sound');
+await press('Close', p);
+// A shot, a crossing, a mend and a purchase each make one. A part that's still broken after a day's work doesn't crack again.
+const sounds = async f => { await p.waitForTimeout(300); await p.evaluate(() => { played = 0; }); await f(); await p.waitForTimeout(120); return p.evaluate(() => played); };
+assert.ok(await sounds(() => p.locator('button[aria-label="More food"]').click()) > 0, 'buying made no sound');
+await outfit(p); await p.evaluate(() => { const { g, G } = axle, on = G.waysOn(g.at, g.been), l = on.find(l => l.crossings.length) || on[0]; G.setOut(g, l.to); if (!l.crossings.length) l.crossings.push({ k: 0, at: 0, cell: l.cells[0], flow: 60, name: 'River Test' }); g.cold = 0; });
+assert.ok(await sounds(() => happens('axle', { tries: 0 })) > 0, 'an axle broke in silence'); assert.equal(await sounds(() => happens('axle', { tries: 1 })), 0, 'the axle cracked again');
+for (const [id, d, label] of [['axle', { tries: 0 }, 'Fit the spare'], ['thief', {}, 'Fire in the air'], ['river', { k: await p.evaluate(() => axle.G.waysOn(axle.g.at, axle.g.been).find(l => l.to === axle.g.leg.to).crossings[0].k) }, 'Ford it']]) { await happens(id, d); assert.ok(await sounds(() => press(label, p)) > 0, `“${label}” made no sound`); }
 await p.context().close();
 // Medicine can be given at a stop, from the same sheet as on the trail, and the stop shows it when that closes.
 p = await another();
