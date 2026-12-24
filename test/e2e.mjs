@@ -166,7 +166,7 @@ assert.equal(await page.evaluate(() => document.activeElement.textContent), 'The
 await page.evaluate(() => { axle.g.pend = []; axle.G.die(axle.g, axle.g.party[1], 'dysentery'); axle.pause(); axle.event(); });
 await page.fill('#panel input[type=text]', 'Said it was only a stream');
 await fits('the grave');
-await page.waitForTimeout(300);
+await page.waitForTimeout(700); // the river's result came up by itself a moment ago, and takes no taps for 600 ms
 await press('Bury them');
 assert.match(await page.evaluate(() => localStorage['broken-axle.graves']), /only a stream/, 'the board was not kept');
 
@@ -433,6 +433,17 @@ assert.equal(await p.locator('#hud button.go').textContent(), 'Head back');
 await p.click('#hud button'); await p.waitForSelector('text=Back at the wagon');
 assert.match(await onScreen(p), /You shot 2 birds, a rabbit and a bison, 536 lb in all, and could carry 120\. ?1 day\. 4 bullets used\./);
 await p.context().close();
+
+// The whole hunt from the keyboard. How to is only said where there is likely to be one, or once one has been used. The
+// result has the focus on its heading, so the last shot can't press Go on.
+for (const touch of [true, false]) {
+  p = await another({}, touch ? {} : { viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false }); await onTheTrail(p); await p.waitForTimeout(300);
+  await press(/^Hunt$/, p); assert.equal(/Space/.test(await onScreen(p)), !touch); if (touch) await press('Go out', p); else { await p.waitForTimeout(300); await p.keyboard.press('1'); }
+  assert.equal(await onScreen(p), touch ? 'Tap an animal to shoot. Aim a little ahead of it.' : 'Tap an animal to shoot, or move a ring with the arrow keys and press Space. Aim a little ahead of the animal.');
+  await p.waitForTimeout(300); await p.keyboard.press('ArrowLeft'); await p.keyboard.press('Space'); await p.waitForTimeout(100); assert.equal(await p.textContent('#hud span + span'), '99 bullets'); if (touch) await p.waitForFunction(() => /So far|Nothing about|Space/.test(document.querySelector('#panel').textContent));
+  await p.keyboard.press('Escape'); await p.waitForSelector('text=Back at the wagon'); await p.keyboard.press('Space'); await p.keyboard.press('Enter'); await p.waitForTimeout(400); assert.match(await onScreen(p), /^Back at the wagon.*1 bullet/);
+  assert.deepEqual(await p.evaluate(() => [axle.g.stats.shots, document.activeElement.textContent]), [1, 'Back at the wagon']); await p.context().close();
+}
 
 // Resting. A rest that somebody falls ill in carries on afterwards for the days that were left of it, and "Rest three
 // days" at a stop is three days there and then. (quiet() finds luck with nothing else in it for a while.)

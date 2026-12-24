@@ -29,6 +29,7 @@ function beast(c, b, x, y, S, dir, a, v) {
 
 const TRUNKS = ['pine', 'tall', 'broad', 'jungle', 'round']; // what grows here that a shot can't go through
 const RELOAD = .62; // seconds before it will fire again
+const WAY = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }, SLOW = 90, FAST = 420; // the ring, in four hundredths of the picture's height a second
 // Runs a hunt on a canvas and resolves with { lb, shots, got } when the time, the bullets or the person's patience runs out.
 export function hunt({ canvas, view, bullets, scarce = 0, sfx, hud, stop, size }) {
   return new Promise(done => {
@@ -37,14 +38,25 @@ export function hunt({ canvas, view, bullets, scarce = 0, sfx, hud, stop, size }
     const trees = []; for (let k = 0; k < 4; k++) trees.push({ x: .08 + k * .26 + Math.random() * .12, s: .8 + Math.random() * .4 });
     const kind = { [B.TAIGA]: 'pine', [B.TRAIN]: 'tall', [B.TROP]: 'broad', [B.JUNGLE]: 'jungle', [B.SAVANNA]: 'acacia', [B.DESERT]: 'cactus', [B.MARSH]: 'reed', [B.ALPINE]: 'pine', [B.STEPPE]: 'bush', [B.TUNDRA]: 'bush', [B.GRASS]: 'bush', [B.ICE]: 'none', [B.SNOW]: 'none' }[v.biome] || 'round';
     const at = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-    const fire = e => { e.preventDefault(); if (over || shots >= bullets) return; if (reload > 0) return sfx.click(); const [x, y] = at(e); shots++; reload = RELOAD; aim = [x, y]; fly.push({ x, y, t: .14 }); fx.push({ x, y, t: 0, k: 'aim' }); sfx.shot(); };
-    const quit = () => { if (over) return; over = true; canvas.removeEventListener('pointerdown', fire); setTimeout(leave, 500); };
+    const fire = e => { e.preventDefault(); ring.on = false; shoot(...at(e)); }, shoot = (x, y) => { if (over || shots >= bullets) return; if (reload > 0) return sfx.click(); shots++; reload = RELOAD; aim = [x, y]; fly.push({ x, y, t: .14 }); fx.push({ x, y, t: 0, k: 'aim' }); sfx.shot(); };
+    // From the keyboard, the arrow keys bring up a ring and move it: a small step for a touch, then faster the longer one is
+    // held. Space or Enter shoots at it, unless it's for a button, and Escape heads back.
+    const ring = { on: false, x: 0, y: 0, pace: 0 }, held = new Set(), letGo = () => held.clear();
+    const move = (k, by) => { const { w, h } = size(); ring.x = Math.max(0, Math.min(w, ring.x + WAY[k][0] * by * h / 400)); ring.y = Math.max(0, Math.min(h, ring.y + WAY[k][1] * by * h / 400)); }, raise = () => { if (ring.on) return; const { w, h } = size(); Object.assign(ring, { on: true, x: w / 2, y: h * .74 }); };
+    const key = e => {
+      if (e.type === 'keyup') return held.delete(e.key); if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (WAY[e.key]) { e.preventDefault(); if (e.repeat) return; raise(); held.add(e.key); move(e.key, 5); }
+      else if (e.key === 'Escape') quit();
+      else if ((e.key === ' ' || e.key === 'Enter') && !e.target?.closest?.('button')) { e.preventDefault(); if (e.repeat) return; if (ring.on) shoot(ring.x, ring.y); else raise(); }
+    };
+    const quit = () => { if (over) return; over = true; canvas.removeEventListener('pointerdown', fire); removeEventListener('keydown', key); removeEventListener('keyup', key); removeEventListener('blur', letGo); setTimeout(leave, 500); };
     // A last kill's weight is read before the result comes up. After that the picture is the trail's again.
     const leave = () => { if (!waited && fx.some(f => / lb$/.test(f.s))) { waited = true; return setTimeout(leave, 400); } gone = true; done({ lb, shots, got }); };
-    canvas.addEventListener('pointerdown', fire); stop(quit);
+    canvas.addEventListener('pointerdown', fire); addEventListener('keydown', key); addEventListener('keyup', key); addEventListener('blur', letGo); stop(quit);
     (function frame(now) {
       if (gone) return;
       const dt = Math.min(.05, (now - last) / 1000); last = now; t += dt; reload = Math.max(0, reload - dt); if (!over) left -= dt; const { w, h } = size(), S = h / 400, gy = h * .72, foot = gy + 34 * S; // foot: where the trees stand
+      ring.pace = held.size ? Math.min(1, ring.pace + dt / .5) : 0; if (!over) for (const k of held) move(k, (SLOW + (FAST - SLOW) * ring.pace) * dt);
       next -= dt; if (next <= 0 && !over && left > 2) { const b = BEASTS[kinds[Math.floor(Math.random() * kinds.length)]], name = Object.keys(BEASTS).find(k => BEASTS[k] === b), dir = Math.random() < .5 ? -1 : 1, deep = Math.random(); herd.push({ b, name, dir, x: dir > 0 ? -70 * S : w + 70 * S, y: b.fly ? h * (.2 + Math.random() * .3) : gy + (8 + deep * 72) * S, sc: .78 + deep * .42, a: Math.random() * 6, hp: b.hits, v: b.v * (.8 + Math.random() * .5) }); next = (.55 + Math.random() * 1.5) * (1 + scarce * 1.6); }
       for (const q of herd) { if (q.dead) { q.dead += dt; continue; } q.x += q.dir * q.v * S * dt * (q.scared ? 1.7 : 1); q.a += dt * (q.b.hop ? 7 : 8) * (q.scared ? 1.5 : 1); if (q.b.fly) q.y += Math.sin(t * 2 + q.a) * 9 * dt * S; }
       for (const f of fly) { f.t -= dt; if (f.t <= 0 && !f.hit) { f.hit = 1;
@@ -69,7 +81,8 @@ export function hunt({ canvas, view, bullets, scarce = 0, sfx, hud, stop, size }
         else { c.font = `${26 * (f.z || 1) * Math.max(.8, S)}px "League Gothic", sans-serif`; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = I.ink; c.globalAlpha = 1 - u * u; const half = c.measureText(f.s).width / 2 + 6, x = Math.max(half, Math.min(w - half, f.x)); c.strokeText(f.s, x, f.y - u * 32); c.fillStyle = '#fbf1da'; c.fillText(f.s, x, f.y - u * 32); c.globalAlpha = 1; c.textAlign = 'left'; } }
       // A ring round the last shot closes while the rifle is loaded again, and a tap before then does nothing.
       if (reload > 0 && !over && shots < bullets) { const k = 1 - reload / RELOAD; c.lineWidth = 3.5; c.strokeStyle = 'rgba(28,24,20,.35)'; c.beginPath(); c.arc(aim[0], aim[1], 27, 0, 7); c.stroke(); c.strokeStyle = CREAM; c.beginPath(); c.arc(aim[0], aim[1], 27, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); c.stroke(); }
-      hud({ left: Math.max(0, left), bullets: bullets - shots, lb, reload, got, herd, empty });
+      if (ring.on && !over) { c.beginPath(); c.arc(ring.x, ring.y, 16 * Math.max(.9, S), 0, 7); for (const [wide, col] of [[7, I.ink], [3, CREAM]]) { c.lineWidth = wide; c.strokeStyle = col; c.stroke(); } }
+      hud({ left: Math.max(0, left), bullets: bullets - shots, lb, reload, got, herd, empty, ring });
       if (!over && (left <= 0 || (shots >= bullets && !fly.length))) quit();
       requestAnimationFrame(frame);
     })(last);

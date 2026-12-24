@@ -16,9 +16,11 @@ const sfx = new Proxy({}, { get: (_, k) => () => { heard.push(k); } }), size = (
 const run = async s => { for (const end = clock + s * 1000; clock < end;) { clock += 1000 / 60; const now = frames; frames = []; for (const f of now) f(clock); const due = timers.filter(t => t[0] <= clock); timers = timers.filter(t => t[0] > clock); for (const t of due) t[1](); await null; } };
 const random = Math.random, { hunt } = await import('../js/hunt.js'), { raft } = await import('../js/raft.js'), { freshView } = await import('../js/scene.js'), { B } = await import('../js/world.js');
 const view = biome => freshView(0, { biome, relief: .5, rough: .5, high: 900, cold: 8, wet: 500 });
+// Whatever an earlier check left in the middle of is over, and so is its listening.
+const afresh = () => { for (const q of [win, doc]) for (const f of Object.values(q.on)) f.clear(); };
 // A hunt with one animal in it, standing still, and the same trees every time.
 async function hunting(biome, luck = .1) {
-  frames = []; timers = []; words = []; heard.length = 0; Math.random = () => luck;
+  afresh(); frames = []; timers = []; words = []; heard.length = 0; Math.random = () => luck;
   const h = { c: canvas(), now: null, res: null, shoot: async (x, y, s = .3) => { send(h.c, 'pointerdown', { clientX: x, clientY: y }); await run(s); } };
   hunt({ canvas: h.c, view: view(biome), bullets: 90, sfx, size, stop: q => { h.quit = q; }, hud: s => { h.now = s; } }).then(r => { h.res = r; });
   while (!h.now?.herd.length) await run(.02);
@@ -36,7 +38,7 @@ async function hunting(biome, luck = .1) {
 
 // A raft with nothing much coming down the river, and how far down the picture it is, from 0 to 1.
 async function afloat(depth = 3, luck = .999) {
-  frames = []; timers = []; heard.length = 0; near.x = W * .7; Math.random = () => luck;
+  afresh(); frames = []; timers = []; heard.length = 0; near.x = W * .7; Math.random = () => luck;
   const r = { c: canvas(), now: null, res: null, get y() { return near.y / H; } }; raft({ canvas: r.c, view: view(B.GRASS), depth, sfx, size, hud: s => { r.now = s; } }).then(q => { r.res = q; }); await run(.3); return r;
 }
 
@@ -72,5 +74,17 @@ for (const [kill, least, most] of [[false, .5, .55], [true, .9, .95]]) {
   assert.equal(await aside(-2), false, 'a shot ahead of it was behind it'); assert.equal(await aside(4), false, 'a shot nowhere near it was behind it'); assert.equal(await aside(2), true); assert.equal(await aside(2), false, 'it says so every time'); await aside(2); await aside(2); assert.equal(await aside(2), true);
   const left = q.now.bullets; heard.length = 0; await q.shoot(20, 20, .3); await q.shoot(20, 20, .1); assert.deepEqual([left - q.now.bullets, heard], [1, ['shot', 'click']]);
   assert.equal(q.now.empty, 0); const from = clock; for (let k = 0; k < 30; k++) { q.now.herd.length = 0; await run(.1); } const s = (clock - from) / 1000; assert.ok(Math.abs(q.now.empty - s) < .1, `nothing about for ${s} s, and it counts ${q.now.empty}`); }
+// From the keyboard. The arrow keys bring up a ring in the middle of the ground and move it while they are held, and Space or
+// Enter is one shot at it, however long it is held, unless it's for a button. The first press only brings the ring up. A tap
+// puts it away. Escape heads back, and then nothing is listening.
+{ const q = await hunting(B.GRASS), S = H / 400, tapKey = async (key, more) => { send(win, 'keydown', { key, ...more }); send(win, 'keyup', { key }); await run(1 / 30); }, shots = () => 90 - q.now.bullets, ears = () => [win, doc, q.c].flatMap(q => Object.values(q.on)).reduce((n, q) => n + q.size, 0);
+  assert.equal(q.now.ring.on, false); await tapKey(' '); assert.deepEqual([q.now.ring.on, q.now.ring.x, q.now.ring.y, shots()], [true, W / 2, H * .74, 0]);
+  await tapKey('ArrowLeft'); const step = W / 2 - q.now.ring.x; assert.ok(step > 3 * S && step < 14 * S, `a touch of a key moved it ${step.toFixed(1)}`);
+  send(win, 'keydown', { key: 'ArrowRight' }); send(win, 'keydown', { key: 'ArrowUp' }); await run(.5); const { x, y } = q.now.ring; assert.ok(x > W / 2 + 60 * S && y < H * .74 - 60 * S, 'two keys together don’t move it aslant'); send(win, 'blur'); await run(.3); assert.deepEqual([q.now.ring.x, q.now.ring.y], [x, y], 'a key let go in another window went on moving it');
+  for (const key of ['ArrowLeft', 'ArrowDown']) send(win, 'keydown', { key }); await run(2.5); for (const key of ['ArrowLeft', 'ArrowDown']) send(win, 'keyup', { key }); assert.deepEqual([q.now.ring.x, q.now.ring.y], [0, H], 'it left the picture');
+  Object.assign(q.beast, { x: 60 * S, y: H * .72 + 40 * S, v: 0, hp: 1 }); const z = q.beast.b.s * q.beast.sc * S; Object.assign(q.now.ring, { x: q.beast.x, y: q.beast.y - 30 * z });
+  for (let k = 0; k < 20; k++) { send(win, 'keydown', { key: ' ', repeat: k > 0 }); await run(.06); } send(win, 'keyup', { key: ' ' }); assert.equal(shots(), 1, 'Space held down should be one shot'); assert.ok(q.now.lb > 0, 'the shot didn’t go where the ring was');
+  await tapKey(' ', { target: { closest: () => true } }); assert.equal(shots(), 1, 'a press of Head back was a shot'); await tapKey('Enter'); assert.equal(shots(), 2); await run(.7); await q.shoot(20, 20, .7); assert.deepEqual([shots(), q.now.ring.on], [3, false]);
+  await tapKey('ArrowLeft'); await tapKey('Escape'); assert.equal(ears(), 0, 'the hunt is still listening'); await tapKey(' '); while (!q.res) await run(.1); assert.equal(q.res.shots, 3); await still('the hunt'); }
 Math.random = random;
 console.log('the hunt and the raft: all good');
