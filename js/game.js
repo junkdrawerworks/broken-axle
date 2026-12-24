@@ -228,24 +228,33 @@ function arrive(g) {
   if (to === trail.end) end(g, true); else push(g, 'arrive', {});
 }
 // What a stop sells, and for how much. Prices climb away from the coast you left, and way stations charge for being there.
+// The outfitter at the start has everything: nobody can set out without oxen.
+export const atStart = g => g.at === trail.start && !g.been.length;
 export function shop(g) {
   const s = stops[g.at], far = 1 - clamp(trail.rem[s.i] / trail.rem[stopCell(trail.start)], 0, 1), up = { capital: 1, city: 1.05, town: 1.2, village: 1.45, post: 1.65 }[s.kind];
   if (!up) return null;
-  const k = g.at === trail.start && !g.been.length ? 1 : up * (1 + far * .45), has = { capital: 9, city: 9, town: 8, village: 5, post: 6 }[s.kind], out = {};
+  const first = atStart(g), k = first ? 1 : up * (1 + far * .45), has = { capital: 9, city: 9, town: 8, village: 5, post: 6 }[s.kind], out = {};
   const all = ['food', 'bullets', 'clothes', 'oxen', 'medicine', 'wheels', 'axles', 'tongues'];
-  all.forEach((w, n) => { const stock = n < 1 || (hash3(s.i, n, g.been.length + 1) % 9) < has; if (stock) out[w] = Math.round(PRICES[w] * k * (w === 'food' ? 100 : 4)) / (w === 'food' ? 100 : 4); });
+  all.forEach((w, n) => { const stock = first || n < 1 || (hash3(s.i, n, g.been.length + 1) % 9) < has; if (stock) out[w] = Math.round(PRICES[w] * k * (w === 'food' ? 100 : 4)) / (w === 'food' ? 100 : 4); });
   return out;
 }
 export const LOT = { food: 50, bullets: 20, clothes: 1, oxen: 2, medicine: 1, wheels: 1, axles: 1, tongues: 1 };
 export const lotPrice = (w, p) => w === 'food' ? p * 50 : p;
+const priceOf = (g, w) => (shop(g) || {})[w]; // nothing, for what isn't sold here
 export function buy(g, w, n = 1) {
-  const p = shop(g)[w]; for (let i = 0; i < n; i++) { const c = lotPrice(w, p); if (g.money + 1e-6 < c || (w === 'food' && g.food + 50 > FOOD_MAX) || (w === 'oxen' && g.oxen >= 12)) return i; g.money = Math.round((g.money - c) * 100) / 100; g[w] += LOT[w]; }
+  const p = priceOf(g, w); if (!p) return 0; for (let i = 0; i < n; i++) { const c = lotPrice(w, p); if (g.money + 1e-6 < c || (w === 'food' && g.food + 50 > FOOD_MAX) || (w === 'oxen' && g.oxen >= 12)) return i; g.money = Math.round((g.money - c) * 100) / 100; g[w] += LOT[w]; }
   return n;
 }
-export function unbuy(g, w, had) { if (g[w] - LOT[w] < had) return false; g[w] -= LOT[w]; g.money = Math.round((g.money + lotPrice(w, shop(g)[w])) * 100) / 100; return true; }
+export function unbuy(g, w, had) { const p = priceOf(g, w); if (!p || g[w] - LOT[w] < had) return false; g[w] -= LOT[w]; g.money = Math.round((g.money + lotPrice(w, p)) * 100) / 100; return true; }
+// What the outfitter packs for each trade when asked for the usual.
+const [RICH, FAIR, THIN, POOR] = [[8, 1500, 10, 160, 2, 2, 1, 5], [6, 1100, 8, 100, 1, 1, 1, 4], [6, 1000, 7, 80, 1, 1, 0, 2], [4, 800, 5, 60, 0, 1, 0, 1]];
+const USUAL = { banker: RICH, wheelwright: FAIR, doctor: FAIR, surveyor: THIN, farmer: POOR };
+export function packUsual(g) { ['oxen', 'food', 'clothes', 'bullets', 'wheels', 'axles', 'tongues', 'medicine'].forEach((k, i) => { while (g[k] < USUAL[g.job][i] && buy(g, k)); }); return g; }
 
 // A save from an older version, or a damaged one, made fit to go on from. The country it is in has to be grown first.
 export function mend(g) {
+  // Asking for the usual where something was out of stock used to lose count of the money. What the usual leaves, then.
+  if (!Number.isFinite(g.money)) g.money = packUsual(newGame({ ...g, names: ['Anybody'] })).money;
   if (g.leg && !legOf(g)) { g.leg = null; g.halt = 0; say(g, `The way on was gone, so you went back to ${stops[g.at].name}.`); }
   g.pend = g.pend.filter(p => p.id in EVENTS && (p.id !== 'river' || (g.leg && riverHere(g, p.d.k))));
   return g;

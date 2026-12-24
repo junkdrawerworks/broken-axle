@@ -27,6 +27,19 @@ for (const [seed, shape, from, to, miles, count] of KNOWN) {
 assert.ok(arrived.sensible >= 32, `only ${arrived.sensible} of 40 careful crossings arrived`);
 assert.ok(arrived.careless <= 30, `${arrived.careless} of 40 careless crossings arrived: too easy`);
 
+// The first outfitter sells everything, wherever a crossing starts (on trails 1000 and 225528 it used to be out of oxen
+// and other things), and the usual leaves every trade with money that can be counted.
+const WARES = Object.keys(G.LOT);
+for (const seed of [1000, 225528, ...Array.from({ length: 28 }, (_, k) => 7000 + k * 8887)]) {
+  const f = T.findTrail(seed, T.shapeOf(seed)); assert.deepEqual(WARES.filter(w => !(w in G.shop(G.newGame({ ...f, names, job: 'farmer' })))), [], `the first outfitter on trail ${seed} is out of something`);
+  for (const job of jobs) { const g = G.packUsual(G.newGame({ ...f, names, job })); assert.ok(g.oxen >= 4 && g.money >= 0 && Number.isFinite(g.money), `the usual on trail ${seed} left a ${job} with ${g.oxen} oxen and $${g.money}`); }
+}
+// Further on a stop can be out of something, and what it hasn't got can't be bought or taken back.
+{ const g = G.newGame({ ...T.findTrail(1000, 'continent'), names, job: 'banker' }); g.been = [g.at]; g.at = T.stops.findIndex((s, k) => { g.at = k; const p = G.shop(g); return p && !p.oxen; }); g.oxen = 4; const before = JSON.stringify(g);
+  assert.equal(G.buy(g, 'oxen'), 0); assert.equal(G.unbuy(g, 'oxen', 0), false); assert.equal(JSON.stringify(g), before, 'buying what is not for sale changed something'); }
+// A crossing whose money was lost count of that way gets back what the usual leaves.
+{ const g = G.packUsual(G.newGame({ ...T.findTrail(225528, 'continent'), names, job: 'farmer' })), left = g.money; g.money = null; assert.equal(G.mend(g).money, left); }
+
 // Today's trail deals everybody the same luck: the same choices come out the same.
 const f = T.findTrail(5, 'continent'), day = () => { const g = play(G.newGame({ ...f, names, job: 'doctor', month: 4, daily: '2026-12-24' })); return [g.day, g.over.there, g.over.score.total, g.log.length]; };
 assert.deepEqual(day(), day());

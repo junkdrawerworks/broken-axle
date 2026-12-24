@@ -215,6 +215,23 @@ assert.equal(JSON.parse(await keptBy(p, 'save')).at, 99999, 'a crossing that wou
 assert.equal(await p.locator('#panel button', { hasText: 'Go on from' }).count(), 1);
 await p.context().close();
 
+// The outfitter on trail 225528 used to be out of tongues, and asking for the usual there made the money $NaN for good.
+p = await another();
+const begin = (p, seed, job, o = {}) => p.evaluate(async ([seed, job, o]) => { axle.begin({ seed, job, month: 4, names: ['Ada', 'Burl', 'Clem', 'Dot', 'Ezra'], ...o }); while (axle.mode !== 'shop') await new Promise(r => setTimeout(r, 50)); }, [seed, job, o]);
+await begin(p, 225528, 'farmer');
+await press('Pack me the usual', p);
+assert.match(await p.textContent('.purse .big'), /^\$[1-9]\d*(\.\d\d)?$/, 'the usual left no money to count');
+assert.equal(await p.locator('.shop tr').count(), 8, 'the first outfitter is out of something');
+// A crossing saved with the money already lost opens with some again.
+const lost = JSON.parse(await keptBy(p, 'save')), purse = lost.money;
+await p.context().close();
+p = await another({ save: { ...lost, money: null } });
+await goOn(p);
+assert.equal(await p.evaluate(() => axle.g.money), purse);
+await press('Outfitter', p);
+assert.match(await p.textContent('.purse .big'), /^\$[1-9]/);
+await p.context().close();
+
 // Installs as an app.
 const cdp = await ctx.newCDPSession(page);
 await page.goto(base);
