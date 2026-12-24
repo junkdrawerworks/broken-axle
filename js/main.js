@@ -39,7 +39,7 @@ const put = (el, ...kids) => el.replaceChildren(...kids.flat(9).filter(Boolean))
 };
 const calm = matchMedia('(prefers-reduced-motion: reduce)'); let shownAt = 0
 const acts = (...kids) => h(kids[0].matches('.link') ? 'div.acts.back' : 'div.acts', {}, ...kids); // the buttons that stay at the foot of the panel, with the way back beside them if there is one
-const plural = (n, a, b = a + 's') => `${fmtInt(n)} ${n === 1 ? a : b}`;
+const UPTO5 = ['', 'one', 'two', 'three', 'four', 'five'], plural = (n, a, b = a + 's') => `${fmtInt(n)} ${n === 1 ? a : b}`;
 
 let g = null, view = null, mode = 'title', running = false, timer = 0, prefs = load(PREFS, null), incoming = null, cut = false; if (!isMap(prefs)) prefs = { sound: true }; if (!Array.isArray(prefs.names) || prefs.names.length !== 5) delete prefs.names; setSound(prefs.sound);
 let kept = true; const UNKEPT = 'This browser isn’t keeping your crossing. It ends when you close the page.'; // storage blocked, or full
@@ -136,13 +136,15 @@ function who(o) {
   for (const x of ins) for (const k of ['autocorrect', 'spellcheck']) x.setAttribute(k, k === 'spellcheck' ? 'false' : 'off'); // no phone should make Dot into Dog
   const seg = h('div.seg', {}, [[3, 'March'], [4, 'April'], [5, 'May'], [6, 'June'], [7, 'July']].map(([m, n]) => h('button', { 'aria-pressed': String(m === month), onclick: e => { month = m; for (const b of seg.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); say.textContent = SAY[m]; } }, n)));
   const SAY = { 3: 'Cold and muddy at first, with time to spare before winter.', 4: 'When most people go. High rivers, good grass after.', 5: 'Rivers are dropping. You’ll want to keep moving.', 6: 'Easy going until autumn catches up with you.', 7: 'You’ll meet winter somewhere, probably on a hill.' }, say = h('p.dim', { style: 'margin-top:6px' }, SAY[4]);
-  const under = saved(), num = h('input', { type: 'number', min: 1, max: 9999999, inputMode: 'numeric', enterKeyHint: 'go', placeholder: 'Any', 'aria-label': 'Trail number', onkeydown: e => { if (e.key === 'Enter') set(); }, oninput: () => { bad.textContent = ''; } }), bad = h('p.why', { role: 'alert' });
+  // Only one crossing is kept, so this one would end it. What would be lost is said first, before there's anything to fill in.
+  const under = saved(), lost = under && !under.over && `${under.party[0].name}’s party ${under.day ? `is on day ${under.day}, with ${UPTO5[under.party.filter(p => p.alive).length]} left` : 'hasn’t left yet'}. Going to the outfitter ends that crossing.`;
+  const num = h('input', { type: 'number', min: 1, max: 9999999, inputMode: 'numeric', enterKeyHint: 'go', placeholder: 'Any', 'aria-label': 'Trail number', onkeydown: e => { if (e.key === 'Enter') set(); }, oninput: () => { bad.textContent = ''; } }), bad = h('p.why', { role: 'alert' });
   // A number means the same trail for everybody, so one that isn't a trail's is asked for again, not made into another.
   const asked = () => (!num.value && !num.validity.badInput ? 0 : /^\d+$/.test(num.value) && +num.value >= 1 && +num.value <= 9999999 ? +num.value : -1);
   const set = () => { if (asked() < 0) { bad.textContent = 'A trail number is a whole number from 1 to 9,999,999.'; num.focus(); return; } const seen = new Set(), names = ins.map((x, i) => { let n = x.value.trim() || prev[i] || NAMES[i]; while (seen.has(n)) n += ' II'.slice(0, 3); seen.add(n); return n; }); prefs.names = names; keep(PREFS, prefs); begin({ ...o, names, month, seed: o.seed || asked() || (Math.random() * 900000 | 0) + 1000 }); };
-  show(h('h2', {}, 'Who’s going?'), h('div.names', {}, ins, h('button', { onclick: () => five().forEach((n, i) => { ins[i].value = n; }) }, 'Other names')), h('p.dim.small', { style: 'margin-top:6px' }, 'The first name goes in the record book.'), h('h3', {}, 'When will you leave?'), seg, say,
+  show(h('h2', {}, 'Who’s going?'), lost && h('p', {}, lost), h('div.names', {}, ins, h('button', { onclick: () => five().forEach((n, i) => { ins[i].value = n; }) }, 'Other names')), h('p.dim.small', { style: 'margin-top:6px' }, 'The first name goes in the record book.'), h('h3', {}, 'When will you leave?'), seg, say,
     !o.seed && h('div', {}, h('h3', {}, 'Trail number'), num, bad, h('p.dim.small', { style: 'margin-top:6px' }, 'Leave it empty for new country, or type a number to cross one again.')),
-    under && !under.over && h('p.dim', {}, 'You have a crossing under way. This one will take its place.'), acts(h('button.link', { onclick: () => setup(o) }, 'Back'), h('div.opts', {}, btn('To the outfitter', set, { go: 1 }))));
+    acts(h('button.link', { onclick: () => setup(o) }, 'Back'), h('div.opts', {}, btn('To the outfitter', set, { go: 1 }))));
 }
 function begin(o) {
   growing(() => {
@@ -173,7 +175,7 @@ const FULL = { food: `The wagon holds ${fmtInt(G.FOOD_MAX)} lb`, oxen: 'Twelve o
 function shop() {
   // Until the party leaves the first stop everything can go back, at what it cost. After that, only what was bought on this visit.
   pause(); mode = 'shop'; chrome(); const first = G.atStart(g), p = G.shop(g), had = Object.fromEntries(Object.keys(WARES).map(k => [k, first ? 0 : g[k]])), rows = {}, purse = h('div.big', {}, ''), why = h('p.why', { role: 'status' }), body = h('table.shop', {});
-  const lasts = h('span.lasts', {}, ''), of = ['', 'one', 'two', 'three', 'four', 'five'][G.alive(g).length]; // how long the food will last them
+  const lasts = h('span.lasts', {}, ''), of = UPTO5[G.alive(g).length]; // how long the food will last them
   const price = v => '$' + (Number.isInteger(v) ? v : v.toFixed(2)); let repeat = 0;
   const fewer = k => g[k] - G.LOT[k] >= had[k], dim = (b, off) => b.setAttribute('aria-disabled', String(off));
   const sync = () => { lasts.textContent = foodDays() ? `About ${plural(foodDays(), 'day')} for ${of}` : `${of[0].toUpperCase() + of.slice(1)} ${of === 'one' ? 'eats' : 'eat'} ${Math.round(G.dailyFood(g))} lb a day`; purse.textContent = `$${g.money.toFixed(2).replace(/\.00$/, '')}`; for (const k in rows) { rows[k].n.textContent = fmtInt(g[k]); dim(rows[k].less, !fewer(k)); dim(rows[k].more, !!G.noMore(g, k)); } save(); };

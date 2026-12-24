@@ -374,7 +374,7 @@ assert.equal(await rows(p), 1, 'the record book missed a crossing');
 assert.match(await onScreen(p), /See how it ended.*5 of 5 arrived/);
 await press('Set out across', p);
 await press('Banker', p);
-assert.doesNotMatch(await onScreen(p), /under way/, 'a finished crossing was called one under way');
+assert.doesNotMatch(await onScreen(p), /ends that crossing/, 'a finished crossing was called one under way');
 await press('Back', p);
 await press('Back', p);
 await goOn(p);
@@ -700,6 +700,17 @@ for (const [seed, shape, there] of [[77, 'inland', 1], [901, 'twin', 1], [100000
   assert.equal(await atlas(), null, 'the whole map was a tap away during a crossing'); await p.evaluate(() => { const { g, G } = axle; G.setOut(g, G.waysOn(g.at, g.been)[0].to); axle.place(); }); assert.equal(await atlas(), null);
   for (const arrived of [true, false]) { await finish(arrived, 150); assert.deepEqual(await atlas(), there ? ['Read about this country in Terra Incognita', `https://terra-incognita.junkdrawer.works/#seed=${grown[0]}&shape=${grown[1]}`, '_blank', 'noopener'] : null); }
 }
+await p.context().close();
+
+// Setting out while a crossing is under way says whose it is, how far they have got and that this ends it: on the screen as
+// it opens, not dim, and read aloud, whichever trail was chosen.
+p = await another({}, { viewport: { width: 360, height: 640 } }); await onTheTrail(p); const warned = async (how, says) => {
+  await p.evaluate(() => { axle.pause(); axle.save(); axle.title(); }); await press(how, p); await press('Farmer', p); const line = p.locator('#panel p', { hasText: 'ends that crossing' }), foot = await p.locator('#panel .acts').boundingBox();
+  assert.equal(await line.textContent(), says); const b = await line.boundingBox(); assert.ok(b.y > 0 && b.y + b.height <= foot.y, 'the warning is off the screen'); assert.equal(await line.evaluate(e => getComputedStyle(e).color), 'rgb(251, 241, 218)', 'the warning is dim'); assert.ok((await p.textContent('#live')).includes(says), 'the warning isn’t read aloud'); };
+await p.evaluate(() => { axle.g.day = 95; }); await warned('Set out across', 'Ada’s party is on day 95, with five left. Going to the outfitter ends that crossing.');
+await p.evaluate(() => axle.title()); await goOn(p); await p.evaluate(() => { for (const k of [1, 2, 3, 4]) axle.g.party[k].alive = false; }); await warned('Today’s trail', 'Ada’s party is on day 95, with one left. Going to the outfitter ends that crossing.');
+await p.goto(linkTo(SENT)); await p.reload(); await press('Cross the same trail', p); await press('Farmer', p); assert.match(await onScreen(p), /Ada’s party is on day 95, with one left\. Going/);
+await begin(p, 77, 'banker'); await warned('Set out across', 'Ada’s party hasn’t left yet. Going to the outfitter ends that crossing.');
 await p.context().close();
 
 // A result that can't be true is left out of what a link says, and the trail in it still opens.
