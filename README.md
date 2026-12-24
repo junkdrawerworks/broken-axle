@@ -20,7 +20,7 @@
 - **Choose your way.** Each stop offers up to three ways on. The map is blank until you've been somewhere or been told about it. What it shows is real: a way that crosses three rivers has three rivers to cross.
 - **Keep them alive.** Set the pace and the meals, rest when they're worn down, hunt when the food runs low, and decide what to do about the bear.
 - **Cross the rivers.** Ford, float (you steer), pay for a ferry, look for a better place or wait. Rain and spring melt raise them, and a long frost freezes them.
-- **Leave word.** Graves stay beside the trail, with whatever you wrote on the board. Cross the same country again and you'll pass them. Send somebody the trail and they'll pass them too.
+- **Leave word.** Graves stay beside the trail, with whatever you wrote on the board. Cross the same country again and they're still there. Send somebody the trail and they're there for them too. A way that passes one says so. At the end you can read the whole journal, and on a trail somebody sent you, see how you did against them.
 - **Today's trail** is the same country, with the same luck, for everyone that day. A trail number brings any country back.
 - No account and no server. The crossing under way, the record book and the boards stay in your browser. It works offline and installs to a phone's home screen.
 

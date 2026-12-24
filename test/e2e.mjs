@@ -665,6 +665,34 @@ for (const [marks, says] of [[[{ sent: 1 }], 'Somebody you know left a board thi
 await boardLines([{ mine: 1 }, { sent: 1 }]); for (const width of [320, 390]) { await p.setViewportSize({ width, height: 844 }); await fits('a way with a board on it', p); }
 await p.context().close();
 
+// Boards that came with a trail are kept with your own, as sent. They are there again when its number is typed, once each,
+// and never in place of one of yours, or called yours. A link you send has only your own.
+const SENT = [['Moss', 60000, 'Told us not to go that way'], ['Junia', 61000, '']], linkTo = (g, more = {}) => base + '#t=' + Buffer.from(JSON.stringify({ s: 77, h: 'continent', g, r: [7179, 4, 163], ...more })).toString('base64url');
+const cross = async (q, how) => { await q.waitForSelector(`#panel button:has-text("${how}")`); await press(how, q); await press('Farmer', q); if (how === 'Set out across') await q.fill('input[type=number]', '77'); await press('To the outfitter', q); await q.waitForFunction(() => axle.g && axle.mode === 'shop', null, { timeout: 30000 }); };
+const theirs = q => q.evaluate(() => axle.g.marks.filter(m => m.sent).map(m => [m.n, m.c, m.e])), ours = q => q.evaluate(() => axle.g.marks.filter(m => m.mine).map(m => m.n)), store = async q => JSON.parse(await keptBy(q, 'graves') || '{}'), once = (a, b, why) => assert.deepEqual(a.map(String).sort(), b.map(String).sort(), why);
+p = await another(); await p.context().grantPermissions(['clipboard-read', 'clipboard-write']); await p.goto(linkTo(SENT)); await p.reload();
+await cross(p, 'Cross the same trail'); once(await theirs(p), SENT); await finish(true, 150);
+assert.equal(await p.locator('text=Your boards are still there').count(), 0, 'somebody else’s boards were called yours');
+await cross(p, 'Cross this country again'); once(await theirs(p), SENT, 'crossing it again lost their boards, or has them twice'); await finish(true, 150); await press('Title page', p);
+await cross(p, 'Set out across'); once(await theirs(p), SENT, 'their boards are not there when the number is typed, or are there twice'); assert.deepEqual(await ours(p), []);
+await p.evaluate(() => { const { g, G } = axle; G.setOut(g, G.waysOn(g.at, g.been)[0].to); G.die(g, g.party[1], 'typhoid'); axle.pause(); axle.place(); }); await p.waitForTimeout(300); await press('Bury them', p); const burl = await p.evaluate(() => { axle.pause(); return [axle.g.party[1].name]; });
+await finish(true, 150); assert.equal(await p.locator('text=Your boards are still there').count(), 1); await press('Send somebody this trail', p); await p.waitForSelector('text=Link copied');
+const passedOn = await p.evaluate(() => navigator.clipboard.readText()); assert.deepEqual(JSON.parse(Buffer.from(passedOn.split('#t=')[1], 'base64url')).g.map(q => q[0]), burl, 'a link passed on somebody else’s boards');
+await press('Title page', p); await p.goto(base + '?' + passedOn.slice(passedOn.indexOf('#'))); await cross(p, 'Cross the same trail'); once(await ours(p), burl, 'your own link turned your board into somebody else’s'); once(await theirs(p), SENT);
+await p.context().close();
+// With no room left, theirs give way: the twelve in this country, or the forty countries.
+const own = n => Array.from({ length: n }, (_, k) => ({ n: `Own ${k}`, e: '', c: 5000 + k * 900 }));
+for (const [kept, left] of [[{ '77continent': own(11) }, ['Junia', ...own(11).map(m => m.n)]], [{ '77continent': own(12) }, own(12).map(m => m.n)], [Object.fromEntries(Array.from({ length: 40 }, (_, k) => [`${k + 1}continent`, own(1)])), undefined]]) {
+  p = await another({ graves: kept }); await p.goto(linkTo(SENT)); await p.reload(); await cross(p, 'Cross the same trail'); once(await theirs(p), SENT, 'a board had to be kept to be on the trail');
+  const now = await store(p); assert.deepEqual(now['77continent']?.map(m => m.n), left); for (const k in kept) assert.deepEqual(now[k].filter(m => !m.sent), kept[k], 'a board that was sent pushed out one of yours'); assert.ok(Object.keys(now).length <= 40);
+  await p.context().close();
+}
+// Your own board, in a country that makes 41, takes the place of a country with only sent ones in it, though it isn't the oldest.
+p = await another({ graves: Object.fromEntries(Array.from({ length: 40 }, (_, k) => [`${k + 1}continent`, own(1).map(m => k === 20 ? { ...m, sent: 1 } : m)])) }); await onTheTrail(p);
+await p.evaluate(() => { axle.G.die(axle.g, axle.g.party[1], 'typhoid'); axle.pause(); axle.place(); }); await p.waitForTimeout(300); await press('Bury them', p);
+{ const now = await store(p); assert.deepEqual([Object.keys(now).length, '1continent' in now, '21continent' in now, now['77continent'].map(m => m.n)], [40, true, false, ['Burl']]); }
+await p.context().close();
+
 // A result that can't be true is left out of what a link says, and the trail in it still opens.
 for (const r of [[1e300, 1e9, 1e12], [-5, -2, -7], [12.5, 2.5, 100.25]]) {
   p = await another();

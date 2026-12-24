@@ -18,7 +18,17 @@ const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; 
 const isMap = o => !!o && typeof o === 'object' && !Array.isArray(o);
 const saved = () => { const s = load(SAVE, null); return isMap(s) && Array.isArray(s.party) && s.party.length && Array.isArray(s.pend) && Number.isInteger(s.seed) && Number.isFinite(s.day + s.doy) ? s : null; };
 const book = () => { const b = load(BOOK, []); return Array.isArray(b) ? b.filter(r => isMap(r) && Number.isFinite(r.score)) : []; };
-const boards = () => { const o = load(GRAVES, {}); return isMap(o) ? o : {}; };
+const boards = () => { const o = load(GRAVES, {}); return isMap(o) ? o : {}; }, boardsAt = (key, all = boards()) => Array.isArray(all[key]) ? all[key].filter(isMap) : [];
+// The boards in each country: yours, and those that came with a trail somebody sent you, marked `sent`, so that they are
+// there however you come back to it. There is room for 12 in a country and for 40 countries. When that runs out the ones you
+// were sent go first, and none of them ever pushes out one of yours.
+const sameBoard = (a, b) => a.n === b.n && a.c === b.c && a.e === b.e;
+function keepBoards(key, more) {
+  const all = boards(), had = boardsAt(key, all), fresh = more.filter(m => !m.sent || !had.some(q => sameBoard(q, m))); if (!fresh.length) return;
+  const list = had.concat(fresh), own = list.filter(m => !m.sent).slice(-12), sent = list.filter(m => m.sent); all[key] = sent.slice(Math.max(0, sent.length + own.length - 12)).concat(own);
+  for (let ks; (ks = Object.keys(all)).length > 40;) delete all[ks.find(k => boardsAt(k, all).every(m => m.sent)) ?? ks[0]];
+  keep(GRAVES, all);
+}
 // Builds elements. Everything goes in as text, never as HTML: names and epitaphs can arrive in a link.
 function h(tag, props = {}, ...kids) { const [t, ...cls] = tag.split('.'), e = document.createElement(t); if (cls.length) e.className = cls.join(' '); for (const [k, v] of Object.entries(props)) { if (v === undefined || v === null || v === false) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v); } for (const c of kids.flat(9)) if (c || c === 0) e.append(c); return e; }
 const btn = (label, on, { hint, go, off, press } = {}) => h(go ? 'button.go' : 'button', { onclick: on, disabled: !!off, 'aria-pressed': press === undefined ? null : String(press) }, h('span', {}, label), hint && h('small', {}, hint));
@@ -136,8 +146,8 @@ function who(o) {
 }
 function begin(o) {
   growing(() => {
-    const t = T.findTrail(o.seed, o.shape || T.shapeOf(o.seed)), was = boards()[t.seed + t.shape], old = Array.isArray(was) ? was : [];
-    g = G.newGame({ ...o, ...t, number: o.number || o.seed, marks: (o.marks || []).map(m => ({ n: m[0], c: m[1], e: m[2], sent: 1 })).concat(old.map(m => ({ ...m, mine: 1 }))) }); incoming = null; cut = false; try { if (location.hash) history.replaceState(null, '', location.pathname + location.search); } catch { /* framed */ }
+    const t = T.findTrail(o.seed, o.shape || T.shapeOf(o.seed)), key = t.seed + t.shape, old = boardsAt(key), came = (o.marks || []).map(m => ({ n: m[0], c: m[1], e: m[2], sent: 1 })).filter(m => !old.some(q => sameBoard(q, m)));
+    keepBoards(key, came); g = G.newGame({ ...o, ...t, number: o.number || o.seed, marks: came.concat(old.map(m => m.sent ? m : { ...m, mine: 1 })) }); incoming = null; cut = false; try { if (location.hash) history.replaceState(null, '', location.pathname + location.search); } catch { /* framed */ }
     view = freshView(G.here(g)); sfx.start(); mine = onDisk(); save(); shop();
   });
 }
@@ -261,7 +271,7 @@ function deathScreen(d) {
     onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) inp.blur(); } }), room = h('p.dim.small', { style: 'text-align:center;margin-bottom:4px' }), count = () => { const n = 60 - inp.value.length; room.textContent = n > 15 ? '' : n ? `Room for ${plural(n, 'more letter')}` : 'The board is full'; room.hidden = n > 15; }; // Enter puts the keyboard away, to read the board before leaving it
   const bury = () => {
     if (twice()) return;
-    grave.e = inp.value.trim(); grave.done = 1; const all = boards(), key = g.seed + g.shape; if (!Array.isArray(all[key])) all[key] = []; all[key].push({ n: grave.n, e: grave.e, c: grave.c }); all[key] = all[key].slice(-12); const ks = Object.keys(all); if (ks.length > 40) delete all[ks[0]]; keep(GRAVES, all); g.pend.shift(); next();
+    grave.e = inp.value.trim(); grave.done = 1; keepBoards(g.seed + g.shape, [{ n: grave.n, e: grave.e, c: grave.c }]); g.pend.shift(); next();
   };
   show(h('h2', {}, `${d.who} has died of ${d.cause}`), h('div.board', {}, h('b', {}, d.who), said), inp, room, acts(h('div.opts', {}, btn(G.alive(g).length ? 'Bury them and go on' : 'Leave the board', bury, { go: 1 })))); count();
 }
@@ -358,7 +368,7 @@ function menu() {
 function how() {
   openSheet('How it works', h('div.in', {}, ['Get your party from the eastern shore to the western one. At each stop you choose the way on, and the ways really do differ: the rivers, passes and deserts on the map are the ones you’ll meet.',
     'Buy oxen, food and clothes before you go. Four oxen pull at full speed, and fewer are slower. Clothes keep out the cold. A spare wheel, axle or tongue (the pole the oxen pull by) saves days when one breaks. Food runs out faster than you think. Hunt when it does.',
-    'Health goes down with hard travel, short meals, cold and illness, and comes back with rest. Medicine helps most when somebody is badly ill. Set the pace and the meals under Wagon. Steady and well fed gets most people there.', 'At a river you can ford it (drive straight through), caulk the wagon (seal the gaps) and float it across, pay for a ferry, look for a better place or wait. Anything much over three feet deep is trouble to ford. Spring melt and rain raise it, and a long frost freezes it.', 'High passes fill with snow in autumn. So does the north.', 'Your score counts who arrived and how healthy they are, what’s left in the wagon, and how many days before December you got in, while there’s good land left. Then it’s multiplied for your trade, from 1 for a banker to 3 for a farmer.', 'Graves stay beside the trail, with whatever you wrote on the board. If you cross the same country again, you’ll pass them. Send somebody the trail when you’ve finished, and they will too.'].map(t => h('p', {}, t)), h('p.dim.small', {}, 'The country is grown by the world engine from ', h('a', { href: 'https://terra-incognita.junkdrawer.works/' }, 'Terra Incognita'), '. Keys: 1 to 5 pick an answer, Space stops and starts, M opens the map.')));
+    'Health goes down with hard travel, short meals, cold and illness, and comes back with rest. Medicine helps most when somebody is badly ill. Set the pace and the meals under Wagon. Steady and well fed gets most people there.', 'At a river you can ford it (drive straight through), caulk the wagon (seal the gaps) and float it across, pay for a ferry, look for a better place or wait. Anything much over three feet deep is trouble to ford. Spring melt and rain raise it, and a long frost freezes it.', 'High passes fill with snow in autumn. So does the north.', 'Your score counts who arrived and how healthy they are, what’s left in the wagon, and how many days before December you got in, while there’s good land left. Then it’s multiplied for your trade, from 1 for a banker to 3 for a farmer.', 'Graves stay beside the trail, with whatever you wrote on the board. They’re there if you cross the same country again, and if you send somebody the trail when you’ve finished, they’re there for them too. A way that passes one says so.'].map(t => h('p', {}, t)), h('p.dim.small', {}, 'The country is grown by the world engine from ', h('a', { href: 'https://terra-incognita.junkdrawer.works/' }, 'Terra Incognita'), '. Keys: 1 to 5 pick an answer, Space stops and starts, M opens the map.')));
 }
 
 // ------------------------------------------------------------------ the end
@@ -388,8 +398,8 @@ function ending() {
   const link = SITE + '#t=' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ s: g.seed, h: g.shape, n: G.numberOf(g) === g.seed ? undefined : g.number, d: g.daily || undefined, g: g.graves.map(q => [q.n, q.c, q.e]), r: [o.there ? o.score.total : 0, o.there ? a.length : 0, g.day] })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const send = btn('Send somebody this trail', async () => { const text = o.there ? `I got ${a.length} of 5 from ${start} to ${to} in ${plural(g.day, 'day')}.` : `Nobody made it from ${start} to ${to}. Mind the graves.`; try { if (navigator.share && matchMedia('(pointer: coarse)').matches) return await navigator.share({ title: 'Broken Axle', text, url: link }); } catch (e) { if (e.name === 'AbortError') return; } copy(`${text} ${link}`, send, 'Link copied', 'The link', link); }, { hint: g.graves.length ? 'Your graves go with it' : 'The same country' });
   // Crossing it again: the same trail, with the boards you left and the ones that were sent with it. Today's trail only counts as today's today.
-  const same = { seed: g.seed, shape: g.shape, number: G.numberOf(g), daily: g.daily === today() ? g.daily : undefined, marks: (g.marks || []).filter(m => m.sent).map(m => [m.n, m.c, m.e]), sent: g.sent }, mineThere = boards()[g.seed + g.shape];
-  const more = [h('div.opts.two', {}, send, btn('Cross this country again', () => { leave(); setup(same); }, { hint: Array.isArray(mineThere) && mineThere.length ? 'Your boards are still there' : '' }), h('div.pair', {}, btn('Read the journal', () => journalSheet(start, to)), btn('See the map', mapSheet)), btn('Title page', () => { leave(); title(); })), h('p.dim.small', { style: 'margin-top:12px' }, `${G.trailName(g)}.`),
+  const same = { seed: g.seed, shape: g.shape, number: G.numberOf(g), daily: g.daily === today() ? g.daily : undefined, marks: (g.marks || []).filter(m => m.sent).map(m => [m.n, m.c, m.e]), sent: g.sent };
+  const more = [h('div.opts.two', {}, send, btn('Cross this country again', () => { leave(); setup(same); }, { hint: boardsAt(g.seed + g.shape).some(m => !m.sent) ? 'Your boards are still there' : '' }), h('div.pair', {}, btn('Read the journal', () => journalSheet(start, to)), btn('See the map', mapSheet)), btn('Title page', () => { leave(); title(); })), h('p.dim.small', { style: 'margin-top:12px' }, `${G.trailName(g)}.`),
     acts(h('div.row', {}, btn('Make a poster', () => posterSheet(start, to)), btn('Set out again', () => { leave(); setup({}); }, { go: 1 })))];
   if (!o.there) return show(h('h2', {}, 'Nobody got there'), h('p', {}, `The wagon stands ${plural(Math.round(g.odo), 'mile')} west of ${start}, ${fmtInt(Math.round(G.milesLeft(G.here(g))))} short of ${to}. Grass is coming up through the floor. Somebody will find it, and look inside.`), g.sent && h('p', {}, against(g.sent)), g.graves.map(q => h('p', {}, h('b', {}, q.n), `, ${G.dateOf(g, q.day).text}, of ${q.cause}.`, q.e ? h('i', {}, ` “${q.e}”`) : '')), more);
   const s = o.score; show(h('h2', {}, `${to}, at last`), h('p.score', {}, h('span.big', {}, `Score ${fmtInt(s.total)}`), ' ', h('span.dim', {}, placing(s.total)), ' ', g.sent && h('span', {}, against(g.sent))), h('p', {}, `You reached the western sea on ${o.date}, after ${plural(g.day, 'day')} and ${fmtInt(Math.round(g.odo))} miles. It looks a good deal like the other one.`), a.map((p, k) => h('p', {}, h('b', {}, p.name), ' ', FATES[(hash3(g.seed, g.day, 2) + k * 3) % FATES.length])), g.graves.length ? h('p', {}, `Left beside the trail: ${G.list(g.graves.map(q => q.n))}.`) : '',
