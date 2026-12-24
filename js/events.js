@@ -1,7 +1,7 @@
 // What happens on the way. Each event: w(c) how likely it is here (0 for not here), start(c) what it settles before it is
 // shown (names, amounts), text, and opts, each with go() doing the thing and saying what came of it.
 import { B, D, GOODS, makeName, realmDisplay, fertility } from './world.js';
-import { rnd, chance, between, one, alive, lose, gain, hurt, die, sicken, push, say, wreck, list, riverNow, riverHere, howDeep, crossed, AILMENTS, howBad, outlook, PARTS, pass, stay, dose, dateOf, legOf, pickW, days } from './game.js';
+import { rnd, chance, between, one, alive, lose, gain, hurt, die, sicken, push, say, wreck, list, riverNow, riverHere, howDeep, crossed, AILMENTS, howBad, outlook, PARTS, pass, stay, dose, fate, dateOf, legOf, pickW, days } from './game.js';
 import { stops, trail } from './trail.js';
 
 const local = c => makeName(c.tongue, () => rnd(c.g), { bare: true });
@@ -106,7 +106,7 @@ export const EVENTS = {
   sick: { title: (c, d) => d.who + (!ill(c, d) ? ' is better' : AILMENTS[d.ail].a ? ' is hurt' : ' is ill'),
     text: (c, d) => { const p = ill(c, d); return !p ? `${d.who} was ill, and is well again.` : `${d.who} ${AILMENTS[p.ail].has}. ${outlook(c.g, p)}`; }, opts: (c, d) => { const g = c.g, p = g.party.find(p => p.name === d.who); return [g.medicine > 0 && p.ail && !p.dosed && { label: 'Give medicine', sound: 'better', hint: `${howBad(g, p) ? 'The best cure' : 'It may not be needed'}. ${g.medicine} ${g.medicine > 1 ? 'boxes' : 'box'} left`, go: () => { dose(g, p); return `${p.name} took the medicine, and pulled a face${howBad(g, p) < 2 ? ', which seemed like a good sign' : ''}.`; } }, { label: 'Rest three days', hint: `${d.who} weakens more slowly`, go: () => { const n = stay(g, 3); return n ? `You rested ${days(n)}.` : 'You made camp for three days.'; } }, { label: 'Keep going', hint: `No time lost. Hardest on ${d.who}`, go: () => '' }]; } },
   hungry: { title: 'Out of food', text: () => 'The flour barrel is empty, and so is the other barrel, which you were calling the good barrel. Healthy people last about two weeks like this. Hunt, or get to a town.', opts: () => [go] },
-  death: { title: (c, d) => d.who, text: (c, d) => `${d.who} has died of ${d.cause}.`, opts: () => [{ label: 'Bury them' }] },
+  death: { title: (c, d) => d.who, text: (c, d) => `${d.who} has ${fate(d.cause)}.`, opts: () => [{ label: 'Bury them' }] },
   arrive: { title: c => stops[c.g.at].name, text: () => '', opts: () => [{ label: 'Look around' }] },
 
   // ---------------------------------------------------------------- the river

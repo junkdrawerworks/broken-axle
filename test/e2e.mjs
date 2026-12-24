@@ -339,6 +339,12 @@ assert.equal(await rows(p), 0);
 await press('Title page', p);
 assert.equal(await p.locator('text=See how it ended').count(), 0, 'a crossing that was left came back');
 await p.context().close();
+// Somebody who drowned: over the board, in the journal with the words on it, and in the list of a crossing nobody finished.
+p = await another(); await onTheTrail(p); await p.evaluate(() => { const { g, G } = axle; G.die(g, g.party[1], 'drowning in the River Silverton'); axle.pause(); axle.place(); });
+assert.match(await onScreen(p), /^Burl has drowned in the River Silverton/); await p.fill('#panel input', 'He could swim'); await p.waitForTimeout(300); await press('Bury them', p); await p.evaluate(() => { axle.pause(); axle.place(); });
+await press('Wagon', p); assert.match(await p.textContent('#sheet'), /Burl drowned in the River Silverton\. “He could swim”/); await press('Close', p);
+await p.evaluate(() => { const { g, G } = axle; g.party.forEach(q => G.die(g, q, 'cholera')); g.graves.forEach(q => { q.done = 1; }); g.pend = []; G.end(g, false); axle.ending(); }); assert.match(await onScreen(p), /Burl, \w+ \d+, drowned in the River Silverton\. “He could swim”.*Ada, \w+ \d+, died of cholera\./s);
+await p.context().close();
 // Two people who die on the day everyone else arrives.
 p = await another(); await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);
 await nearlyThere(p); await p.evaluate(() => { const { g, G } = axle; g.log.length = 0; for (let k = 1; k <= 120; k++) G.say(g, `Entry ${k}.`); }); // a long journal

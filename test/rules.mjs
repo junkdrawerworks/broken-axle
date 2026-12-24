@@ -111,6 +111,8 @@ for (const job of jobs) for (const rations of [0, 1, 2]) { const g = Object.assi
 { const g = G.packUsual(G.newGame({ ...f0, names, job: 'banker' })); let n = 0; while (!g.pend.some(p => p.id === 'sick') && n++ < 400) { g.food = 900; g.pend = []; G.tick(g, { rest: true }); } const p = g.party.find(p => p.ail); assert.equal(g.log.at(-1)[1], `${p.name} ${G.AILMENTS[p.ail].got}.`); }
 // Somebody who has died isn't still waiting to be asked about.
 { const g = G.newGame({ ...f0, names, job: 'banker' }); G.push(g, 'sick', { who: 'Dot', ail: 'fever' }); G.push(g, 'sick', { who: 'Ada', ail: 'fever' }); G.die(g, g.party[3], 'drowning'); assert.deepEqual(g.pend.map(p => `${p.id} ${p.d.who}`), ['sick Ada', 'death Dot']); }
+// Somebody who drowned is said to have drowned, not to have died of drowning in a river, in the journal and on the screen.
+for (const [cause, fate] of [['drowning in the River Silverton', 'drowned in the River Silverton'], ['drowning', 'drowned'], ['cholera', 'died of cholera'], ['a broken arm', 'died of a broken arm']]) { const g = G.newGame({ ...f0, names, job: 'banker' }); G.die(g, g.party[1], cause); assert.equal(G.fate(cause), fate); assert.equal(g.log.at(-1)[1], `Burl ${fate}.`); assert.equal(G.answers(g).text, `Burl has ${fate}.`); }
 
 // Nothing changes silently. Every answer to everything that can happen, many times over, with plenty in the wagon and with
 // next to nothing: whatever it changed is in what it says, or in the line under that.

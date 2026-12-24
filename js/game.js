@@ -201,7 +201,9 @@ export function outlook(g, p, { medicine = 'medicine', before = 2 } = {}) {
   if (p.dosed) return [`${n} should get over it now.`, `It’s ${bad < before ? `${it} now` : `still ${it}`}, but ${n} should live.`, `It’s still ${it}. Without a few days’ rest as well, ${n} will probably die.`][bad];
   return `It’s ${it}, ${[`and ${n} should get over it.`, `but ${n} should live.`, `with ${p.left === 1 ? '1 day' : `${p.left} days`} still to run. Without ${medicine}, or rest until it’s over, ${n} will probably die.`][bad]}`;
 }
-export const diedOf = (name, cause) => `${name} died of ${cause}.`; // how the journal says it
+// How somebody died, to put after their name: died of cholera, or drowned in the river that was the cause.
+export const fate = cause => /^drowning/.test(cause) ? cause.replace('drowning', 'drowned') : `died of ${cause}`;
+export const diedOf = (name, cause) => `${name} ${fate(cause)}.`; // how the journal says it
 export function die(g, p, cause) {
   if (!p.alive) return; p.alive = false; p.hp = 0; p.died = g.day;
   p.cause = cause || (p.ail ? AILMENTS[p.ail].of : g.starved ? 'hunger' : g.sky.t < -2 ? 'the cold' : 'exhaustion');
