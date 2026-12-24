@@ -33,14 +33,14 @@ function keepBoards(key, more) {
 function h(tag, props = {}, ...kids) { const [t, ...cls] = tag.split('.'), e = document.createElement(t); if (cls.length) e.className = cls.join(' '); for (const [k, v] of Object.entries(props)) { if (v === undefined || v === null || v === false) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v); } for (const c of kids.flat(9)) if (c || c === 0) e.append(c); return e; }
 const btn = (label, on, { hint, go, off, press } = {}) => h(go ? 'button.go' : 'button', { onclick: on, disabled: !!off, 'aria-pressed': press === undefined ? null : String(press) }, h('span', {}, label), hint && h('small', {}, hint));
 const put = (el, ...kids) => el.replaceChildren(...kids.flat(9).filter(Boolean)), show = (...kids) => {
-  const had = panel.contains(document.activeElement); put(panel, kids); panel.scrollTop = 0; shownAt = performance.now(); const head = panel.querySelector('h2'), first = panel.querySelector('p'), line = panel.querySelector('p.line');
+  put(panel, kids); panel.scrollTop = 0; shownAt = performance.now(); const head = panel.querySelector('h2'), first = panel.querySelector('p'), line = panel.querySelector('p.line');
   if (mode !== 'trail') $('#live').textContent = [head, first].filter(Boolean).map(e => e.textContent).join('. ') + (line ? ' ' + line.textContent : '');
-  if (had && head) { head.tabIndex = -1; head.focus({ preventScroll: true }); } // the heading, not a button: a Space meant for the last screen mustn't answer this one
+  focusOn(head); // the heading, not a button: a Space meant for the last screen mustn't answer this one
 };
 // Gives something the focus where it is, without scrolling to it. A heading can only have it this way, not from Tab.
 const focusOn = e => { if (!e) return; if (!e.matches('a, button, input, canvas')) e.tabIndex = -1; e.focus({ preventScroll: true }); };
 const called = (el, label) => [...el.querySelectorAll('button')].find(b => b.firstChild.textContent === label); // a button, by what it says
-const calm = matchMedia('(prefers-reduced-motion: reduce)'); let shownAt = 0
+const calm = matchMedia('(prefers-reduced-motion: reduce)'); let shownAt = 0, sheetAt = 0; // when the screen and the sheet came up
 const acts = (...kids) => h(kids[0].matches('.link') ? 'div.acts.back' : 'div.acts', {}, ...kids); // the buttons that stay at the foot of the panel, with the way back beside them if there is one
 const UPTO5 = ['', 'one', 'two', 'three', 'four', 'five'], plural = (n, a, b = a + 's') => `${fmtInt(n)} ${n === 1 ? a : b}`;
 
@@ -103,10 +103,10 @@ function chrome() { $('#name').hidden = mode !== 'title' && mode !== 'setup'; $(
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const seedOf = day => { const [y, m, d] = day.split('-').map(Number); return hash3(y, m * 40 + d, 1866) % 90000 + 1000; };
 const foot = () => h('footer.jd-foot', {}, h('a', { href: 'https://junkdrawer.works/' }, 'Part of junkdrawer.works'), ' · ', h('a', { href: 'https://junkdrawer.works/privacy.html' }, 'Privacy'));
-let drawnOn = ''; // the day the title page was drawn: left open overnight, it is drawn again when it's looked at
+let drawnOn = ''; // the day the title page was drawn: left open overnight, it is drawn again when it's looked at. Empty until it has been drawn once
 function title(said) {
   pause(); mode = 'title'; g = camping = null; view = titleView(); dressed = ''; dress(view); chrome();
-  const old = saved(), left = old && old.party.filter(p => p.alive).length, day = drawnOn = today(), done = book().filter(r => r.daily === day).sort((a, b) => b.score - a.score)[0];
+  const again = drawnOn, old = saved(), left = old && old.party.filter(p => p.alive).length, day = drawnOn = today(), done = book().filter(r => r.daily === day).sort((a, b) => b.score - a.score)[0];
   show(
     typeof said === 'string' && h('p', {}, said), cut && h('p', {}, 'That link was cut short, so the trail in it is lost. Ask for it again.'),
     incoming && h('div', {}, h('p', {}, incoming.r ? `Somebody ${incoming.r[1] ? `crossed this trail in ${plural(incoming.r[2], 'day')} with ${incoming.r[1]} of 5 left, and scored ${fmtInt(incoming.r[0])}.` : `got ${plural(incoming.r[2], 'day')} along this trail, and no farther.`}${incoming.g.length ? ` They left ${plural(incoming.g.length, 'grave')} beside it.` : ''}` : 'Somebody sent you a trail.'), h('div.opts', {}, btn('Cross the same trail', () => setup({ seed: incoming.s, shape: incoming.h, number: incoming.n, daily: incoming.d, marks: incoming.g, sent: incoming.r }), { go: 1 }))),
@@ -115,7 +115,7 @@ function title(said) {
       old && btn(old.over ? 'See how it ended' : `Go on from ${G.dateOf(old).text}`, resume, { go: !incoming, hint: old.over ? `${left ? `${left} of ${old.party.length}` : 'Nobody'} arrived, day ${old.day}` : `${plural(left, 'traveler')} left, day ${old.day}` }),
       btn('Set out across new country', () => setup({}), { go: !old && !incoming }),
       btn('Today’s trail', () => { const d = today(); setup({ seed: seedOf(d), daily: d }); }, { hint: done ? `Your best: ${fmtInt(done.score)}` : 'The same country for everyone' })),
-    h('div.row.fit', { style: 'margin-top:8px' }, h('button', { onclick: record }, 'Record book'), h('button', { onclick: how }, 'How it works'), soundButton()), foot());
+    h('div.row.fit', { style: 'margin-top:8px' }, h('button', { onclick: record }, 'Record book'), h('button', { onclick: how }, 'How it works'), soundButton()), foot()); if (again) focusOn($('#name'));
 }
 function resume() {
   const s = saved(); if (!s) return title(); mine = onDisk();
@@ -209,7 +209,7 @@ function ways() {
   // Whether it passes a board that came with the trail, or one of your own. Not whose it is, or what it says: that's for when you get there.
   const board = l => { const on = G.boardsOn(g, l), n = k => on.filter(m => m[k]).length, left = n => n > 1 ? 'left boards this way' : 'left a board this way', they = n('sent'), you = n('mine'); return you ? `You ${left(you)}${they ? ', and so did somebody you know' : ''}` : they && `Somebody you know ${left(they)}`; };
   const fill = () => {
-    list.replaceChildren(...w.map((l, k) => { const to = T.stops[l.to], deep = Math.max(0, ...l.crossings.map(c => G.riverNow(g, c).depth)), bits = [`${Math.round(l.miles)} miles, about ${plural(usual(l), 'day')}, ${Q.landWords(l)}`]; const more = [some(l.crossings.length, 'river', deep > 4.5 ? ', a deep one' : '', deep > 4.5 ? ', one of them deep' : ''), l.top > 1100 && `over ${fmtInt(Math.round(l.top * Q.FT / 100) * 100)} feet`, some(l.borders.length, 'border fee', '', ''), to.kind === 'landmark' ? 'no shop there' : '']; const m = more.filter(Boolean).map(t => t[0].toUpperCase() + t.slice(1)).join('. '); if (m) bits.push(m); if (board(l)) bits.push(board(l)); return h('button', { 'aria-pressed': String(k === sel), onclick: () => { sel = k; fill(); paint(); } }, h('span.n-way', {}, String(k + 1)), h('span', {}, h('b', {}, to.name), ` (${Q.kindOf(to).replace(/^An? /, '').toLowerCase()})`, ...bits.map(b => h('span', {}, b)))); }));
+    list.replaceChildren(...w.map((l, k) => { const to = T.stops[l.to], deep = Math.max(0, ...l.crossings.map(c => G.riverNow(g, c).depth)), bits = [`${Math.round(l.miles)} miles, about ${plural(usual(l), 'day')}, ${Q.landWords(l)}`]; const more = [some(l.crossings.length, 'river', deep > 4.5 ? ', a deep one' : '', deep > 4.5 ? ', one of them deep' : ''), l.top > 1100 && `over ${fmtInt(Math.round(l.top * Q.FT / 100) * 100)} feet`, some(l.borders.length, 'border fee', '', ''), to.kind === 'landmark' ? 'no shop there' : '']; const m = more.filter(Boolean).map(t => t[0].toUpperCase() + t.slice(1)).join('. '); if (m) bits.push(m); if (board(l)) bits.push(board(l)); return h('button', { 'aria-pressed': String(k === sel), onclick: () => { sel = k; fill(); paint(); focusOn(list.children[k]); } }, h('span.n-way', {}, String(k + 1)), h('span', {}, h('b', {}, to.name), ` (${Q.kindOf(to).replace(/^An? /, '').toLowerCase()})`, ...bits.map(b => h('span', {}, b)))); }));
     go.replaceChildren(btn(sel < 0 ? 'Pick a way first' : `Set out for ${T.stops[w[sel].to].name}`, () => { G.setOut(g, w[sel].to); view.stopAt = scene.clientWidth * .27; save(); trailScreen(); play(); }, { go: 1, off: sel < 0, hint: `${sel >= 0 && usual(w[sel]) > foodDays() ? 'Only food' : 'Food'} for ${plural(foodDays(), 'day')}` }));
   };
   show(h('h2', {}, w.length > 1 ? `${['', '', 'Two', 'Three'][w.length]} ways west` : 'One way west'), list, acts(h('button.link', { onclick: stopScreen }, 'Not yet'), go)); fill(); paint(); document.fonts.ready.then(() => mode === 'ways' && paint()); repaint = paint;
@@ -229,7 +229,7 @@ function trailScreen() {
   // Something that has just happened comes first, though its screen is a moment behind.
   const stopTo = then => () => { pause(); g.pend.length || g.over ? comeUp() : then(); };
   mode = 'trail'; chrome(); parts.top = h('div', {}); parts.main = btn('', () => running ? (pause(), refresh()) : play(), { go: 1 });
-  show(h('div.trail', {}, parts.top, acts(h('div.opts', {}, parts.main), h('div.row', {}, h('button', { onclick: stopTo(huntScreen) }, 'Hunt'), h('button', { onclick: stopTo(restScreen) }, 'Rest'), h('button', { onclick: stopTo(wagonSheet) }, 'Wagon'))))); refresh();
+  show(h('div.trail', {}, parts.top, acts(h('div.opts', {}, parts.main), h('div.row', {}, h('button', { onclick: stopTo(huntScreen) }, 'Hunt'), h('button', { onclick: stopTo(restScreen) }, 'Rest'), h('button', { onclick: stopTo(wagonSheet) }, 'Wagon'))))); refresh(); focusOn(parts.main);
 }
 // Something in the journal: what it was about, then what happened. Older crossings kept only what happened.
 const told = (text, about, line) => [about && h('b', {}, `${about}. `), text || line];
@@ -269,7 +269,9 @@ async function choose(k, sound) {
 // A rest that was interrupted carries on, unless the answer was a rest of its own or there's no food left to rest on.
 const next = () => { after = null; save(); if (camping && !g.pend.length && !g.over) return inCamp(); if (g.pend.length || g.over || !g.leg) return place(); trailScreen(); play(); };
 const lastLine = () => g.log[g.log.length - 1][3]; // what the last thing in the journal changed, for under it
-function note(head, text, then, line) { mode = 'event'; chrome(); show(head && h('h2', {}, head), h('p', { style: 'font-size:20px' }, text), line && h('p.dim.line', {}, line), h('div.opts', {}, btn('Go on', then, { go: 1 }))); panel.querySelector('button').focus({ preventScroll: true }); save(); }
+// `alone` is for one that comes up by itself while keys and taps are still meant for the hunt or the river: the focus is on the
+// heading then, and the first taps go by.
+function note(head, text, then, line, alone) { mode = 'event'; chrome(); show(head && h('h2', {}, head), h('p', { style: 'font-size:20px' }, text), line && h('p.dim.line', {}, line), h('div.opts', {}, btn('Go on', then, { go: 1 }))); if (alone) quiet = performance.now() + 600; else panel.querySelector('button').focus({ preventScroll: true }); save(); }
 function deathScreen(d) {
   sfx.death(); const grave = g.graves.find(q => q.n === d.who && !q.done) || g.graves[g.graves.length - 1], said = h('span', {}, grave.e || '\u00a0'); // the words are kept as they are typed
   const inp = h('input', { type: 'text', maxLength: 60, value: grave.e, placeholder: 'What should the board say?', 'aria-label': 'What should the board say?', autocomplete: 'off', enterKeyHint: 'done', oninput: () => { said.textContent = inp.value || '\u00a0'; grave.e = inp.value; save(); count(); },
@@ -287,7 +289,7 @@ async function float(t, head) {
   const across = h('span', {}); let hits = 0, knocks = h('span', {}, 'No knocks'); hud.replaceChildren(across, knocks);
   const r = await minigame(size => raft({ canvas: scene, view, depth: t.depth, sfx, size, hud: s => { if (!busy) return; hud.hidden = false; across.textContent = `${Math.round(s.go * 100)}% across`;
     if (s.hits !== hits) { hits = s.hits; const now = h(hits > 1 ? 'span.knock.hot' : 'span.knock', {}, plural(hits, 'knock')); knocks.replaceWith(now); knocks = now; } } })); // a new one each time, to flash
-  G.crossed(g, t.k); const text = !r.hits ? 'You floated across without touching a thing. Nobody will believe you.' : r.hits === 1 && G.chance(g, .5) ? 'One good knock, a lot of shouting, and you were over.' : `You hit ${plural(r.hits, 'thing')} on the way. ` + G.wreck(g, Math.min(1, r.hits * .2), name); const line = G.tell(g, was, head, text); if (!G.alive(g).length) G.end(g, false); note('The far bank', text, next, line);
+  G.crossed(g, t.k); const text = !r.hits ? 'You floated across without touching a thing. Nobody will believe you.' : r.hits === 1 && G.chance(g, .5) ? 'One good knock, a lot of shouting, and you were over.' : `You hit ${plural(r.hits, 'thing')} on the way. ` + G.wreck(g, Math.min(1, r.hits * .2), name); const line = G.tell(g, was, head, text); if (!G.alive(g).length) G.end(g, false); note('The far bank', text, next, line, true);
 }
 
 // ------------------------------------------------------------------ hunting, resting, the wagon
@@ -297,11 +299,11 @@ function huntScreen() {
   const back = () => g.leg ? trailScreen() : stopScreen(); if (!g.bullets) return note('No bullets', 'You can’t hunt without them. You could throw things, but you’ve seen how that goes.', back); mode = 'event'; chrome();
   const again = g.day - g.lastHunt < 5;
   show(h('h2', {}, 'Hunting'), h('p', {}, `It takes the rest of the day. Tap an animal to shoot, a little ahead of it if it’s running. Bison and bears take two shots. You can carry ${G.CARRY} lb back.`), again && h('p', {}, 'You hunted near here lately, and word has gotten around. There’ll be fewer animals.'), h('div.opts', {}, btn('Go out', async () => {
-    const hud = $('#hud'); let quit = null; const stop = h('button', { onclick: () => quit && quit() }, 'Head back'), a = h('span', {}), b = h('span', {}), c = h('span', {}); hud.replaceChildren(a, b, c, stop); const AIM = 'Tap an animal to shoot. Aim a little ahead of it.', bag = h('p', {}, AIM); show(bag);
+    const hud = $('#hud'); let quit = null; const stop = h('button', { onclick: () => quit && quit() }, 'Head back'), a = h('span', {}), b = h('span', {}), c = h('span', {}); hud.replaceChildren(a, b, c, stop); const AIM = 'Tap an animal to shoot. Aim a little ahead of it.', bag = h('p', {}, AIM); show(bag); focusOn(bag);
     const r = await minigame(size => hunt({ canvas: scene, view, bullets: g.bullets, scarce: again ? 1 : 0, sfx, size, stop: q => { quit = q; }, hud: s => { if (!busy) return; hud.hidden = false; a.textContent = `${Math.ceil(s.left)} s`; b.textContent = plural(s.bullets, 'bullet'); b.style.opacity = s.reload ? .5 : 1; const full = s.lb >= G.CARRY; c.textContent = full ? `Full: ${G.CARRY} lb` : `${s.lb} of ${G.CARRY} lb`; stop.classList.toggle('go', full);
       const line = s.empty > 3 && !full ? 'Nothing about. Wait, or head back.' : s.lb ? `So far: ${bagged(s.got)}.${full ? ' That’s all you can carry. Anything more is left where it falls.' : ''}` : AIM; if (line !== bag.textContent) bag.textContent = line; } }));
     const was = G.snap(g); g.bullets -= r.shots; g.stats.shots += r.shots; const got = Math.min(G.CARRY, r.lb), before = g.food; G.gain(g, 'food', got); g.stats.hunted += got; g.lastHunt = g.day; G.tick(g, { rest: true });
-    const took = Math.round(Math.min(got, G.FOOD_MAX - before)), fits = took >= got ? '' : took ? ` The wagon had room for ${took}.` : ' The wagon had no room for it.', text = !r.lb ? (r.shots ? `You came back with nothing, and ${plural(r.shots, 'bullet')} lighter.` : 'You didn’t fire a shot, but it was a nice walk.') : r.lb > G.CARRY ? `You shot ${bagged(r.got)}, ${fmtInt(r.lb)} lb in all, and could carry ${G.CARRY}.${fits}` : `You shot ${bagged(r.got)}, and brought back ${got} lb of meat.${fits}`; const line = G.tell(g, was, 'Hunting', text); note('Back at the wagon', text, () => { save(); g.pend.length || g.over ? place() : back(); }, line);
+    const took = Math.round(Math.min(got, G.FOOD_MAX - before)), fits = took >= got ? '' : took ? ` The wagon had room for ${took}.` : ' The wagon had no room for it.', text = !r.lb ? (r.shots ? `You came back with nothing, and ${plural(r.shots, 'bullet')} lighter.` : 'You didn’t fire a shot, but it was a nice walk.') : r.lb > G.CARRY ? `You shot ${bagged(r.got)}, ${fmtInt(r.lb)} lb in all, and could carry ${G.CARRY}.${fits}` : `You shot ${bagged(r.got)}, and brought back ${got} lb of meat.${fits}`; const line = G.tell(g, was, 'Hunting', text); note('Back at the wagon', text, () => { save(); g.pend.length || g.over ? place() : back(); }, line, true);
   }, { go: 1, hint: plural(g.bullets, 'bullet') }), btn('Not today', back)));
 }
 function restScreen() {
@@ -319,7 +321,7 @@ function inCamp() {
   }; timer = setTimeout(step, 700);
 }
 // The page behind an open sheet is out of reach, so Tab and a screen reader stay in the sheet.
-function openSheet(head, ...kids) { if (sheet.hidden) opener = document.activeElement; put(sheet, h('div.top', {}, h('h2', { id: 'sheet-name' }, head), h('button', { onclick: closeSheet }, 'Close')), ...kids); sheet.hidden = false; sheet.querySelector('button').focus(); $('#app').inert = true; enterSheet(); }
+function openSheet(head, ...kids) { if (sheet.hidden) opener = document.activeElement; put(sheet, h('div.top', {}, h('h2', { id: 'sheet-name' }, head), h('button', { onclick: closeSheet }, 'Close')), ...kids); sheet.hidden = false; sheetAt = performance.now(); sheet.querySelector('button').focus(); $('#app').inert = true; enterSheet(); }
 // Back closes an open sheet, as it would in any app. The sheet has an entry in the page's history, one however many
 // sheets are opened from it, and closing it any other way uses that entry up.
 const inSheet = () => { try { return !!history.state?.sheet; } catch { return false; } };
@@ -335,16 +337,16 @@ addEventListener('popstate', () => {
 const carryOn = was => { if (mode === 'rest') inCamp(); else if (mode === 'trail' && (was || g.pend.length || g.over)) play(); };
 let onClose = null, opener = null; // what to do once it is closed, and what had the focus before it was opened
 function closeSheet() {
-  const up = !sheet.hidden, from = opener, f = onClose; opener = onClose = null; sheet.hidden = true; sheet.replaceChildren(); $('#app').inert = false; if (f) f();
+  const up = !sheet.hidden, from = opener, f = onClose; opener = onClose = null; sheet.hidden = true; sheetAt = performance.now(); sheet.replaceChildren(); $('#app').inert = false; if (f) f();
   // The focus goes to the button that keeps the wagon going, or away from the trail back to the button that opened the
   // sheet. A screen that has come up since has it already.
   if (up && document.activeElement === document.body) focusOn(mode === 'trail' ? parts.main : from && from !== document.body && from.isConnected ? from : panel.querySelector('h2') || $('#name'));
   leaveSheet();
 }
 function wagonSheet() {
-  const box = h('div.in', {}), seg = (names, cur, set) => h('div.seg', {}, names.map((n, k) => h('button', { 'aria-pressed': String(k === cur), onclick: () => { set(k); save(); fill(); } }, n[0])));
+  let sick; const box = h('div.in', {}), seg = (names, cur, set) => h('div.seg', {}, names.map((n, k) => h('button', { 'aria-pressed': String(k === cur), onclick: () => { set(k); save(); fill(); focusOn(called(box, n[0])); } }, n[0])));
   const fill = () => put(box, h('h3', { style: 'margin-top:0' }, 'Pace'), seg(G.PACES, g.pace, k => { g.pace = k; }), h('p.dim', {}, ['Easiest on people and oxen. The usual way to arrive.', 'About a quarter faster. It wears down people and oxen.', 'Three days’ miles in two, while it lasts. People get ill and oxen lie down.'][g.pace]), h('h3', {}, 'Meals'), seg(G.RATIONS, g.rations, k => { g.rations = k; }), h('p.dim', {}, `${Math.round(G.dailyFood(g))} lb a day. ${['Keeps people well.', 'They’ll manage, and mention it.', 'Not for long.'][g.rations]}`),
-    G.alive(g).some(p => p.ail) && h('div', {}, h('h3', {}, 'The sick'), h('div.opts', { style: 'margin-top:4px' }, G.alive(g).filter(p => p.ail).map(p => btn(`Give ${p.name} medicine`, () => { if (G.dose(g, p)) { G.say(g, `Gave ${p.name} medicine.`); sfx.better(); } save(); fill(); }, { hint: `${G.ailing(g, p)}. ${p.dosed ? 'Already had some' : g.medicine ? `${plural(g.medicine, 'box', 'boxes')} left` : 'No medicine left'}`, off: p.dosed || !g.medicine })))),
+    G.alive(g).some(p => p.ail) && h('div', {}, sick = h('h3', {}, 'The sick'), h('div.opts', { style: 'margin-top:4px' }, G.alive(g).filter(p => p.ail).map(p => btn(`Give ${p.name} medicine`, () => { if (G.dose(g, p)) { G.say(g, `Gave ${p.name} medicine.`); sfx.better(); } save(); fill(); focusOn(sick.parentNode.querySelector('button:enabled') || sick); }, { hint: `${G.ailing(g, p)}. ${p.dosed ? 'Already had some' : g.medicine ? `${plural(g.medicine, 'box', 'boxes')} left` : 'No medicine left'}`, off: p.dosed || !g.medicine })))),
     h('h3', {}, 'In the wagon'), h('table', {}, [['Food', `${fmtInt(g.food)} lb`], ['Oxen', `${g.oxen}${g.oxen ? `, ${g.ox > 70 ? 'strong' : g.ox > 40 ? 'tired' : 'worn out'}` : ''}`], ['Sets of clothes', g.clothes], ['Bullets', g.bullets], ['Spare wheels', g.wheels], ['Spare axles', g.axles], ['Spare tongues', g.tongues], ['Medicine', plural(g.medicine, 'box', 'boxes')], ['Money', `$${g.money.toFixed(2)}`]].map(([a, b]) => h('tr', {}, h('td', {}, a), h('td', {}, String(b))))),
     h('h3', {}, 'The journal'), g.log.slice(-14).reverse().map(entry));
   fill(); openSheet('The wagon', box); onClose = () => { if (mode === 'trail') refresh(); else if (mode === 'stop') { const y = panel.scrollTop; stopScreen(); panel.scrollTop = y; focusOn(called(panel, 'Wagon')); } };
@@ -430,8 +432,12 @@ async function posterSheet(start, to) {
 // ------------------------------------------------------------------ keys, links, start
 $('#b-map').onclick = mapSheet; $('#b-menu').onclick = menu;
 addEventListener('keydown', e => {
-  if (busy || /INPUT|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return; if (!sheet.hidden) { if (e.key === 'Escape') closeSheet(); return; }
-  if (e.key === ' ' && e.target.closest('button') && e.target.closest('button') !== parts.main) return; // it presses the button it's on
+  if (e.ctrlKey || e.metaKey || e.altKey) return; if (e.key === 'Escape' && !sheet.hidden) return closeSheet(); if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  // A key that is still down from the last screen, or pressed just as this one comes up, was meant for that one, and does
+  // nothing here. Holding one down on + or − goes on buying.
+  const on = e.target.closest('button'), press = e.key === ' ' || e.key === 'Enter';
+  if ((press || /^[1-9]$/.test(e.key)) && !(on && on.closest('.step')) && (e.repeat || performance.now() - Math.max(shownAt, sheetAt) < 260)) { if (press && (on || mode === 'trail')) e.preventDefault(); return; }
+  if (busy || !sheet.hidden || (e.key === ' ' && on && on !== parts.main)) return; // Space presses the button it's on
   if (e.key === ' ' && mode === 'trail') { e.preventDefault(); running ? (pause(), refresh()) : play(); } else if (e.key.toLowerCase() === 'm' && g && mode !== 'title') mapSheet(); else if (/^[1-9]$/.test(e.key) && ['event', 'ways', 'stop', 'title', 'setup'].includes(mode)) { const b = panel.querySelectorAll('.opts button')[+e.key - 1]; if (b && !b.disabled) b.click(); }
 });
 function readLink() {

@@ -160,6 +160,7 @@ await page.waitForSelector('text=Afloat');
 await page.mouse.move(box.x + 100, box.y + 120);
 await page.waitForSelector('#panel h2:text("The far bank")', { timeout: 30000 });
 assert.equal(await page.isHidden('#hud'), true, 'the counter stayed up after the river');
+assert.equal(await page.evaluate(() => document.activeElement.textContent), 'The far bank', 'a result that came up by itself had the focus on its button, where the last key of the crossing would press it');
 
 // Somebody dies, is given a board, and it is there the next time this country is crossed.
 await page.evaluate(() => { axle.g.pend = []; axle.G.die(axle.g, axle.g.party[1], 'dysentery'); axle.pause(); axle.event(); });
@@ -556,6 +557,27 @@ for (const [what, head] of [['Hunt', 'Hunting'], ['Rest', 'How long will you res
 await p.evaluate(() => { axle.pause(); axle.place(); }); for (const says of ['Stop', 'Go on', 'Stop', 'Go on']) { if (says === 'Go on') await p.waitForFunction(d => axle.g.day > d, await day(p)); await hit('.trail .go', 'Space', p); assert.match(await p.textContent('.trail .go'), says === 'Stop' ? /Stop/ : /Go on|Roll out/, 'Space on the main button'); }
 await begin(p, 77, 'banker'); await outfit(p); await p.evaluate(() => axle.place());
 for (const [what, name] of [['#b-map', 'Map'], ['#b-menu', 'Menu'], ['#panel button:has-text("Wagon")', 'Wagon']]) { await hit(what, 'Enter', p); await p.keyboard.press('Escape'); await p.waitForTimeout(80); assert.equal(await focus(p), name, `the focus after closing what ${name} opened`); }
+await p.context().close();
+// The focus is never left nowhere: every screen puts it on its heading, the trail on its main button, and a choice that
+// draws its list again on the one just made.
+p = await another({}, { viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
+const strike = async key => { await p.waitForTimeout(300); await p.keyboard.press(key); await p.waitForTimeout(80); return focus(p); };
+await p.locator('#panel button', { hasText: 'Set out across' }).focus(); assert.equal(await strike('Enter'), 'What did you do before this?'); await press('Back', p); assert.equal(await focus(p), 'Broken Axle');
+await begin(p, 77, 'banker'); assert.equal(await focus(p), 'The outfitter'); await outfit(p);
+await p.evaluate(() => { const { g, G, T } = axle; g.been = [g.at]; g.at = T.stops.findIndex((s, k) => k !== T.trail.start && T.trail.rem[T.stopCell(k)] < Infinity && G.waysOn(k, g.been).length === 3); g.lastEv = 99; axle.place(); });
+await p.locator('#panel button', { hasText: 'Choose the way on' }).focus(); assert.equal(await strike('Enter'), 'Three ways west');
+for (const n of ['1', '3']) assert.equal(await strike(n), n, 'the way just picked'); await p.keyboard.press('Shift+Tab'); assert.equal(await strike('Space'), '2'); await p.keyboard.press('Tab'); await p.keyboard.press('Tab'); await p.keyboard.press('Tab');
+assert.match(await focus(p), /^Set out for/); assert.equal(await strike('Enter'), 'Stop'); assert.match(await strike('Space'), /Go on|Roll out/);
+await hit('#panel button:text-is("Wagon")', 'Enter', p); await p.evaluate(() => { const { g, G } = axle; for (const k of [1, 2]) Object.assign(g.party[k], { ail: 'fever', left: 5, bad: .8 }); }); for (const what of ['Hard', 'Meager']) { await p.locator('#sheet button', { hasText: what }).focus(); assert.equal(await strike('Enter'), what); }
+for (const [who, then] of [['Burl', 'Give Clem medicine'], ['Clem', 'The sick']]) { await p.locator('#sheet button', { hasText: `Give ${who} medicine` }).focus(); assert.equal(await strike('Enter'), then); } await p.keyboard.press('Escape');
+// A key held down does nothing on the screens that come up after the one it was pressed on, and nor does a second press as
+// one comes up. Holding it on + goes on buying.
+const holdKey = async (key, times) => { for (let k = 0; k < times; k++) { await p.keyboard.down(key); await p.waitForTimeout(30); } await p.keyboard.up(key); }, happened = () => p.evaluate(() => { axle.pause(); Object.assign(axle.g, { halt: 0, lastEv: 99, pend: [{ id: 'nowater', d: {} }] }); axle.place(); });
+for (const key of ['Enter', '1']) { await happened(); await p.locator('#panel .opts button').first().focus(); await p.waitForTimeout(300); await holdKey(key, 20); assert.match(await onScreen(p), /^No water.*Go on$/, `${key}, held, went past what came of it`); }
+await p.waitForTimeout(300); await holdKey('Enter', 20); assert.equal(await p.textContent('.trail .go'), 'Stop', 'Enter, held on Go on, pressed Stop'); await p.waitForTimeout(300); await holdKey(' ', 20); assert.match(await p.textContent('.trail .go'), /Go on|Roll out/, 'Space, held, stopped and started');
+await happened(); await p.locator('#panel .opts button').first().focus(); await p.waitForTimeout(300); await p.keyboard.press('Enter'); await p.keyboard.press('Enter'); await p.waitForTimeout(80); assert.match(await onScreen(p), /^No water.*Go on$/, 'pressing Enter twice went past what came of it');
+await p.waitForTimeout(300); await p.locator('#b-map').focus(); await holdKey('Enter', 20); assert.equal(await p.isVisible('#sheet'), true, 'Enter, held on Map, closed it again'); await p.keyboard.press('Escape');
+await begin(p, 77, 'banker'); const lb = await p.evaluate(() => axle.g.food); await p.locator('button[aria-label="More food"]').focus(); await holdKey('Enter', 6); assert.equal(await p.evaluate(() => axle.g.food), lb + 300); assert.equal(await focus(p), 'More food');
 await p.context().close();
 // Medicine can be given at a stop, from the same sheet as on the trail, and the stop shows it when that closes.
 p = await another();
