@@ -265,7 +265,9 @@ async function minigame(run) { busy = true; chrome(); $('#app').classList.add('p
 async function float(t, head) {
   const name = G.riverHere(g, t.k).name, was = G.snap(g), hud = $('#hud');
   show(h('h2', {}, 'Afloat'), h('p', {}, 'Slide a finger up and down the picture to steer, or use the arrow keys. Keep off the rocks and the timber until you reach the far bank. Every knock may cost you something.'));
-  const r = await minigame(size => raft({ canvas: scene, view, depth: t.depth, sfx, size, hud: s => { if (!busy) return; hud.hidden = false; hud.replaceChildren(h('span', {}, `${Math.round(s.go * 100)}% across`), h('span', {}, s.hits ? plural(s.hits, 'knock') : 'No knocks')); } }));
+  const across = h('span', {}); let hits = 0, knocks = h('span', {}, 'No knocks'); hud.replaceChildren(across, knocks);
+  const r = await minigame(size => raft({ canvas: scene, view, depth: t.depth, sfx, size, hud: s => { if (!busy) return; hud.hidden = false; across.textContent = `${Math.round(s.go * 100)}% across`;
+    if (s.hits !== hits) { hits = s.hits; const now = h(hits > 1 ? 'span.knock.hot' : 'span.knock', {}, plural(hits, 'knock')); knocks.replaceWith(now); knocks = now; } } })); // a new one each time, to flash
   G.crossed(g, t.k); const text = !r.hits ? 'You floated across without touching a thing. Nobody will believe you.' : r.hits === 1 && G.chance(g, .5) ? 'One good knock, a lot of shouting, and you were over.' : `You hit ${plural(r.hits, 'thing')} on the way. ` + G.wreck(g, Math.min(1, r.hits * .2), name); const line = G.tell(g, was, head, text); if (!G.alive(g).length) G.end(g, false); note('The far bank', text, next, line);
 }
 
