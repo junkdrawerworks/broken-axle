@@ -76,10 +76,18 @@ for (const [label, most] of [['Wait a day', 1], ['Look for a better ford', 2]]) 
   // Everybody can die in the line. Nobody has crossed then, and nothing more happens to them.
   let last; for (let k = 0; !last?.g.day; k++) last = at(k, 200, 'Take the ferry', { food: 0, starved: 1, party: names.map(name => ({ name, hp: .1, ail: 'cholera', left: 9, bad: 4, alive: true })) }); const { g, said, over } = last;
   assert.equal(said, 'You waited a day in the line, and nobody was left to cross.'); assert.deepEqual([over, g.over.there, g.day, g.halt, g.pend.map(p => p.id).join()], [false, false, 1, 0, 'death,death,death,death,death']); }
-// The screen says how bad an illness is: what it will take in the days it has left, against the health they have.
-{ const said = (ail, bad, hp = 100, more = {}) => { const g = Object.assign(G.newGame({ ...f0, names, job: 'banker' }), more); G.sicken(g, g.party[1], ail); Object.assign(g.party[1], { bad, hp }); G.push(g, 'sick', { who: 'Burl', ail }); const a = G.answers(g); return `${a.title}. ${a.text}`; };
-  assert.equal(said('cholera', .8), 'Burl is ill. Burl has cholera. It’s a mild case.'); assert.equal(said('cholera', 1.6), 'Burl is ill. Burl has cholera. It’s a bad case, but Burl should live.');
-  assert.equal(said('leg', 3), 'Burl is hurt. Burl has a broken leg. It’s a very bad break, and without medicine or a long rest Burl will probably die.');
+// The screen says how bad an illness is, and how it will go: what it will take in the days it has left, against the health
+// they have. Medicine isn't pressed on somebody who may not need it, and what it has done for them is under the result.
+{ const fallen = (ail, bad, hp = 100, more = {}) => { const g = Object.assign(G.newGame({ ...f0, names, job: 'banker' }), more); G.sicken(g, g.party[1], ail); Object.assign(g.party[1], { bad, hp }); G.push(g, 'sick', { who: 'Burl', ail }); return g; };
+  const said = (...a) => { const s = G.answers(fallen(...a)); return `${s.title}. ${s.text}`; }, cured = (...a) => { const g = fallen(...a); g.medicine = 4; const hint = G.answers(g).opts[0].hint, res = G.answer(g, 0); return [hint, res, g.log.at(-1)[3]]; };
+  const BEST = 'The best cure. 4 boxes left', TOOK = 'Burl took the medicine, and pulled a face', SIGN = `${TOOK}, which seemed like a good sign.`;
+  assert.deepEqual(cured('cholera', .8), ['It may not be needed. 4 boxes left', SIGN, 'Burl should get over it now.']); assert.deepEqual(cured('cholera', 1.6, 80), [BEST, SIGN, 'Burl should get over it now.']);
+  assert.deepEqual(cured('leg', 3), [BEST, SIGN, 'It’s a bad break now, but Burl should live.']); assert.deepEqual(cured('cholera', 4.5, 60), [BEST, `${TOOK}.`, 'It’s still a very bad case. Without a few days’ rest as well, Burl will probably die.']);
+  { const g = fallen('snakebite', 3.83, 90); g.party[1].left = 3; g.medicine = 1; G.answer(g, 0); assert.equal(g.log.at(-1)[3], 'It’s still a bad bite, but Burl should live.'); }
+  // Falling ill of an answer says the same under it, and where the medicine is, if there is any.
+  for (const [medicine, what] of [[2, 'medicine, which is under Wagon'], [0, 'medicine']]) { const g = G.newGame({ ...f0, names, job: 'banker' }), was = G.snap(g); g.medicine = was.medicine = medicine; G.sicken(g, g.party[1], 'fever'); g.party[1].bad = 4.5; assert.equal(G.tally(was, g, ''), `Burl has a fever. It’s a very bad case, with 7 days still to run. Without ${what}, or rest until it’s over, Burl will probably die.`); g.party[1].bad = .8; assert.equal(G.tally(was, g, ''), 'Burl has a fever. It’s a mild case, and Burl should get over it.'); }
+  assert.equal(said('cholera', .8), 'Burl is ill. Burl has cholera. It’s a mild case, and Burl should get over it.'); assert.equal(said('arm', .8), 'Burl is hurt. Burl has a broken arm. It’s a mild break, and Burl should get over it.'); assert.equal(said('cholera', 1.6), 'Burl is ill. Burl has cholera. It’s a bad case, but Burl should live.');
+  assert.equal(said('leg', 3), 'Burl is hurt. Burl has a broken leg. It’s a very bad break, with 20 days still to run. Without medicine, or rest until it’s over, Burl will probably die.');
   assert.match(said('cholera', .8, 30), /very bad/, 'a mild illness can be too much for somebody worn down'); assert.match(said('cholera', 1.6, 100, { job: 'doctor' }), /mild/, 'a doctor halves it'); }
 // The days of food on the screen are the days it lasts: a farmer eats 15% less, and the number counts that.
 for (const job of jobs) for (const rations of [0, 1, 2]) { const g = Object.assign(G.newGame({ ...f0, names, job }), { food: 500, rations }), a = G.dailyFood(g); assert.ok(Math.abs(a - 5 * [3, 2, 1.1][rations] * (job === 'farmer' ? .85 : 1)) < 1e-9); G.tick(g, { rest: true }); assert.ok(Math.abs(500 - g.food - a) < 1e-9, `${job}: a day took ${500 - g.food} lb, and the screen says ${a}`); }
@@ -104,7 +112,7 @@ for (const job of jobs) for (const rations of [0, 1, 2]) { const g = Object.assi
 const { EVENTS } = await import('../js/events.js'), Q = await import('../js/towns.js'), copy = o => JSON.parse(JSON.stringify(o));
 const SAID = { // what counts as saying it, for each thing that can change
   food: /\d lb\b|pounds/, money: /\$\d/, bullets: /bullet/, medicine: /medicine/, oxen: /\b(an|one|\w+ elderly) ox\b|two oxen|took [^.]*\d oxen/, clothes: /clothes/, wheels: /wheel/, axles: /axle/, tongues: /tongue/,
-  weaker: /Everyone is weaker|NAME is (weaker|hurt)|NAME drowned/, better: /[Ee]veryone feels better|NAME.* feels? better/, ox: /oxen are (weaker|stronger)|so are the oxen|pulling much better/, map: /map|drew/, ill: /dysentery|fever/, broken: /(wheel|axle|tongue) (broke|is broken)|broke an? (wheel|axle|tongue)/,
+  weaker: /Everyone is weaker|NAME is (weaker|hurt)|NAME drowned/, better: /[Ee]veryone feels better|NAME.* feels? better|NAME should (get over it now|live)|still a very bad .*rest as well, NAME/, ox: /oxen are (weaker|stronger)|so are the oxen|pulling much better/, map: /map|drew/, ill: /dysentery|fever/, broken: /(wheel|axle|tongue) (broke|is broken)|broke an? (wheel|axle|tongue)/,
 };
 const TIME = ['', /\b(1|a|all|whole) day/i, /\b(2|two) days/i, /\b(3|three) days/, /\b(4|four) days/, /\b(5|five) days/];
 const changes = (b, g) => { // what is different after an answer, but for what days that have gone by take by themselves

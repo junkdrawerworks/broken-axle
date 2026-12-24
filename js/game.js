@@ -193,7 +193,14 @@ export function sicken(g, p, ail) { p.ail = ail; p.left = AILMENTS[ail].days; p.
 // How it will go for somebody who is ill if the wagon keeps going: 0, they'll be all right, 1, it will be hard on them, or
 // 2, it will probably kill them. It is what the illness will take in the days it has left, against the health they have.
 export function howBad(g, p) { const takes = AILMENTS[p.ail].hurt * p.bad * p.left * (g.job === 'doctor' ? .5 : 1) * (p.dosed ? .6 : 1) / Math.max(1, p.hp); return takes < .55 ? 0 : takes < 1.05 ? 1 : 2; }
-export const BADLY = ['mild', 'bad', 'very bad'], ailing = (g, p) => `${AILMENTS[p.ail].of.replace(/^an? /, '').replace(/^./, c => c.toUpperCase())}, ${BADLY[howBad(g, p)]}`, aCase = (g, p) => `a ${BADLY[howBad(g, p)]} ${AILMENTS[p.ail].a || 'case'}`;
+export const BADLY = ['mild', 'bad', 'very bad'], ailing = (g, p) => `${AILMENTS[p.ail].of.replace(/^an? /, '').replace(/^./, c => c.toUpperCase())}, ${BADLY[howBad(g, p)]}`;
+// How it will go, in words. Once they have had medicine, that is how it goes now, and before is how bad it was without. When
+// it will probably kill them, it says what could still save them, and how many days it lasts.
+export function outlook(g, p, { medicine = 'medicine', before = 2 } = {}) {
+  const n = p.name, bad = howBad(g, p), it = `a ${BADLY[bad]} ${AILMENTS[p.ail].a || 'case'}`;
+  if (p.dosed) return [`${n} should get over it now.`, `It’s ${bad < before ? `${it} now` : `still ${it}`}, but ${n} should live.`, `It’s still ${it}. Without a few days’ rest as well, ${n} will probably die.`][bad];
+  return `It’s ${it}, ${[`and ${n} should get over it.`, `but ${n} should live.`, `with ${p.left === 1 ? '1 day' : `${p.left} days`} still to run. Without ${medicine}, or rest until it’s over, ${n} will probably die.`][bad]}`;
+}
 export const diedOf = (name, cause) => `${name} died of ${cause}.`; // how the journal says it
 export function die(g, p, cause) {
   if (!p.alive) return; p.alive = false; p.hp = 0; p.died = g.day;
@@ -256,16 +263,17 @@ export function tally(was, g, text = '') {
     for (const [p, q] of now) if (p.ail && p.ail !== q.ail) {
       if (!text.includes(AILMENTS[p.ail].of)) out.push(`${p.name} ${AILMENTS[p.ail].has}`);
       // How bad it is, unless they are about to be asked about, which says it.
-      if (!g.pend.some(e => e.id === 'sick' && e.d.who === p.name)) out.push(`It’s ${aCase(g, p)}${howBad(g, p) < 2 ? '' : `. ${p.name} needs ${g.medicine ? 'medicine, which is under Wagon, or a long rest' : 'a long rest, or medicine'}`}`);
+      if (!g.pend.some(e => e.id === 'sick' && e.d.who === p.name)) out.push(outlook(g, p, { medicine: g.medicine ? 'medicine, which is under Wagon' : 'medicine' }));
     }
-    const down = now.filter(([p, q]) => q.hp - p.hp > .5), up = now.filter(([p, q]) => p.hp - q.hp > .5), names = a => a.map(([p]) => p.name), ox = g.oxen ? g.ox - was.ox : 0;
+    const treated = ([p, q]) => p.ail && p.dosed && !q.dosed; for (const [p, q] of now.filter(treated)) out.push(outlook(g, p, { before: howBad(was, q) })); // the strength it gave them is in that
+    const down = now.filter(([p, q]) => q.hp - p.hp > .5), up = now.filter(([p, q]) => p.hp - q.hp > .5 && !treated([p, q])), names = a => a.map(([p]) => p.name), ox = g.oxen ? g.ox - was.ox : 0;
     let team = ox < -1 ? 'the oxen are weaker' : ox > 1 && !/pulling much better/.test(text) ? 'the oxen are stronger' : '';
     if (down.length > 1) { out.push(`Everyone is weaker${ox < -1 ? ', and so are the oxen' : ''}`); if (ox < -1) team = ''; }
     else if (down.length && !text.includes('is hurt')) out.push(`${names(down)} ${down[0][1].hp - down[0][0].hp < 9 ? 'is weaker' : 'is hurt'}`);
     if (up.length && !/feels better/.test(text)) out.push(up.length > 2 || (up.length > 1 && up.length === now.length) ? 'Everyone feels better' : `${list(names(up))} ${up.length > 1 ? 'feel' : 'feels'} better`);
     if (team) out.push(team[0].toUpperCase() + team.slice(1));
   }
-  return out.map(t => t + '.').join(' ');
+  return out.map(t => t.replace(/\.?$/, '.')).join(' ');
 }
 
 // ------------------------------------------------------------------ rivers

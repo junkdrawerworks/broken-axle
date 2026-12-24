@@ -633,7 +633,7 @@ p = await another();
 await begin(p, 77, 'banker'); await outfit(p);
 await p.evaluate(() => { const { g, G } = axle; Object.assign(g.party[1], { ail: 'fever', left: 5, bad: .8 }); Object.assign(g.party[3], { ail: 'leg', left: 20, bad: 3 }); axle.place(); });
 await p.locator('#panel button', { hasText: 'Dot could use medicine' }).tap();
-await press('Give Dot medicine', p); assert.equal(await p.evaluate(() => axle.g.medicine), 3);
+await press('Give Dot medicine', p); assert.equal(await p.evaluate(() => axle.g.medicine), 3); await p.waitForFunction(() => document.querySelector('#live').textContent === 'Gave Dot medicine. It’s a bad break now, but Dot should live.', null, { timeout: 2000 });
 await press('Hard', p); await press('Close', p);
 assert.match(await onScreen(p), /Burl could use medicine/, 'the stop did not change when the wagon was closed'); assert.equal(await p.evaluate(() => axle.g.pace), 1);
 await p.evaluate(() => { axle.g.medicine = 0; axle.place(); }); assert.doesNotMatch(await onScreen(p), /could use medicine/, 'medicine was suggested with none in the wagon');
