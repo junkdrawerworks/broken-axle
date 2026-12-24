@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Five people, one wagon, and 2,000 miles nobody has mapped.",
   "scripts": {
-    "test": "node test/rules.mjs && node test/old-saves.mjs && node test/e2e.mjs",
+    "test": "node test/rules.mjs && node test/old-saves.mjs && node test/minigames.mjs && node test/e2e.mjs",
     "build": "node scripts/build.mjs"
   }
 }
