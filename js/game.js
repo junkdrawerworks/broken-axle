@@ -244,6 +244,13 @@ export function buy(g, w, n = 1) {
 }
 export function unbuy(g, w, had) { if (g[w] - LOT[w] < had) return false; g[w] -= LOT[w]; g.money = Math.round((g.money + lotPrice(w, shop(g)[w])) * 100) / 100; return true; }
 
+// A save from an older version, or a damaged one, made fit to go on from. The country it is in has to be grown first.
+export function mend(g) {
+  if (g.leg && !legOf(g)) { g.leg = null; g.halt = 0; say(g, `The way on was gone, so you went back to ${stops[g.at].name}.`); }
+  g.pend = g.pend.filter(p => p.id in EVENTS && (p.id !== 'river' || (g.leg && riverHere(g, p.d.k))));
+  return g;
+}
+
 export function camp(g, days) { for (let i = 0; i < days && !g.pend.length && !g.over; i++) tick(g, { rest: true }); }
 export function dose(g, p) { if (g.medicine < 1 || !p.ail || p.dosed) return false; g.medicine--; p.dosed = true; p.left = Math.ceil(p.left * .7); p.hp = Math.min(100, p.hp + 5); say(g, `Gave ${p.name} medicine.`); return true; }
 

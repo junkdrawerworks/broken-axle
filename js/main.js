@@ -14,6 +14,11 @@ import { guardEdges } from './edge-guard.js';
 const $ = s => document.querySelector(s), panel = $('#panel'), scene = $('#scene'), chart = $('#chart'), sheet = $('#sheet');
 const SITE = 'https://broken-axle.junkdrawer.works/', SAVE = 'broken-axle.v1', BOOK = 'broken-axle.record', GRAVES = 'broken-axle.graves', PREFS = 'broken-axle.prefs';
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, keep = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window, or full: the game plays on unsaved */ } };
+// What's kept, when it is what the game keeps there. Anything else counts as nothing, and stays as it is until something new is saved over it.
+const isMap = o => !!o && typeof o === 'object' && !Array.isArray(o);
+const saved = () => { const s = load(SAVE, null); return isMap(s) && Array.isArray(s.party) && s.party.length && Array.isArray(s.pend) && Number.isInteger(s.seed) && Number.isFinite(s.day + s.doy) ? s : null; };
+const book = () => { const b = load(BOOK, []); return Array.isArray(b) ? b.filter(r => isMap(r) && Number.isFinite(r.score)) : []; };
+const boards = () => { const o = load(GRAVES, {}); return isMap(o) ? o : {}; };
 // Builds elements. Everything goes in as text, never as HTML: names and epitaphs can arrive in a link.
 function h(tag, props = {}, ...kids) { const [t, ...cls] = tag.split('.'), e = document.createElement(t); if (cls.length) e.className = cls.join(' '); for (const [k, v] of Object.entries(props)) { if (v === undefined || v === null || v === false) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v); } for (const c of kids.flat(9)) if (c || c === 0) e.append(c); return e; }
 const btn = (label, on, { hint, go, off, press } = {}) => h(go ? 'button.go' : 'button', { onclick: on, disabled: !!off, 'aria-pressed': press === undefined ? null : String(press) }, h('span', {}, label), hint && h('small', {}, hint));
@@ -25,7 +30,7 @@ const put = (el, ...kids) => el.replaceChildren(...kids.flat(9).filter(Boolean))
 const calm = matchMedia('(prefers-reduced-motion: reduce)'); let shownAt = 0
 const plural = (n, a, b = a + 's') => `${fmtInt(n)} ${n === 1 ? a : b}`;
 
-let g = null, view = null, mode = 'title', running = false, timer = 0, prefs = load(PREFS, { sound: true }), incoming = null; setSound(prefs.sound);
+let g = null, view = null, mode = 'title', running = false, timer = 0, prefs = load(PREFS, null), incoming = null; if (!isMap(prefs)) prefs = { sound: true }; if (!Array.isArray(prefs.names) || prefs.names.length !== 5) delete prefs.names; setSound(prefs.sound);
 const save = () => keep(SAVE, g && !g.over ? g : null);
 
 // ------------------------------------------------------------------ the picture
@@ -59,10 +64,11 @@ function chrome() { $('#name').hidden = mode !== 'title' && mode !== 'setup'; $(
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const seedOf = day => { const [y, m, d] = day.split('-').map(Number); return hash3(y, m * 40 + d, 1866) % 90000 + 1000; };
 const foot = () => h('footer.jd-foot', {}, h('a', { href: 'https://junkdrawer.works/' }, 'Part of junkdrawer.works'), ' · ', h('a', { href: 'https://junkdrawer.works/privacy.html' }, 'Privacy'));
-function title() {
+function title(said) {
   pause(); mode = 'title'; g = null; view = titleView(); dressed = ''; dress(view); chrome();
-  const old = load(SAVE, null), day = today(), done = load(BOOK, []).filter(r => r.daily === day).sort((a, b) => b.score - a.score)[0];
+  const old = saved(), day = today(), done = book().filter(r => r.daily === day).sort((a, b) => b.score - a.score)[0];
   show(
+    typeof said === 'string' && h('p', {}, said),
     incoming && h('div', {}, h('p', {}, incoming.r ? `Somebody ${incoming.r[1] ? `crossed this trail in ${plural(incoming.r[2], 'day')} with ${incoming.r[1]} of 5 left, and scored ${fmtInt(incoming.r[0])}.` : `got ${plural(incoming.r[2], 'day')} along this trail, and no further.`}${incoming.g.length ? ` They left ${plural(incoming.g.length, 'grave')} beside it.` : ''}` : 'Somebody sent you a trail.'), h('div.opts', {}, btn('Cross the same trail', () => setup({ seed: incoming.s, shape: incoming.h, daily: incoming.d, marks: incoming.g }), { go: 1 }))),
     !incoming && h('p', {}, 'Five people, one wagon, and 2,000 miles of country that isn’t on any map. It’s never the same country twice.'),
     h('div.opts', {},
@@ -71,7 +77,13 @@ function title() {
       btn('Today’s trail', () => setup({ seed: seedOf(day), daily: day }), { hint: done ? `Your best: ${fmtInt(done.score)}` : 'The same country for everyone' })),
     h('div.row', { style: 'margin-top:8px' }, h('button', { onclick: record }, 'Record book'), h('button', { onclick: how }, 'How it works')), foot());
 }
-function resume() { const s = load(SAVE, null); if (!s) return title(); growing(() => { try { T.findTrail(s.seed, s.shape); g = s; view = freshView(G.here(g)); view.scroll = -hash3(g.day, 3) % 5000; place(); } catch (e) { console.warn(e); g = null; title(); } }); }
+function resume() {
+  const s = saved(); if (!s) return title();
+  growing(() => {
+    try { if (T.findTrail(s.seed, s.shape).seed !== s.seed) throw new Error('not the country this crossing is in'); g = G.mend(s); view = freshView(G.here(g)); view.scroll = -hash3(g.day, 3) % 5000; place(); }
+    catch (e) { console.warn(e); title(`Your crossing from ${G.dateOf(s).text} wouldn’t open. It’s still kept, so try again another day.`); }
+  });
+}
 function growing(then) { show(h('h2', {}, 'Growing the country'), h('p', {}, 'Raising mountains, letting the rivers find the sea, naming the towns.')); setTimeout(then, 60); }
 
 // ------------------------------------------------------------------ setting out
@@ -88,11 +100,11 @@ function who(o) {
   const num = h('input', { type: 'number', min: 1, max: 9999999, placeholder: 'Any', 'aria-label': 'Trail number' });
   show(h('h2', {}, 'Who’s going?'), h('div.names', {}, ins, h('button', { onclick: () => five().forEach((n, i) => { ins[i].value = n; }) }, 'Other names')), h('h3', {}, 'When will you leave?'), seg, say,
     !o.seed && h('div', {}, h('h3', {}, 'Trail number'), num, h('p.dim.small', { style: 'margin-top:6px' }, 'Leave it empty for new country, or type a number to cross one again.')),
-    load(SAVE, null) && h('p.dim', {}, 'You have a crossing under way. This one will take its place.'), h('div.opts', {}, btn('To the outfitter', () => { const seen = new Set(), names = ins.map((x, i) => { let n = x.value.trim() || prev[i] || NAMES[i]; while (seen.has(n)) n += ' II'.slice(0, 3); seen.add(n); return n; }); prefs.names = names; keep(PREFS, prefs); begin({ ...o, names, month, seed: o.seed || clamp(parseInt(num.value, 10) || 0, 0, 9999999) || (Math.random() * 900000 | 0) + 1000 }); }, { go: 1 })), h('button.link', { onclick: () => setup(o) }, 'Back'));
+    saved() && h('p.dim', {}, 'You have a crossing under way. This one will take its place.'), h('div.opts', {}, btn('To the outfitter', () => { const seen = new Set(), names = ins.map((x, i) => { let n = x.value.trim() || prev[i] || NAMES[i]; while (seen.has(n)) n += ' II'.slice(0, 3); seen.add(n); return n; }); prefs.names = names; keep(PREFS, prefs); begin({ ...o, names, month, seed: o.seed || clamp(parseInt(num.value, 10) || 0, 0, 9999999) || (Math.random() * 900000 | 0) + 1000 }); }, { go: 1 })), h('button.link', { onclick: () => setup(o) }, 'Back'));
 }
 function begin(o) {
   growing(() => {
-    const t = T.findTrail(o.seed, o.shape || T.shapeOf(o.seed)), old = load(GRAVES, {})[t.seed + t.shape] || [];
+    const t = T.findTrail(o.seed, o.shape || T.shapeOf(o.seed)), was = boards()[t.seed + t.shape], old = Array.isArray(was) ? was : [];
     g = G.newGame({ ...o, ...t, marks: (o.marks || []).map(m => ({ n: m[0], c: m[1], e: m[2], sent: 1 })).concat(old.map(m => ({ ...m, mine: 1 }))) }); incoming = null; try { if (location.hash) history.replaceState(null, '', location.pathname + location.search); } catch { /* framed */ }
     view = freshView(G.here(g)); sfx.start(); save(); shop(true);
   });
@@ -177,7 +189,7 @@ function note(head, text, then) { mode = 'event'; chrome(); show(head && h('h2',
 function deathScreen(d) {
   sfx.death(); const grave = g.graves.find(q => q.n === d.who && !q.done) || g.graves[g.graves.length - 1], inp = h('input', { type: 'text', maxLength: 60, placeholder: 'What should the board say?', 'aria-label': 'What should the board say?', autocomplete: 'off' }), said = h('span', {}, '\u00a0'); inp.addEventListener('input', () => { said.textContent = inp.value || '\u00a0'; });
   show(h('h2', {}, `${d.who} has died of ${d.cause}`), h('div.board', {}, h('b', {}, d.who), said), inp, h('div.opts', {}, btn(G.alive(g).length ? 'Bury them and go on' : 'Leave the board', () => {
-    grave.e = inp.value.trim(); grave.done = 1; const all = load(GRAVES, {}), key = g.seed + g.shape; (all[key] = all[key] || []).push({ n: grave.n, e: grave.e, c: grave.c }); all[key] = all[key].slice(-12); const ks = Object.keys(all); if (ks.length > 40) delete all[ks[0]]; keep(GRAVES, all); g.pend.shift(); next(); }, { go: 1 })));
+    grave.e = inp.value.trim(); grave.done = 1; const all = boards(), key = g.seed + g.shape; if (!Array.isArray(all[key])) all[key] = []; all[key].push({ n: grave.n, e: grave.e, c: grave.c }); all[key] = all[key].slice(-12); const ks = Object.keys(all); if (ks.length > 40) delete all[ks[0]]; keep(GRAVES, all); g.pend.shift(); next(); }, { go: 1 })));
 }
 async function minigame(run) { busy = true; chrome(); $('#app').classList.add('playing'); scene.classList.add('play'); $('#hud').hidden = false; context(scene); const size = () => { context(scene); return sizeOf(scene); }; try { return await run(size); } finally { busy = false; $('#app').classList.remove('playing'); scene.classList.remove('play'); $('#hud').hidden = true; chrome(); } }
 async function float(t) {
@@ -235,11 +247,11 @@ function how() {
 
 // ------------------------------------------------------------------ the end
 const FAME = [['Cornelius Ape', 7650], ['Prudence Voss', 5920], ['The Harbottle Sisters', 4800], ['Ned Cutler', 3400], ['A Mr. Pell', 1200]];
-function record() { const rows = load(BOOK, []).map(r => [r.n, r.score, `${r.to}, ${r.alive} of 5, ${r.days} days`, 1]).concat(FAME).sort((a, b) => b[1] - a[1]).slice(0, 14); openSheet('Record book', h('div.in', {}, h('table', {}, rows.map(r => h('tr', {}, h('td', {}, h(r[3] ? 'b' : 'span', {}, r[0]), r[2] ? h('div.dim.small', {}, r[2]) : ''), h('td', {}, fmtInt(r[1]))))))); }
+function record() { const rows = book().map(r => [r.n, r.score, `${r.to}, ${r.alive} of 5, ${r.days} days`, 1]).concat(FAME).sort((a, b) => b[1] - a[1]).slice(0, 14); openSheet('Record book', h('div.in', {}, h('table', {}, rows.map(r => h('tr', {}, h('td', {}, h(r[3] ? 'b' : 'span', {}, r[0]), r[2] ? h('div.dim.small', {}, r[2]) : ''), h('td', {}, fmtInt(r[1]))))))); }
 const FATES = ['opened a wheelwright’s, and never sold a bad axle.', 'took up farming, and complained about it for forty years.', 'became mayor, by one vote.', 'wrote a book about the crossing. Everyone in it is braver.', 'built a house with no wheels on it whatsoever.', 'kept the oxen.', 'went back for the piano.', 'ran the ferry, and charged a fair price for it.', 'never went anywhere again, happily.', 'taught school, and began every year with the bear.'];
 function ending() {
   pause(); mode = 'end'; chrome(); const o = g.over, start = T.stops[T.trail.start].name, to = T.stops[T.trail.end].name, a = G.alive(g);
-  if (!g.booked) { g.booked = 1; if (o.there) { const b = load(BOOK, []); b.push({ n: g.party[0].name, score: o.score.total, to, alive: a.length, days: g.day, seed: g.seed, shape: g.shape, daily: g.daily }); b.sort((x, y) => y.score - x.score); keep(BOOK, b.slice(0, 40)); sfx.arrive(); } save(); }
+  if (!g.booked) { g.booked = 1; if (o.there) { const b = book(); b.push({ n: g.party[0].name, score: o.score.total, to, alive: a.length, days: g.day, seed: g.seed, shape: g.shape, daily: g.daily }); b.sort((x, y) => y.score - x.score); keep(BOOK, b.slice(0, 40)); sfx.arrive(); } save(); }
   const link = SITE + '#t=' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ s: g.seed, h: g.shape, d: g.daily || undefined, g: g.graves.map(q => [q.n, q.c, q.e]), r: [o.there ? o.score.total : 0, o.there ? a.length : 0, g.day] })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const send = btn('Send somebody this trail', async () => { const text = o.there ? `I got ${a.length} of 5 from ${start} to ${to} in ${plural(g.day, 'day')}.` : `Nobody made it from ${start} to ${to}. Mind the graves.`; try { if (navigator.share && matchMedia('(pointer: coarse)').matches) return await navigator.share({ title: 'Broken Axle', text, url: link }); await navigator.clipboard.writeText(text + ' ' + link); send.lastChild.textContent = 'Link copied'; } catch (e) { if (e.name === 'AbortError') return; openSheet('The link', h('div.in', {}, h('p', {}, 'Copy this:'), h('input', { type: 'text', value: link, readOnly: true, onfocus: e => e.target.select() }))); } }, { hint: g.graves.length ? 'Your graves go with it' : 'The same country' });
   const more = h('div.opts.two', {}, btn('See the map', mapSheet), btn('Make a poster', () => posterSheet(start, to)), send, btn('Set out again', () => { g = null; setup({}); }, { go: 1 }), btn('Title page', title));

@@ -32,7 +32,7 @@ It's a static site: plain HTML, CSS and JavaScript, with no build step.
 
 ```sh
 npx serve .                   # or any static file server, then open the printed address
-npm test                      # 80 crossings by the rules alone, then the real page in Chromium (needs Playwright)
+npm test                      # 80 crossings by the rules alone, crossings saved by older versions, then the real page in Chromium (needs Playwright)
 node tools/screenshots.mjs    # redraws docs/*.png and og.png
 node tools/make-icons.mjs     # redraws the PNG icons from the SVGs
 npm run build                 # one self-contained file in dist/, for hosts that take a single page

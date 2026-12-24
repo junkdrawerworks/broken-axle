@@ -70,7 +70,7 @@ page.on('request', r => { if (!r.url().startsWith(base)) problems.push('left the
 await page.goto(base);
 await page.evaluate(() => document.fonts.ready);
 
-const press = async text => page.locator('#panel button, #sheet button', { hasText: text }).first().click({ timeout: 6000 });
+const press = async (text, p = page) => p.locator('#panel button, #sheet button', { hasText: text }).first().click({ timeout: 6000 });
 const mode = () => page.evaluate(() => axle.mode);
 const wide = () => page.evaluate(() => [document.documentElement, document.querySelector('#panel'), document.querySelector('#sheet')].some(e => e.scrollWidth > e.clientWidth + 1));
 const fits = async what => assert.equal(await wide(), false, `${what} scrolls sideways on a phone`);
@@ -180,6 +180,40 @@ assert.match(await page.textContent('.board'), /<img src=x>/);
 // A link cut short just opens the title page.
 await page.goto(base + 'index.html#t=eyJzIjo3');
 await page.waitForSelector('text=Set out across');
+
+// The checks from here to the next heading each have a page of their own, in a browser that has kept only what is given.
+const KEPT = { save: 'broken-axle.v1', record: 'broken-axle.record', graves: 'broken-axle.graves' };
+const another = async (kept = {}, opts = {}) => {
+  const c = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', ...opts }), p = await c.newPage();
+  p.on('pageerror', e => problems.push(e.message));
+  if (Object.keys(kept).length) { await p.goto(base + 'icon.svg'); await p.evaluate(k => { for (const [key, v] of k) localStorage[key] = v; }, Object.entries(kept).map(([k, v]) => [KEPT[k], typeof v === 'string' ? v : JSON.stringify(v)])); }
+  await p.goto(base); await p.waitForFunction(() => window.axle);
+  return p;
+};
+const onScreen = p => p.textContent('#panel'), keptBy = (p, k) => p.evaluate(k => localStorage[k] ?? null, KEPT[k]);
+const goOn = async p => { await press(/Go on from|See how it ended/, p); await p.waitForFunction(() => axle.g, null, { timeout: 20000 }); };
+const SAVES = JSON.parse(await readFile(join(root, 'test/old-saves.json'), 'utf8'));
+
+// What a browser has kept can be damaged. The page still opens, and leaves it as it was until there's something to save.
+let p = await another({ save: '{}', record: '{}', graves: '[]' });
+assert.equal(await p.locator('#panel button', { hasText: 'Set out across' }).count(), 1, 'a damaged save left the page blank');
+assert.equal(await p.locator('#panel button', { hasText: 'Go on from' }).count(), 0, 'a damaged save was offered');
+await press('Record book', p);
+assert.match(await p.textContent('#sheet'), /Cornelius Ape/);
+assert.deepEqual([await keptBy(p, 'save'), await keptBy(p, 'record'), await keptBy(p, 'graves')], ['{}', '{}', '[]'], 'opening the page wrote over what was kept');
+await p.context().close();
+// A crossing saved with an event this version doesn't know goes on without it.
+p = await another({ save: { ...SAVES['waiting-honey'], pend: [{ id: 'an event with another name', d: {} }] } });
+await goOn(p);
+assert.equal(await p.evaluate(() => axle.mode), 'trail', 'a crossing with an unknown event waiting did not open');
+await p.context().close();
+// One that can't be opened at all is kept, and the title page says so.
+p = await another({ save: { ...SAVES['at-a-stop'], at: 99999 } });
+await press('Go on from', p);
+await p.waitForSelector('text=wouldn’t open', { timeout: 20000 });
+assert.equal(JSON.parse(await keptBy(p, 'save')).at, 99999, 'a crossing that would not open was thrown away');
+assert.equal(await p.locator('#panel button', { hasText: 'Go on from' }).count(), 1);
+await p.context().close();
 
 // Installs as an app.
 const cdp = await ctx.newCDPSession(page);
