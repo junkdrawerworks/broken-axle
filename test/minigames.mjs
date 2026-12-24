@@ -47,5 +47,12 @@ for (const [key, how, stop] of [['ArrowDown', 'let go', () => send(win, 'keyup',
   stop(); for (let k = 0; k < 20; k++) { await run(.1); assert.ok(Math.abs(r.y - from) < .12, `${key} ${how}: the raft went on from ${from.toFixed(2)} to ${r.y.toFixed(2)}`); }
   while (!r.res) await run(.5); assert.equal([win, doc, r.c].flatMap(q => Object.values(q.on)).reduce((n, q) => n + q.size, 0), 0, 'the raft is still listening');
 }
+// A rock that the far bank has reached is under the land, and doesn't knock against the wagon as it comes ashore.
+for (const [ashore, hits] of [[60, 0], [30, 1]]) {
+  let junk; const { push } = Array.prototype; Array.prototype.push = function (...a) { if (a[0] && 'log' in a[0]) junk = this; return push.apply(this, a); };
+  const r = await afloat(), S = W / 560; while (!junk) await run(.1); Array.prototype.push = push; while (r.now.go < .996) { junk.length = 0; await run(1 / 60); }
+  assert.equal(r.now.hits, 0); junk.length = 0; junk.push({ log: false, x: W * .7 - ashore * S, y: r.y * H, r: 30 * S, a: 0, s: 5, vy: 0 }); await run(.05); assert.equal(r.now.hits, hits, `a rock ${ashore > 45 ? 'on the land' : 'still in the water'}: ${r.now.hits} knocks`);
+  while (!r.res) await run(.5);
+}
 Math.random = random;
 console.log('the hunt and the raft: all good');
