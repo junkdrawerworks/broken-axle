@@ -168,7 +168,7 @@ export function die(g, p, cause) {
   if (!p.alive) return; p.alive = false; p.hp = 0; p.died = g.day;
   p.cause = cause || (p.ail ? AILMENTS[p.ail].of : g.starved ? 'hunger' : g.sky.t < -2 ? 'the cold' : 'exhaustion');
   g.graves.push({ n: p.name, c: here(g), day: g.day, cause: p.cause, e: '' });
-  say(g, `${p.name} died of ${p.cause}.`); push(g, 'death', { who: p.name, cause: p.cause });
+  say(g, `${p.name} died of ${p.cause}.`); g.pend = g.pend.filter(e => !moot(g, e)); push(g, 'death', { who: p.name, cause: p.cause });
 }
 export function hurt(g, n, all = true) { for (const p of all ? alive(g) : [one(g, alive(g))]) { p.hp = Math.max(1, p.hp - n); } }
 export function lose(g, what, n) { const k = Math.min(g[what], Math.round(n)); g[what] = Math.max(0, g[what] - k); return Math.round(k); }
@@ -261,10 +261,20 @@ export function mend(g) {
   // Asking for the usual where something was out of stock used to lose count of the money. What the usual leaves, then.
   if (!Number.isFinite(g.money)) g.money = packUsual(newGame({ ...g, names: ['Anybody'] })).money;
   if (g.leg && !legOf(g)) { g.leg = null; g.halt = 0; say(g, `The way on was gone, so you went back to ${stops[g.at].name}.`); }
-  g.pend = g.pend.filter(p => p.id in EVENTS && (p.id !== 'river' || (g.leg && riverHere(g, p.d.k))));
+  g.pend = g.pend.filter(p => p.id in EVENTS && !moot(g, p) && (p.id !== 'river' || (g.leg && riverHere(g, p.d.k))));
   return g;
 }
 
+// Days in camp because of an answer. On the trail they go by as the wagon would have (see tick). At a stop, or with a
+// river still to cross, they go by now, with whatever else is waiting put aside until they have. Gives back how many did.
+export function stay(g, n) {
+  if (g.leg && !g.pend.some(p => p.id === 'river')) { g.halt += n; return 0; }
+  const from = g.day, aside = g.pend.map(p => p.id === 'river' ? { ...p, d: { ...p.d, said: '' } } : p); // the river has moved since anyone measured it
+  g.pend = []; camp(g, n); if (!g.over) g.pend.push(...aside.filter(p => !moot(g, p)));
+  return g.day - from;
+}
+// Nobody needs asking about somebody who has died.
+const moot = (g, p) => p.id === 'sick' && !g.party.some(q => q.name === p.d.who && q.alive);
 export function camp(g, days) { for (let i = 0; i < days && !g.pend.length && !g.over; i++) tick(g, { rest: true }); }
 export function dose(g, p) { if (g.medicine < 1 || !p.ail || p.dosed) return false; g.medicine--; p.dosed = true; p.left = Math.ceil(p.left * .7); p.hp = Math.min(100, p.hp + 5); say(g, `Gave ${p.name} medicine.`); return true; }
 

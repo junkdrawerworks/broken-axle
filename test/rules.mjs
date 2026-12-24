@@ -44,8 +44,21 @@ const f0 = T.findTrail(225528, 'continent');
 { const g = G.packUsual(G.newGame({ ...f0, names, job: 'farmer' })), left = g.money; g.money = null; assert.equal(G.mend(g).money, left); }
 
 // The board names what killed them: the illness, up to its last day, or hunger once that has been taking more.
-{ const cause = (ail, more) => { const g = G.packUsual(G.newGame({ ...f0, names, job: 'banker' })); Object.assign(g.party[0], { hp: .1, ail, left: 1, bad: 1 }); Object.assign(g, more); G.tick(g, { rest: true }); return g.graves[0].cause; };
+{ const cause = (ail, more) => { const g = G.packUsual(G.newGame({ ...f0, names, job: 'banker' })); g.rs = 1; Object.assign(g.party[0], { hp: .1, ail, left: 1, bad: ail === 'typhoid' ? 2 : 1 }); Object.assign(g, more); G.tick(g, { rest: true }); return g.graves[0].cause; };
   assert.equal(cause('typhoid', {}), 'typhoid'); assert.equal(cause('arm', { food: 0, starved: 1 }), 'hunger'); assert.equal(cause('snakebite', { food: 0, starved: 1 }), 'hunger'); assert.equal(cause('arm', { food: 0, starved: 0 }), 'a broken arm'); }
+
+// "Rest three days" is three days' rest where it is chosen: at a stop, or with a river still to cross, the date moves on
+// and nothing is owed to the trail; on the trail the wagon stands for three days, as it would for anything else.
+{ const ill = (place, k = 0) => { const g = G.packUsual(G.newGame({ ...f0, names, job: 'banker' })); g.rs = k; if (place !== 'stop') G.setOut(g, G.waysOn(g.at, g.been)[0].to); G.sicken(g, g.party[1], 'arm'); g.party[1].bad = .75; G.push(g, 'sick', { who: 'Burl', ail: 'arm' }); return g; };
+  const rest = g => G.answer(g, G.answers(g).opts.findIndex(o => o.label === 'Rest three days'));
+  let whole = 0; for (let k = 0; k < 40; k++) { const g = ill('stop', k), said = rest(g); assert.equal(g.halt, 0, 'days in camp were owed after a rest at a stop'); if (!g.pend.length) { whole++; assert.deepEqual([g.day, said], [3, 'You rested three days.']); } else assert.ok(g.day >= 1 && g.day <= 3); }
+  assert.ok(whole >= 20, `only ${whole} of 40 rests at a stop were left in peace`);
+  const g = ill('trail'); rest(g); assert.deepEqual([g.day, g.halt], [0, 3]);
+  // A river that was waiting is still there afterwards, and measured again.
+  const r = ill('river', 1); r.leg.k = 0; const l = G.legOf(r); if (!l.crossings.length) l.crossings.push({ k: 1, at: 1, cell: l.cells[1], flow: 60, name: 'the River Test' });
+  G.push(r, 'river', { k: l.crossings[0].k, said: 'It’s 9.9 feet deep.' }); rest(r); assert.ok(r.day >= 1 && r.halt === 0); assert.equal(r.pend.at(-1).id, 'river'); assert.equal(r.pend.at(-1).d.said, '', 'the river was not measured again'); }
+// Somebody who has died isn't still waiting to be asked about.
+{ const g = G.newGame({ ...f0, names, job: 'banker' }); G.push(g, 'sick', { who: 'Dot', ail: 'fever' }); G.push(g, 'sick', { who: 'Ada', ail: 'fever' }); G.die(g, g.party[3], 'drowning'); assert.deepEqual(g.pend.map(p => `${p.id} ${p.d.who}`), ['sick Ada', 'death Dot']); }
 
 // Today's trail deals everybody the same luck: the same choices come out the same.
 const f = T.findTrail(5, 'continent'), day = () => { const g = play(G.newGame({ ...f, names, job: 'doctor', month: 4, daily: '2026-12-24' })); return [g.day, g.over.there, g.over.score.total, g.log.length]; };

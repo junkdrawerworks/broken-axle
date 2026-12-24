@@ -362,6 +362,30 @@ const stray = await p.evaluate(async () => {
 assert.deepEqual(stray, ['Bury them and go on', 0, 1], 'a tap where Stop was, or a double tap, buried somebody');
 await p.context().close();
 
+// Resting. A rest that somebody falls ill in carries on afterwards for the days that were left of it, and "Rest three
+// days" at a stop is three days there and then. (quiet() finds luck with nothing else in it for a while.)
+const quiet = p => p.evaluate(() => { for (let rs = 1; ; rs++) { const g = structuredClone(axle.g); g.rs = rs; axle.G.camp(g, 12); if (!g.pend.length) { axle.g.rs = rs; return; } } });
+const day = p => p.evaluate(() => axle.g.day), rested = p => p.waitForFunction(() => axle.mode !== 'rest', null, { timeout: 12000 });
+p = await another();
+await begin(p, 77, 'banker'); await outfit(p); await quiet(p); await p.evaluate(() => axle.place());
+await press('Rest here', p);
+await press('6 days', p);
+await p.waitForFunction(() => axle.g.day === 2);
+await p.evaluate(() => { const g = axle.g; Object.assign(g.party[2], { ail: 'arm', left: 9, bad: .75 }); axle.G.push(g, 'sick', { who: 'Clem', ail: 'arm' }); });
+await p.waitForSelector('text=Clem is ill');
+await p.waitForTimeout(400);
+await press('Keep going', p);
+await rested(p);
+assert.deepEqual([await day(p), await p.evaluate(() => axle.mode)], [6, 'stop'], 'a rest that was interrupted was forgotten');
+await quiet(p);
+await p.evaluate(() => { axle.G.push(axle.g, 'sick', { who: 'Clem', ail: 'arm' }); axle.place(); });
+await p.waitForTimeout(300);
+await press('Rest three days', p);
+assert.match(await onScreen(p), /You rested three days/);
+await press('Go on', p);
+assert.deepEqual([await day(p), await p.evaluate(() => axle.g.halt), await p.evaluate(() => axle.mode)], [9, 0, 'stop'], 'three days of rest at a stop were not taken there');
+await p.context().close();
+
 // Installs as an app.
 const cdp = await ctx.newCDPSession(page);
 await page.goto(base);

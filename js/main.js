@@ -67,7 +67,7 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 const seedOf = day => { const [y, m, d] = day.split('-').map(Number); return hash3(y, m * 40 + d, 1866) % 90000 + 1000; };
 const foot = () => h('footer.jd-foot', {}, h('a', { href: 'https://junkdrawer.works/' }, 'Part of junkdrawer.works'), ' · ', h('a', { href: 'https://junkdrawer.works/privacy.html' }, 'Privacy'));
 function title(said) {
-  pause(); mode = 'title'; g = null; view = titleView(); dressed = ''; dress(view); chrome();
+  pause(); mode = 'title'; g = camping = null; view = titleView(); dressed = ''; dress(view); chrome();
   const old = saved(), left = old && old.party.filter(p => p.alive).length, day = today(), done = book().filter(r => r.daily === day).sort((a, b) => b.score - a.score)[0];
   show(
     typeof said === 'string' && h('p', {}, said),
@@ -118,7 +118,7 @@ function begin(o) {
 let quiet = 0; panel.addEventListener('click', e => { if (performance.now() < quiet) { e.stopPropagation(); e.preventDefault(); } }, true);
 const comeUp = () => { quiet = performance.now() + (g.pend[0] && g.pend[0].id === 'death' ? 600 : 350); place(); }, twice = () => performance.now() - shownAt < 260;
 function place() { // whichever screen the game is at
-  clearTimeout(timer); if (g.over && !g.pend.some(p => p.id === 'death')) return ending(); // everyone gets a board before the end is told
+  clearTimeout(timer); if (!g.pend.length) camping = null; if (g.over && !g.pend.some(p => p.id === 'death')) return ending(); // everyone gets a board before the end is told
   if (g.pend.length) return event(); if (g.leg) return trailScreen(); return stopScreen();
 }
 function stopScreen() {
@@ -201,10 +201,11 @@ function event() {
 const board = (n, e) => h('div.board', {}, h('b', {}, n), h('span', {}, e || 'No words'));
 async function choose(k) {
   if (twice()) return;
-  const d = g.pend[0].d, head = panel.querySelector('h2').textContent, t = G.answer(g, k); if (t && t.play === 'raft') return float(t, d); save();
+  const d = g.pend[0].d, head = panel.querySelector('h2').textContent, was = g.day + g.halt, t = G.answer(g, k); if (g.day + g.halt > was || g.starved) camping = null; if (t && t.play === 'raft') return float(t, d); save();
   if (t) { if (/The river took|parted|current took|went under/.test(t)) sfx.splash(); return note(head, t, next); } next();
 }
-const next = () => { save(); if (g.pend.length || g.over || !g.leg) return place(); trailScreen(); play(); };
+// A rest that was interrupted carries on, unless the answer was a rest of its own or there's no food left to rest on.
+const next = () => { save(); if (camping && !g.pend.length && !g.over) return inCamp(); if (g.pend.length || g.over || !g.leg) return place(); trailScreen(); play(); };
 function note(head, text, then) { mode = 'event'; chrome(); show(head && h('h2', {}, head), h('p', { style: 'font-size:20px' }, text), h('div.opts', {}, btn('Go on', then, { go: 1 }))); panel.querySelector('button').focus({ preventScroll: true }); save(); }
 function deathScreen(d) {
   sfx.death(); const grave = g.graves.find(q => q.n === d.who && !q.done) || g.graves[g.graves.length - 1], said = h('span', {}, grave.e || '\u00a0'); // the words are kept as they are typed
@@ -239,7 +240,16 @@ function restScreen() {
   mode = 'event'; chrome(); const back = () => g.leg ? trailScreen() : stopScreen();
   show(h('h2', {}, 'How long will you rest?'), h('p', {}, 'Everyone gets some strength back, and so do the oxen. The food goes down at the same rate.'), partyRow(), stores(), h('div.opts', {}, [1, 3, 6].map(n => btn(plural(n, 'day'), () => rest(n, back))), btn('Never mind', back)));
 }
-function rest(n, back) { mode = 'rest'; chrome(); const line = h('p', {}, ''); let left = n; const p = h('div', {}); show(h('h2', {}, 'In camp'), line, p); const step = () => { if (mode !== 'rest') return; if (!left || g.pend.length || g.over) { save(); return g.pend.length || g.over ? comeUp() : back(); } G.tick(g, { rest: true }); left--; line.textContent = left ? `${plural(left, 'more day')}.` : 'Time to go.'; p.replaceChildren(partyRow(), stores()); sign(); timer = setTimeout(step, 720); }; timer = setTimeout(step, 700); }
+let camping = null; // a rest under way: the days left of it, and the screen to go back to
+function rest(n, back) { camping = { left: n, back }; inCamp(); }
+function breakCamp() { const { back } = camping; camping = null; back(); }
+function inCamp() {
+  if (!camping.left) return breakCamp(); mode = 'rest'; chrome(); const line = h('p', {}, ''), p = h('div', {}), fill = () => { line.textContent = camping.left ? `${plural(camping.left, 'more day')}.` : 'Time to go.'; p.replaceChildren(partyRow(), stores()); sign(); }; show(h('h2', {}, 'In camp'), line, p); fill();
+  const step = () => {
+    if (mode !== 'rest') return; if (g.pend.length || g.over) return comeUp(); // the days left are still there afterwards (see next)
+    if (!camping.left) return breakCamp(); G.tick(g, { rest: true }); camping.left--; save(); fill(); timer = setTimeout(step, 720);
+  }; timer = setTimeout(step, 700);
+}
 function openSheet(head, ...kids) { put(sheet, h('div.top', {}, h('h2', {}, head), h('button', { onclick: closeSheet }, 'Close')), ...kids); sheet.hidden = false; sheet.querySelector('button').focus(); }
 let onClose = null; function closeSheet() { sheet.hidden = true; sheet.replaceChildren(); const f = onClose; onClose = null; if (f) f(); }
 function wagonSheet() {
