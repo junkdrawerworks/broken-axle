@@ -416,6 +416,40 @@ await press('Close', p);
 await p.waitForFunction(d => axle.g.day > d || axle.g.pend.length, read, { timeout: 5000 });
 await p.context().close();
 
+// The same crossing open in two windows. The one left behind doesn't write over the other: it says how far that one has
+// got, and goes on from there. (It hears of it as it happens, so `deaf` is what it's like when it doesn't: a page the
+// phone had put to sleep.)
+p = await another();
+await onTheTrail(p);
+const second = await p.context().newPage(), stillMine = () => keptBy(p, 'save').then(s => JSON.parse(s));
+second.on('pageerror', e => problems.push(e.message));
+const deaf = q => q.addInitScript(() => addEventListener('storage', e => e.stopImmediatePropagation(), true));
+await deaf(second);
+await second.goto(base); await goOn(second);
+await p.evaluate(() => { Object.assign(axle.g, { day: 80 }); axle.save(); });
+await roll(second);
+await second.waitForSelector('text=went on in another window', { timeout: 6000 });
+assert.match(await onScreen(second), /It has got to June 20 there/);
+assert.equal((await stillMine()).day, 80, 'an older window wrote over the crossing');
+await press('Go on from June 20', second);
+await second.waitForFunction(() => axle.g?.day === 80, null, { timeout: 20000 });
+// The first is the older one now, and it hears of the next day in the other as soon as it is saved.
+await second.evaluate(() => { axle.g.day = 81; axle.save(); });
+await p.waitForSelector('text=It has got to June 21 there', { timeout: 6000 });
+await press('Go on from June 21', p);
+await p.waitForFunction(() => axle.g?.day === 81, null, { timeout: 20000 });
+// Nor does it bring back a crossing that has ended, or put it in the record book.
+await p.evaluate(() => { const g = axle.g; g.leg = null; g.at = axle.T.trail.end; axle.G.end(g, true); axle.place(); });
+await second.evaluate(() => { const g = axle.g; g.leg = null; g.at = axle.T.trail.end; axle.G.end(g, true); axle.save(); });
+await second.waitForSelector('text=it has ended there', { timeout: 6000 });
+assert.equal(await rows(p), 1, 'two windows put one crossing in the record book twice');
+await press('Title page', p);
+await second.reload();
+await press('Set out across', second);
+await second.evaluate(() => axle.title());
+assert.equal(await second.locator('#panel button', { hasText: /Go on from|See how/ }).count(), 0, 'a crossing that was left came back');
+await p.context().close();
+
 // Installs as an app.
 const cdp = await ctx.newCDPSession(page);
 await page.goto(base);

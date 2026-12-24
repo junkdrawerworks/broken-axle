@@ -13,7 +13,7 @@ import { guardEdges } from './edge-guard.js';
 
 const $ = s => document.querySelector(s), panel = $('#panel'), scene = $('#scene'), chart = $('#chart'), sheet = $('#sheet');
 const SITE = 'https://broken-axle.junkdrawer.works/', SAVE = 'broken-axle.v1', BOOK = 'broken-axle.record', GRAVES = 'broken-axle.graves', PREFS = 'broken-axle.prefs';
-const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, keep = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window, or full: the game plays on unsaved */ } };
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, keep = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; /* private window, or full: the game plays on unsaved */ } };
 // What's kept, when it is what the game keeps there. Anything else counts as nothing, and stays as it is until something new is saved over it.
 const isMap = o => !!o && typeof o === 'object' && !Array.isArray(o);
 const saved = () => { const s = load(SAVE, null); return isMap(s) && Array.isArray(s.party) && s.party.length && Array.isArray(s.pend) && Number.isInteger(s.seed) && Number.isFinite(s.day + s.doy) ? s : null; };
@@ -33,7 +33,23 @@ const plural = (n, a, b = a + 's') => `${fmtInt(n)} ${n === 1 ? a : b}`;
 let g = null, view = null, mode = 'title', running = false, timer = 0, prefs = load(PREFS, null), incoming = null; if (!isMap(prefs)) prefs = { sound: true }; if (!Array.isArray(prefs.names) || prefs.names.length !== 5) delete prefs.names; setSound(prefs.sound);
 // The crossing under way, or a finished one until it is left, so the page can close on the ending and open on it again.
 // The record book is written with the save that has the ending in it, and only then, so no crossing is in it twice.
-const save = () => { if (!g) return; if (g.over && !g.booked) { g.booked = 1; enter(); } keep(SAVE, g); }, leave = () => { keep(SAVE, null); g = null; };
+const save = () => { if (!g || elsewhere()) return; if (g.over && !g.booked) { g.booked = 1; enter(); } if (keep(SAVE, g)) mine = onDisk(); };
+const leave = () => { if (onDisk() === mine) keep(SAVE, null); g = null; };
+// The same crossing can be open in two windows, and the one left behind mustn't write over the other. `mine` is what this
+// page last read or wrote. Anything else there came from another window: nothing is written, and the screen says so.
+let mine = null; const onDisk = () => { try { return localStorage.getItem(SAVE); } catch { return mine; } };
+function elsewhere() {
+  if (onDisk() === mine) return false;
+  if (!(g.over && g.booked)) setTimeout(wentOn); // whatever is calling finishes first. An ending is left to be read.
+  return true;
+}
+function wentOn() {
+  if (!g || busy) return; const s = saved(), same = s && s.seed === g.seed && s.job === g.job && s.party.every((p, k) => g.party[k] && p.name === g.party[k].name);
+  pause(); onClose = null; closeSheet(); g = camping = null; mode = 'elsewhere'; chrome();
+  show(h('h2', {}, 'Another window'), h('p', {}, !s ? 'This crossing was finished or given up in another window.' : !same ? 'Another crossing was begun in another window, and it has taken this one’s place.' : s.over ? 'This crossing went on in another window, and it has ended there.' : `This crossing went on in another window. It has got to ${G.dateOf(s).text} there.`),
+    h('div.opts', {}, s && btn(s.over ? 'See how it ended' : `Go on from ${G.dateOf(s).text}`, resume, { go: 1 }), btn('Title page', title, { go: !s })));
+}
+addEventListener('storage', e => { if (e.key !== SAVE && e.key !== null) return; if (g) elsewhere(); else if (mode === 'title' && sheet.hidden) title(); });
 
 // ------------------------------------------------------------------ the picture
 const sizeOf = el => ({ w: el.clientWidth, h: el.clientHeight });
@@ -54,7 +70,7 @@ function frame(now) {
     const px = MILE * S, togo = g.leg ? G.toGo(g) : 0, gone = g.leg ? g.leg.gone : 0; const at = g.leg ? (togo < gone ? [T.stops[g.leg.to], w * .27 - togo * px] : [T.stops[g.at], w * .27 + gone * px]) : [T.stops[g.at], w * .27];
     v.stop = at[0]; const want = at[1]; v.stopAt = Math.abs(want - v.stopAt) > w * 1.4 || !g.leg ? want : near(v.stopAt, want, 5); if (v.stopAt < -260 * S) v.stop = null;
     dress(v);
-  } else if (!calm.matches) { v.scroll -= 26 * dt; v.wheel += dt * 2; v.mood = .1 + .03 * Math.sin(T0 * .05); }
+  } else if (!calm.matches && mode !== 'elsewhere') { v.scroll -= 26 * dt; v.wheel += dt * 2; v.mood = .1 + .03 * Math.sin(T0 * .05); }
   draw(context(scene), w, h, v, T0);
 }
 let dressed = '';
@@ -80,7 +96,7 @@ function title(said) {
     h('div.row', { style: 'margin-top:8px' }, h('button', { onclick: record }, 'Record book'), h('button', { onclick: how }, 'How it works')), foot());
 }
 function resume() {
-  const s = saved(); if (!s) return title();
+  const s = saved(); if (!s) return title(); mine = onDisk();
   growing(() => {
     try { if (T.findTrail(s.seed, s.shape).seed !== s.seed) throw new Error('not the country this crossing is in'); g = G.mend(s); view = freshView(G.here(g)); view.scroll = -hash3(g.day, 3) % 5000; place(); }
     catch (e) { console.warn(e); title(`Your crossing from ${G.dateOf(s).text} wouldn’t open. It’s still kept, so try again another day.`); }
@@ -108,7 +124,7 @@ function begin(o) {
   growing(() => {
     const t = T.findTrail(o.seed, o.shape || T.shapeOf(o.seed)), was = boards()[t.seed + t.shape], old = Array.isArray(was) ? was : [];
     g = G.newGame({ ...o, ...t, marks: (o.marks || []).map(m => ({ n: m[0], c: m[1], e: m[2], sent: 1 })).concat(old.map(m => ({ ...m, mine: 1 }))) }); incoming = null; try { if (location.hash) history.replaceState(null, '', location.pathname + location.search); } catch { /* framed */ }
-    view = freshView(G.here(g)); sfx.start(); save(); shop();
+    view = freshView(G.here(g)); sfx.start(); mine = onDisk(); save(); shop();
   });
 }
 
