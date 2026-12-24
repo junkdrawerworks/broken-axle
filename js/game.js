@@ -15,7 +15,7 @@ export const PACES = [['Steady', 1], ['Hard', 1.28], ['Grueling', 1.55]];
 export const RATIONS = [['Filling', 3], ['Meager', 2], ['Bare bones', 1.1]];
 export const PARTS = { wheels: 'wagon wheel', axles: 'wagon axle', tongues: 'wagon tongue' };
 export const PRICES = { oxen: 40, food: .2, clothes: 10, bullets: 2, wheels: 10, axles: 10, tongues: 10, medicine: 18 };
-export const FOOD_MAX = 2000, CARRY = 120;
+export const FOOD_MAX = 2000, OXEN_MAX = 12, CARRY = 120;
 export const AILMENTS = {
   dysentery: { has: 'has dysentery', of: 'dysentery', hurt: 5, days: 9 },
   cholera: { has: 'has cholera', of: 'cholera', hurt: 7.5, days: 7 },
@@ -241,8 +241,11 @@ export function shop(g) {
 export const LOT = { food: 50, bullets: 20, clothes: 1, oxen: 2, medicine: 1, wheels: 1, axles: 1, tongues: 1 };
 export const lotPrice = (w, p) => w === 'food' ? p * 50 : p;
 const priceOf = (g, w) => (shop(g) || {})[w]; // nothing, for what isn't sold here
+// Why no more of something can be bought: 'full' for a wagon or a team that can't take it, 'money', 'none' for what isn't
+// sold here, or nothing at all when it can.
+export function noMore(g, w) { const p = priceOf(g, w); return !p ? 'none' : (w === 'food' && g.food + LOT.food > FOOD_MAX) || (w === 'oxen' && g.oxen + LOT.oxen > OXEN_MAX) ? 'full' : g.money + 1e-6 < lotPrice(w, p) ? 'money' : ''; }
 export function buy(g, w, n = 1) {
-  const p = priceOf(g, w); if (!p) return 0; for (let i = 0; i < n; i++) { const c = lotPrice(w, p); if (g.money + 1e-6 < c || (w === 'food' && g.food + 50 > FOOD_MAX) || (w === 'oxen' && g.oxen >= 12)) return i; g.money = Math.round((g.money - c) * 100) / 100; g[w] += LOT[w]; }
+  for (let i = 0; i < n; i++) { if (noMore(g, w)) return i; g.money = Math.round((g.money - lotPrice(w, priceOf(g, w))) * 100) / 100; g[w] += LOT[w]; }
   return n;
 }
 export function unbuy(g, w, had) { const p = priceOf(g, w); if (!p || g[w] - LOT[w] < had) return false; g[w] -= LOT[w]; g.money = Math.round((g.money + lotPrice(w, p)) * 100) / 100; return true; }

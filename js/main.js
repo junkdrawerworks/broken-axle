@@ -106,7 +106,7 @@ function begin(o) {
   growing(() => {
     const t = T.findTrail(o.seed, o.shape || T.shapeOf(o.seed)), was = boards()[t.seed + t.shape], old = Array.isArray(was) ? was : [];
     g = G.newGame({ ...o, ...t, marks: (o.marks || []).map(m => ({ n: m[0], c: m[1], e: m[2], sent: 1 })).concat(old.map(m => ({ ...m, mine: 1 }))) }); incoming = null; try { if (location.hash) history.replaceState(null, '', location.pathname + location.search); } catch { /* framed */ }
-    view = freshView(G.here(g)); sfx.start(); save(); shop(true);
+    view = freshView(G.here(g)); sfx.start(); save(); shop();
   });
 }
 
@@ -117,22 +117,35 @@ function place() { // whichever screen the game is at
 function stopScreen() {
   pause(); mode = 'stop'; chrome(); const s = T.stops[g.at], sells = G.shop(g), start = G.atStart(g), look1 = s.kind === 'landmark' && !(g.looked || []).includes(g.at);
   show(h('h2', {}, s.name), h('p.dim', { style: 'margin-top:-4px' }, Q.subtitle(s), '.'), h('p', {}, Q.describeStop(g)), partyRow(), stores(),
-    h('div.opts.two', {}, btn(start ? 'Choose a way west' : 'Choose the way on', ways, { go: 1, hint: g.oxen ? '' : 'You need oxen first', off: !g.oxen && !!sells }), look1 && btn('Look around', () => note(s.name, Q.explore(g), place)), sells && btn(start ? 'Outfitter' : 'Buy supplies', () => shop(false), { hint: `$${Math.floor(g.money)} left` }), btn('Ask about the road', talkScreen), btn('Rest here', restScreen, { hint: G.feel(g) < 60 ? 'They could use it' : '' }), !sells && btn('Hunt', huntScreen, { hint: `${plural(g.bullets, 'bullet')}`, off: !g.bullets })));
+    h('div.opts.two', {}, btn(start ? 'Choose a way west' : 'Choose the way on', ways, { go: 1, hint: g.oxen ? '' : 'You need oxen first', off: !g.oxen && !!sells }), look1 && btn('Look around', () => note(s.name, Q.explore(g), place)), sells && btn(start ? 'Outfitter' : 'Buy supplies', shop, { hint: `$${Math.floor(g.money)} left` }), btn('Ask about the road', talkScreen), btn('Rest here', restScreen, { hint: G.feel(g) < 60 ? 'They could use it' : '' }), !sells && btn('Hunt', huntScreen, { hint: `${plural(g.bullets, 'bullet')}`, off: !g.bullets })));
 }
 function talkScreen() { show(h('h2', {}, 'What people say'), h('div.talk', {}, Q.talk(g).map(t => h('p', {}, h('b', {}, t.who[0].toUpperCase() + t.who.slice(1) + ': '), t.t))), h('div.opts', {}, btn('Back', stopScreen, { go: 1 }))); save(); }
 const WARES = { food: ['Food', 'lb'], oxen: ['Oxen', ''], clothes: ['Clothes', ''], bullets: ['Bullets', ''], wheels: ['Spare wheels', ''], axles: ['Spare axles', ''], tongues: ['Spare tongues', ''], medicine: ['Medicine', ''] };
 const EACH = { food: '50 lb', oxen: 'a yoke of two', clothes: 'a set', bullets: 'a box of 20', wheels: 'each', axles: 'each', tongues: 'each', medicine: 'a box' };
-function shop(first) {
-  pause(); mode = 'shop'; chrome(); const p = G.shop(g), had = Object.fromEntries(Object.keys(WARES).map(k => [k, g[k]])), out = {}, purse = h('div.big', {}, ''), body = h('table.shop', {});
+const FULL = { food: `The wagon holds ${fmtInt(G.FOOD_MAX)} lb`, oxen: 'Twelve oxen is the most' };
+function shop() {
+  // Until the party leaves the first stop everything can go back, at what it cost. After that, only what was bought on this visit.
+  pause(); mode = 'shop'; chrome(); const first = G.atStart(g), p = G.shop(g), had = Object.fromEntries(Object.keys(WARES).map(k => [k, first ? 0 : g[k]])), rows = {}, purse = h('div.big', {}, ''), why = h('p.why', { role: 'status' }), body = h('table.shop', {});
   const price = v => '$' + (Number.isInteger(v) ? v : v.toFixed(2)); let repeat = 0;
-  const sync = () => { purse.textContent = `$${g.money.toFixed(2).replace(/\.00$/, '')}`; for (const k in out) out[k].textContent = fmtInt(g[k]); save(); };
-  const step = (k, d) => { d > 0 ? G.buy(g, k) : G.unbuy(g, k, had[k]); sync(); };
-  const hold = (k, d) => ({ onclick: e => { if (e.detail === 0) step(k, d); }, onpointerdown: () => { step(k, d); clearInterval(repeat); let n = 0; repeat = setInterval(() => { if (++n > 3) step(k, d); }, 90); }, onpointerup: () => clearInterval(repeat), onpointerleave: () => clearInterval(repeat), onpointercancel: () => clearInterval(repeat) });
-  for (const k of Object.keys(WARES)) { if (!(k in p)) continue; out[k] = h('output', {}, ''); body.append(h('tr', {}, h('td', {}, h('b', {}, WARES[k][0]), h('span', {}, `${price(Math.round(G.lotPrice(k, p[k]) * 100) / 100)}, ${EACH[k]}`)), h('td', {}, h('span.step', {}, h('button', { 'aria-label': `Less ${WARES[k][0].toLowerCase()}`, ...hold(k, -1) }, '−'), out[k], h('button', { 'aria-label': `More ${WARES[k][0].toLowerCase()}`, ...hold(k, 1) }, '+'))))); }
-  const usual = () => { G.packUsual(g); sync(); sfx.coin(); };
+  const fewer = k => g[k] - G.LOT[k] >= had[k], dim = (b, off) => b.setAttribute('aria-disabled', String(off));
+  const sync = () => { purse.textContent = `$${g.money.toFixed(2).replace(/\.00$/, '')}`; for (const k in rows) { rows[k].n.textContent = fmtInt(g[k]); dim(rows[k].less, !fewer(k)); dim(rows[k].more, !!G.noMore(g, k)); } save(); };
+  // One lot more or less, or the reason it can't be.
+  const step = (k, d) => {
+    const no = d > 0 ? { full: FULL[k], money: 'Not enough money' }[G.noMore(g, k)] : fewer(k) ? '' : g[k] ? 'They won’t buy yours' : 'You have none';
+    why.textContent = no || ''; if (no) return false; d > 0 ? G.buy(g, k) : G.unbuy(g, k, had[k]); sync(); return true;
+  };
+  // A tap is one lot; holding still goes on buying until you let go. Nothing happens as the finger goes down, since it may be there to scroll.
+  const still = () => clearInterval(repeat), stepper = (k, d) => {
+    let held = false, at = null; const more = () => { if (!body.isConnected || !step(k, d)) still(); };
+    return h('button', { 'aria-label': `${d > 0 ? 'More' : 'Less'} ${WARES[k][0].toLowerCase()}`, onclick: e => { if (held && e.detail) held = false; else step(k, d); },
+      onpointerdown: e => { still(); held = false; at = [e.clientX, e.clientY]; if (!e.button) repeat = setTimeout(() => { held = true; more(); repeat = setInterval(more, 90); }, 350); },
+      onpointermove: e => { if (at && Math.hypot(e.clientX - at[0], e.clientY - at[1]) > 8) still(); }, onpointerup: still, onpointerleave: still, onpointercancel: still }, d > 0 ? '+' : '−');
+  };
+  for (const k of Object.keys(WARES)) { if (!(k in p)) continue; const r = rows[k] = { n: h('output', {}, ''), less: stepper(k, -1), more: stepper(k, 1) }; body.append(h('tr', {}, h('td', {}, h('b', {}, WARES[k][0]), h('span', {}, `${price(Math.round(G.lotPrice(k, p[k]) * 100) / 100)}, ${EACH[k]}`)), h('td', {}, h('span.step', {}, r.less, r.n, r.more)))); }
+  const usual = () => { G.packUsual(g); why.textContent = ''; sync(); sfx.coin(); };
   const missing = Object.keys(WARES).filter(k => !(k in p)).map(k => WARES[k][0].toLowerCase());
-  show(h('h2', {}, first ? 'The outfitter' : 'Supplies'), first ? h('p', {}, `“${fmtInt(T.trail.miles)} miles to ${T.stops[T.trail.end].name}? Six oxen, a thousand pounds of food and a set of clothes each. And an axle. Everyone laughs about the axle.”`) : h('p', {}, missing.length ? `They’re out of ${G.list(missing)}.` : 'They have everything, at a price.'), first && h('div.opts', { style: 'margin:0 auto 10px' }, btn('Pack me the usual', usual, { hint: 'You can change it after' })), body,
-    h('div.purse', {}, purse, btn(first ? 'Load the wagon' : 'Done', () => { clearInterval(repeat); if (first && g.oxen < 2) return note('No oxen', 'The outfitter looks at your wagon, and then at the place in front of it where the oxen go.', () => shop(true)); stopScreen(); }, { go: 1 }))); sync();
+  show(h('h2', {}, first ? 'The outfitter' : 'Supplies'), first ? h('p', {}, `“${fmtInt(T.trail.miles)} miles to ${T.stops[T.trail.end].name}? Six oxen, a thousand pounds of food and a set of clothes each. And an axle. Everyone laughs about the axle.”`) : h('p', {}, missing.length ? `They’re out of ${G.list(missing)}.` : 'They have everything, at a price.'), first && g.oxen < 2 && h('div.opts', { style: 'margin:0 auto 10px' }, btn('Pack me the usual', usual, { hint: 'You can change it after' })), body,
+    h('div.purse', {}, purse, why, btn(first ? 'Load the wagon' : 'Done', () => { still(); if (first && g.oxen < 2) return note('No oxen', 'The outfitter looks at your wagon, and then at the place in front of it where the oxen go. Put something back if you need the money.', shop); stopScreen(); }, { go: 1 }))); sync();
 }
 function ways() {
   mode = 'ways'; chrome(); const w = G.waysOn(g.at, g.been); let sel = w.length === 1 ? 0 : -1; const list = h('div.opts.ways', {}), go = h('div.opts', {});

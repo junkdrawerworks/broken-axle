@@ -232,6 +232,54 @@ await press('Outfitter', p);
 assert.match(await p.textContent('.purse .big'), /^\$[1-9]/);
 await p.context().close();
 
+// The outfitter's buttons on a phone. A swipe that starts on one scrolls the list and buys nothing, a tap buys one lot,
+// and holding still goes on buying.
+p = await another();
+await begin(p, 77, 'farmer');
+const finger = await p.context().newCDPSession(p), touch = (type, x, y) => finger.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+const middle = async name => { const b = await p.locator(`button[aria-label="${name}"]`).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+const inShop = () => p.evaluate(() => ({ money: axle.g.money, food: axle.g.food, oxen: axle.g.oxen, clothes: axle.g.clothes, scroll: document.querySelector('#panel').scrollTop }));
+let [x, y] = await middle('More clothes');
+await touch('touchStart', x, y); for (let k = 1; k <= 8; k++) { await touch('touchMove', x, y - k * 15); await p.waitForTimeout(16); } await touch('touchEnd');
+await p.waitForTimeout(300);
+let shopped = await inShop();
+assert.ok(shopped.scroll > 60, 'a swipe from a + did not scroll the shop');
+assert.deepEqual([shopped.money, shopped.clothes], [500, 0], 'a swipe that started on a + bought something');
+await p.touchscreen.tap(...await middle('More clothes'));
+assert.equal((await inShop()).clothes, 1, 'a tap on + should buy one');
+[x, y] = await middle('More clothes');
+await touch('touchStart', x, y); await p.waitForTimeout(1000); await touch('touchEnd'); await p.waitForTimeout(300);
+shopped = await inShop();
+assert.ok(shopped.clothes >= 4, `holding + for a second bought ${shopped.clothes - 1}`);
+await p.waitForTimeout(400);
+assert.equal((await inShop()).clothes, shopped.clothes, 'it went on buying after the finger was gone');
+// A button that can't do anything is dimmed and says why.
+const dimmed = async name => { const b = p.locator(`button[aria-label="${name}"]`); await b.click({ force: true }); assert.equal(await b.getAttribute('aria-disabled'), 'true', `${name} should be dimmed`); return p.textContent('.why'); };
+for (let k = 0; k < 40 - shopped.food / 50; k++) await p.locator('button[aria-label="More food"]').click();
+assert.equal(await dimmed('More food'), 'The wagon holds 2,000 lb');
+for (let k = 0; k < 3 && (await inShop()).money >= 40; k++) await p.locator('button[aria-label="More medicine"]').click();
+assert.equal(await dimmed('More oxen'), 'Not enough money');
+assert.equal(await dimmed('Less oxen'), 'You have none');
+// Spending it all before buying oxen isn't the end: the outfitter takes things back until the party leaves.
+await press('Load the wagon', p);
+await press('Go on', p);
+await p.locator('button[aria-label="Less food"]').click();
+assert.equal((await inShop()).food, 1950, 'the outfitter would not take the food back');
+assert.equal(await p.getAttribute('button[aria-label="More food"]', 'aria-disabled'), 'false');
+for (let k = 0; k < 4; k++) await p.locator('button[aria-label="Less food"]').click();
+await p.locator('button[aria-label="More oxen"]').click();
+await press('Load the wagon', p);
+await press('Outfitter', p);
+assert.match(await onScreen(p), /The outfitter/);
+await p.locator('button[aria-label="Less oxen"]').click();
+assert.equal((await inShop()).oxen, 0, 'the outfitter would not take the oxen back once the wagon was loaded');
+// Closing the page in the outfitter's comes back to a shop that can still pack the usual.
+await p.reload();
+await goOn(p);
+await press('Outfitter', p);
+assert.equal(await p.locator('text=Pack me the usual').count(), 1);
+await p.context().close();
+
 // Installs as an app.
 const cdp = await ctx.newCDPSession(page);
 await page.goto(base);
