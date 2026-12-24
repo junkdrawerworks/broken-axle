@@ -6,9 +6,11 @@ export function raft({ canvas, view, depth, sfx, hud, size }) {
     const c = canvas.getContext('2d'), I = inkFor({ ...view, dark: 0 }), hard = Math.min(1, (depth - 2) / 5), LEN = 15 + hard * 5;
     let t = 0, last = performance.now(), y = .5, vy = 0, aim = .5, hits = 0, shake = 0, safe = 0, over = false, next = .4; const junk = [], wake = [], held = new Set();
     const move = e => { if (e.type === 'pointermove' && !e.buttons && e.pointerType !== 'mouse') return; const r = canvas.getBoundingClientRect(); aim = Math.max(.08, Math.min(.92, (e.clientY - r.top) / r.height)); e.preventDefault(); };
-    const key = e => { const d = { ArrowUp: -1, w: -1, ArrowDown: 1, s: 1 }[e.key]; if (d) { e.type === 'keydown' ? held.add(d) : held.delete(d); e.preventDefault(); } };
-    canvas.addEventListener('pointerdown', move); canvas.addEventListener('pointermove', move); addEventListener('keydown', key); addEventListener('keyup', key);
-    const end = () => { over = true; canvas.removeEventListener('pointerdown', move); canvas.removeEventListener('pointermove', move); removeEventListener('keydown', key); removeEventListener('keyup', key); setTimeout(() => done({ hits }), 650); };
+    // A key moves where the wagon is making for, which it trails behind. Let go, it makes for a little way on from where it is.
+    const letGo = d => { if (d ? held.delete(d) : held.size) aim = Math.max(.08, Math.min(.92, y + vy * .12)); if (!d) held.clear(); }, away = () => letGo();
+    const key = e => { const d = { arrowup: -1, w: -1, arrowdown: 1, s: 1 }[e.key?.toLowerCase()]; if (d) { e.type === 'keydown' ? held.add(d) : letGo(d); e.preventDefault(); } };
+    canvas.addEventListener('pointerdown', move); canvas.addEventListener('pointermove', move); addEventListener('keydown', key); addEventListener('keyup', key); addEventListener('blur', away); document.addEventListener('visibilitychange', away); // a key let go in another window is never heard of
+    const end = () => { over = true; canvas.removeEventListener('pointerdown', move); canvas.removeEventListener('pointermove', move); removeEventListener('keydown', key); removeEventListener('keyup', key); removeEventListener('blur', away); document.removeEventListener('visibilitychange', away); setTimeout(() => done({ hits }), 650); };
     const w1 = mixCss(I.raw.top, '#2f7f92', .45), w2 = mixCss(I.raw.top, I.raw.hor, .32), w3 = mixCss(I.raw.top, I.raw.ink, .38);
     (function frame(now) {
       const dt = Math.min(.05, (now - last) / 1000); last = now; t += dt; const { w, h } = size(), S = Math.min(w / 560, h / 330), go = Math.min(1, t / LEN), rx = w * .7, speed = (74 + hard * 40) * S;

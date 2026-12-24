@@ -14,7 +14,7 @@ const canvas = () => ({ ...listeners(), getContext: () => pen, getBoundingClient
 const sfx = new Proxy({}, { get: (_, k) => () => { heard.push(k); } }), size = () => ({ w: W, h: H });
 // Goes on for so many seconds, a sixtieth at a time.
 const run = async s => { for (const end = clock + s * 1000; clock < end;) { clock += 1000 / 60; const now = frames; frames = []; for (const f of now) f(clock); const due = timers.filter(t => t[0] <= clock); timers = timers.filter(t => t[0] > clock); for (const t of due) t[1](); await null; } };
-const random = Math.random, { hunt } = await import('../js/hunt.js'), { freshView } = await import('../js/scene.js'), { B } = await import('../js/world.js');
+const random = Math.random, { hunt } = await import('../js/hunt.js'), { raft } = await import('../js/raft.js'), { freshView } = await import('../js/scene.js'), { B } = await import('../js/world.js');
 const view = biome => freshView(0, { biome, relief: .5, rough: .5, high: 900, cold: 8, wet: 500 });
 // A hunt with one animal in it, standing still, and the same trees every time.
 async function hunting(biome, luck = .1) {
@@ -33,5 +33,19 @@ async function hunting(biome, luck = .1) {
     await q.shoot(trunk + aside * S, a.y - 30 * a.b.s * a.sc * S); const at = `a deer ${deep > 34 ? 'in front of' : 'behind'} a tree, shot ${aside ? 'beside' : 'at'} the trunk`;
     assert.equal(q.now.lb, tree ? 0 : a.b.lb, at); assert.equal(words.includes('Tree'), tree, at); assert.ok(heard.includes('thud'), at);
   } }
+
+// A raft with nothing much coming down the river, and how far down the picture it is, from 0 to 1.
+async function afloat(depth = 3, luck = .999) {
+  frames = []; timers = []; heard.length = 0; near.x = W * .7; Math.random = () => luck;
+  const r = { c: canvas(), now: null, res: null, get y() { return near.y / H; } }; raft({ canvas: r.c, view: view(B.GRASS), depth, sfx, size, hud: s => { r.now = s; } }).then(q => { r.res = q; }); await run(.3); return r;
+}
+
+// The raft stays about where it was when the key was let go, instead of sliding on to the bank. A key held when the window
+// loses the focus, or the page is put away, has been let go. Capitals steer too, and nothing is left listening afterwards.
+for (const [key, how, stop] of [['ArrowDown', 'let go', () => send(win, 'keyup', { key: 'ArrowDown' })], ['ArrowUp', 'let go', () => send(win, 'keyup', { key: 'ArrowUp' })], ['S', 'with Caps Lock on', () => send(win, 'keyup', { key: 'S' })], ['w', 'in another window', () => send(win, 'blur')], ['s', 'on another page', () => send(doc, 'visibilitychange')]]) {
+  const r = await afloat(); assert.ok(Math.abs(r.y - .5) < .02); send(win, 'keydown', { key }); await run(.5); const from = r.y; assert.ok(Math.abs(from - .5) > .08, `${key} doesn’t steer`);
+  stop(); for (let k = 0; k < 20; k++) { await run(.1); assert.ok(Math.abs(r.y - from) < .12, `${key} ${how}: the raft went on from ${from.toFixed(2)} to ${r.y.toFixed(2)}`); }
+  while (!r.res) await run(.5); assert.equal([win, doc, r.c].flatMap(q => Object.values(q.on)).reduce((n, q) => n + q.size, 0), 0, 'the raft is still listening');
+}
 Math.random = random;
 console.log('the hunt and the raft: all good');
