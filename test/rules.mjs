@@ -16,7 +16,9 @@ for (const [seed, shape, from, to, miles, count] of KNOWN) {
   assert.ok(seen.has(T.trail.end), `trail ${seed} never gets there`);
   for (let n = 0; n < 10; n++) for (const style of ['sensible', 'careless']) {
     const start = G.newGame({ ...f, names, job: jobs[n % 5], month: 3 + n % 5 }); start.rs = seed * 31 + n * 7919; // the same luck every run
+    const journal = [], keep = start.log.push; start.log.push = function (line) { journal.push(line.join(' ')); return keep.call(this, line); }; // the save keeps only the last of it
     const g = play(start, style); crossings++;
+    for (const q of g.graves) assert.ok(!journal.includes(`${q.day} ${q.n} is well again.`), `${q.n} was well again and died of ${q.cause} on the same day`);
     assert.ok(g.over, 'a crossing that never ended'); if (g.over.there) arrived[style]++;
     for (const k of ['food', 'oxen', 'money', 'bullets', 'clothes', 'wheels', 'axles', 'tongues', 'medicine']) assert.ok(g[k] >= 0 && Number.isFinite(g[k]), `${k} came to ${g[k]}`);
     assert.equal(g.graves.length, g.party.filter(p => !p.alive).length, 'a grave for everyone who died');
@@ -38,7 +40,12 @@ for (const seed of [1000, 225528, ...Array.from({ length: 28 }, (_, k) => 7000 +
 { const g = G.newGame({ ...T.findTrail(1000, 'continent'), names, job: 'banker' }); g.been = [g.at]; g.at = T.stops.findIndex((s, k) => { g.at = k; const p = G.shop(g); return p && !p.oxen; }); g.oxen = 4; const before = JSON.stringify(g);
   assert.equal(G.buy(g, 'oxen'), 0); assert.equal(G.unbuy(g, 'oxen', 0), false); assert.equal(JSON.stringify(g), before, 'buying what is not for sale changed something'); }
 // A crossing whose money was lost count of that way gets back what the usual leaves.
-{ const g = G.packUsual(G.newGame({ ...T.findTrail(225528, 'continent'), names, job: 'farmer' })), left = g.money; g.money = null; assert.equal(G.mend(g).money, left); }
+const f0 = T.findTrail(225528, 'continent');
+{ const g = G.packUsual(G.newGame({ ...f0, names, job: 'farmer' })), left = g.money; g.money = null; assert.equal(G.mend(g).money, left); }
+
+// The board names what killed them: the illness, up to its last day, or hunger once that has been taking more.
+{ const cause = (ail, more) => { const g = G.packUsual(G.newGame({ ...f0, names, job: 'banker' })); Object.assign(g.party[0], { hp: .1, ail, left: 1, bad: 1 }); Object.assign(g, more); G.tick(g, { rest: true }); return g.graves[0].cause; };
+  assert.equal(cause('typhoid', {}), 'typhoid'); assert.equal(cause('arm', { food: 0, starved: 1 }), 'hunger'); assert.equal(cause('snakebite', { food: 0, starved: 1 }), 'hunger'); assert.equal(cause('arm', { food: 0, starved: 0 }), 'a broken arm'); }
 
 // Today's trail deals everybody the same luck: the same choices come out the same.
 const f = T.findTrail(5, 'continent'), day = () => { const g = play(G.newGame({ ...f, names, job: 'doctor', month: 4, daily: '2026-12-24' })); return [g.day, g.over.there, g.over.score.total, g.log.length]; };

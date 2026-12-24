@@ -105,6 +105,7 @@ export function tick(g, { rest = false } = {}) {
 }
 
 const SKY_GO = { clear: 1, cloud: 1, rain: .84, storm: .55, snow: .7, blizzard: .12, fog: .72, dust: .5 };
+const HUNGER = 7; // the strength a day without food takes
 export function pull(g) { return clamp(g.oxen / 4, 0, 1) * (.55 + .45 * g.ox / 100); }
 function roll(g) {
   if (!g.oxen) return 0;
@@ -140,15 +141,16 @@ function oxen(g, still) {
 }
 function bodies(g, still) {
   const n = alive(g).length, sets = n ? g.clothes / n : 0, c = here(g), t = g.sky.t, wet = ['rain', 'storm', 'snow', 'blizzard'].includes(g.sky.kind);
-  let d = .22 + [.5, -.6, -1.7][g.rations] - (g.starved ? 7 : 0) + (still ? 2.6 : [0, -1.2, -2.7][g.pace]);
+  let d = .22 + [.5, -.6, -1.7][g.rations] - (g.starved ? HUNGER : 0) + (still ? 2.6 : [0, -1.2, -2.7][g.pace]);
   const chill = Math.max(0, (7 - t) / 9) * (wet ? 1.35 : 1) * clamp(1.75 - sets * .8, .15, 1.75); d -= chill * 1.7;
   if (t > 32) d -= (t - 32) * .28;
   if (g.sky.kind === 'storm' || g.sky.kind === 'blizzard') d -= .8;
   for (const p of alive(g)) {
-    let q = d + (rnd(g) - .5) * 1.4;
-    if (p.ail) { q -= AILMENTS[p.ail].hurt * p.bad * (g.job === 'doctor' ? .5 : 1) * (still ? .72 : 1) * (p.dosed ? .6 : 1); if (--p.left <= 0) { say(g, `${p.name} is well again.`); p.ail = null; p.dosed = false; } }
-    p.hp = clamp(p.hp + q, 0, 100);
-    if (p.hp <= 0) die(g, p);
+    const q = d + (rnd(g) - .5) * 1.4, ill = p.ail ? AILMENTS[p.ail].hurt * p.bad * (g.job === 'doctor' ? .5 : 1) * (still ? .72 : 1) * (p.dosed ? .6 : 1) : 0;
+    p.hp = clamp(p.hp + q - ill, 0, 100);
+    // An illness kills up to its last day, and hunger is the cause once it has been taking more than the illness for a while.
+    if (p.hp <= 0) die(g, p, g.starved >= 2 && ill < HUNGER ? 'hunger' : '');
+    else if (p.ail && --p.left <= 0) { say(g, `${p.name} is well again.`); p.ail = null; p.dosed = false; }
   }
   // Who falls ill: more likely run down, badly fed, or in hard country.
   const low = (100 - feel(g)) / 100; let odds = .03 + low * .07 + g.pace * .008 + g.rations * .006 + (chill > .7 ? .02 : 0) + (t > 34 ? .015 : 0);
