@@ -78,6 +78,10 @@ const changes = (b, g) => { // what is different after an answer, but for what d
 };
 const told = (what, n, name, text) => what === 'days' ? TIME[n].test(text) : what === 'weaker' || what === 'better' ? new RegExp(SAID[what].source.replaceAll('NAME', name)).test(text) : SAID[what].test(text);
 const silent = new Set(); let answered = 0;
+// And no choice is a trap: whatever an answer can cost is in its hint, or in its label, before it is tapped. (A river can
+// take anything, so there the hint has only to be there. Oxen getting weaker goes under hard on everyone.)
+const COST = { days: /day/i, food: /food|\d lb|usually works/, money: /\$|money/, bullets: /bullet/, medicine: /box/, oxen: /\box/i, clothes: /clothes/, wheels: /spare/, axles: /spare/, tongues: /spare/, weaker: /[Ee]veryone|[Ss]omebody|tiring|bad night|hurt you|NAME will/, ill: /dysentery|fever/, broken: /break/ }, traps = new Set();
+const warned = (id, o, what, n, name) => !COST[what] || (n < 0) === ['days', 'ill', 'broken'].includes(what) || (id === 'river' ? !!o.hint : new RegExp(COST[what].source.replace('NAME', name), COST[what].flags).test(`${o.label}. ${o.hint || ''}`));
 { const f = T.findTrail(77, 'continent'), g0 = G.newGame({ ...f, names, job: 'banker' }); g0.rs = 5; Object.assign(g0, { oxen: 6, food: 600, clothes: 5, bullets: 60, wheels: 1, axles: 1, tongues: 1, medicine: 2, money: 200, ox: 60 });
   const queue = [g0.at]; let to = -1; while (to < 0) { const k = queue.shift(); for (const l of G.waysOn(k, [])) { if (l.crossings.length && l.miles > 90) { g0.at = k; to = l.to; break; } queue.push(l.to); } }
   G.setOut(g0, to); g0.leg.gone = 5; g0.party.forEach((p, k) => { p.hp = 70 - k; }); const river = G.legOf(g0).crossings[0].k, realm = (await import('../js/world.js')).D.realms.findIndex(Boolean), ILLS = Object.keys(G.AILMENTS);
@@ -89,13 +93,14 @@ const silent = new Set(); let answered = 0;
     const a = G.answers(g); a.opts.forEach((o, k) => {
       if (o.off) return; const h = copy(g); h.rs = s * 104729 + k * 31 + 7; const b = copy(h), n = h.log.length, res = G.answer(h, k); if (typeof res !== 'string') return; answered++;
       const last = h.log.length > n ? h.log.at(-1) : [], text = [res, last[3], h.pend.at(-1)?.d.said, h.pend[0] && G.answers(copy(h)).text].filter(Boolean).join(' '), at = `${a.title}, ${o.label}: “${text}”`;
-      for (const [what, d, name] of changes(b, h)) if (!told(what, d, name, text)) silent.add(`${at} doesn’t say ${name || what} ${d}`);
+      for (const [what, d, name] of changes(b, h)) { if (!told(what, d, name, text)) silent.add(`${at} doesn’t say ${name || what} ${d}`); if (!warned(id, o, what, d, name)) traps.add(`${a.title}, ${o.label} (${o.hint || 'no hint'}): it can cost ${what}`); }
       if (res) assert.deepEqual([last[1], last[2]], [res, a.title], `${at} isn’t in the journal`);
     });
   }
   // The same for what a landmark holds.
   for (const s of new Set(T.stops.filter(s => s.kind === 'landmark').map(s => s.sub))) for (let k = 0; k < 30; k++) { const g = copy(g0); g.rs = k * 7919; g.leg = null; g.at = T.stops.findIndex(q => q.sub === s); const b = copy(g), text = Q.explore(g) + ' ' + (g.log.at(-1)[3] || ''); for (const [what, d, name] of changes(b, g)) if (!told(what, d, name, text)) silent.add(`${s}: “${text}” doesn’t say ${name || what} ${d}`); }
   assert.deepEqual([...silent].slice(0, 9), [], `${silent.size} answers changed something and didn’t say so`);
+  assert.deepEqual([...traps], [], 'a hint doesn’t say what the answer can cost');
 }
 
 // Today's trail deals everybody the same luck: the same choices come out the same.
