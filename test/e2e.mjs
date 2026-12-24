@@ -638,6 +638,23 @@ for (const [what, init] of [['blocked', () => Object.defineProperty(window, 'loc
   await p.context().close();
 }
 
+// A trail opened from a link says at the end how it went against whoever sent it, and still does after a reload. One that
+// nobody sent says nothing about it.
+p = await another();
+await p.goto(base + '#t=' + Buffer.from(JSON.stringify({ s: 77, h: 'inland', g: [], r: [7179, 4, 163] })).toString('base64url')); await p.reload();
+await press('Cross the same trail', p); await press('Farmer', p); await press('To the outfitter', p); await p.waitForSelector('text=The outfitter', { timeout: 20000 });
+const finish = (there, day, more = {}) => p.evaluate(([there, day, more]) => { const { g, G, T } = axle; Object.assign(g, { day, leg: null, pend: [], at: T.trail.end, over: null }); G.end(g, there); if (g.over.score) Object.assign(g.over.score, more); axle.place(); }, [there, day, more]);
+const SENDER = 'Whoever sent you the link to this trail crossed it in 163 days with 4 of 5 left, and scored 7,179. ', LOST = 'Whoever sent you the link to this trail got 95 days along it, and no farther. ', versus = async () => (await onScreen(p)).match(/Whoever.*?\. .*?\./)?.[0];
+await finish(true, 147, { total: 3202 }); assert.equal(await versus(), `${SENDER}You were 16 days quicker and 3,977 points behind.`);
+await p.reload(); await goOn(p); assert.equal(await versus(), `${SENDER}You were 16 days quicker and 3,977 points behind.`, 'a reload forgot who sent the trail');
+for (const [sent, there, day, total, says] of [[[7179, 4, 163], true, 164, 7180, `${SENDER}You were 1 day slower and 1 point ahead.`], [[7179, 4, 163], true, 163, 7179, `${SENDER}You took just as long and scored just the same.`], [[7179, 4, 163], true, 163, 7000, `${SENDER}You took just as long and were 179 points behind.`], [[7179, 4, 163], true, 160, 7179, `${SENDER}You were 3 days quicker and scored just the same.`], [[7179, 4, 163], false, 95, 0, `${SENDER}You got 95 days along it.`],
+  [[0, 0, 95], true, 170, 900, `${LOST}You got all the way.`], [[0, 0, 95], false, 107, 0, `${LOST}You lasted 12 days longer.`], [[0, 0, 95], false, 94, 0, `${LOST}You lasted 1 day less.`], [[0, 0, 95], false, 95, 0, `${LOST}You lasted just as long.`]]) {
+  await p.evaluate(sent => { axle.g.sent = sent; }, sent); await finish(there, day, { total }); assert.equal(await versus(), says); }
+await finish(true, 147); await press('Cross this country again', p); await press('Banker', p); await press('To the outfitter', p); await p.waitForFunction(() => axle.g && axle.mode === 'shop', null, { timeout: 30000 });
+await finish(true, 150); assert.match(await versus(), /^Whoever sent you the link/, 'crossing it again forgot who sent it');
+await press('Title page', p); await begin(p, 77, 'banker'); for (const there of [true, false]) { await finish(there, 150); assert.equal(await versus(), undefined, 'a trail nobody sent said that somebody did'); }
+await p.context().close();
+
 // A result that can't be true is left out of what a link says, and the trail in it still opens.
 for (const r of [[1e300, 1e9, 1e12], [-5, -2, -7], [12.5, 2.5, 100.25]]) {
   p = await another();

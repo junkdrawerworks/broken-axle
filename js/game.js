@@ -43,10 +43,10 @@ export const one = (g, a) => a[Math.floor(rnd(g) * a.length)];
 const LEFT = [['Josiah Tunk', 'He said it was only a stream.'], ['Philippa Rudge', 'She told everyone it was edible.'], ['Old Marsh', 'The ox is fine.'], ['Wilhelmina Catt', 'Never did find the other boot.'], ['Amos Threlkeld', 'Took the cutoff.'], ['Name unknown', 'He had a good hat. We kept it.'], ['Dorothea Vine', 'She was right about the bridge.'], ['Barnaby Stope', '“One more mile.”'], ['Peg Larkin', 'Mended four axles. Not the fifth.'], ['Tobias Quill', 'Dysentery, as he always said it would be.'], ['Hester Boom', 'Could not be told about bears.'], ['Ephraim Gudge', 'He packed the piano himself.']];
 function boards(seed) { const n = trail.cells.length, k0 = hash3(seed, 5, 5) % LEFT.length; return [.12, .31, .5, .67, .86].map((f, k) => { const [name, e] = LEFT[(k0 + k * 5) % LEFT.length]; return { n: name, e, c: trail.cells[Math.floor(n * (f + (hash3(seed, k, 6) % 100) / 1400))] }; }); }
 
-export function newGame({ seed, shape, number = seed, names, job, month = 4, daily = null, marks = [] }) {
+export function newGame({ seed, shape, number = seed, names, job, month = 4, daily = null, marks = [], sent = null }) {
   const doy = [0, 0, 0, 59, 90, 120, 151, 181][month] || 90;
   return {
-    v: 1, seed, shape, number, daily, job, day: 0, doy, rs: hash3(seed, daily ? 7 : (Math.random() * 1e9) | 0, 3) | 0,
+    v: 1, seed, shape, number, daily, sent, job, day: 0, doy, rs: hash3(seed, daily ? 7 : (Math.random() * 1e9) | 0, 3) | 0,
     party: names.map(n => ({ name: n, hp: 100, ail: null, left: 0, alive: true })),
     money: TRADES[job].money, oxen: 0, food: 0, clothes: 0, bullets: 0, wheels: 0, axles: 0, tongues: 0, medicine: 0,
     ox: 100, pace: 0, rations: 0, at: trail.start, been: [], leg: null, halt: 0, odo: 0,
