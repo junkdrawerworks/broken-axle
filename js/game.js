@@ -197,7 +197,7 @@ export function ctx(g) {
   const cell = here(g), o = D.owner[cell], realm = o >= 0 && D.realms[o] ? D.realms[o] : null;
   return { g, cell, b: D.biome[cell], e: elevM(cell), t: g.sky.t, sky: g.sky.kind, realm, tongue: realm ? realm.tongue : 'vale', month: dateOf(g).m, rough: 1 / GOING[D.biome[cell]] };
 }
-export function answers(g) { const p = g.pend[0]; if (!p) return null; const e = EVENTS[p.id], c = ctx(g); return { id: p.id, title: typeof e.title === 'function' ? e.title(c, p.d) : e.title, text: e.text(c, p.d), opts: e.opts ? e.opts(c, p.d).filter(Boolean) : [{ label: 'Go on' }], art: e.art }; }
+export function answers(g) { const p = g.pend[0]; if (!p) return null; const e = EVENTS[p.id], c = ctx(g); return { id: p.id, title: typeof e.title === 'function' ? e.title(c, p.d) : e.title, text: e.text(c, p.d), opts: e.opts ? e.opts(c, p.d).filter(Boolean) : [{ label: 'Go on' }] }; }
 // Answers the event in front. Gives back what came of it, to read, or '' when there's nothing more to say. The line that
 // goes under it is in the journal with it (see tell).
 export function answer(g, k) {
