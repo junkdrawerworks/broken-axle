@@ -352,6 +352,13 @@ await p.evaluate(() => { const { g, G, T } = axle; for (const to of ['Redwick', 
 assert.equal(await p.textContent('#panel .west'), '139 of 1,916 miles west'); assert.ok(Math.abs(parseFloat(await p.evaluate(() => document.querySelector('#panel .way i').style.width)) - 7.25) < .1, 'the bar is not as full as the count');
 await p.evaluate(() => { const { g, G } = axle; g.party.forEach(q => G.die(g, q, 'cholera')); g.graves.forEach(q => { q.done = 1; }); g.pend = []; G.end(g, false); axle.ending(); }); assert.match(await onScreen(p), /The wagon stands 139 miles west of Fernholt, 1,777 short of /);
 await p.context().close();
+// The days a way takes go by the oxen there are, and so does the warning about the food. From four up they all pull the same.
+p = await another(); await begin(p, 77, 'banker'); await outfit(p);
+{ const at = (oxen, food = 1500) => p.evaluate(([oxen, food]) => { const { g } = axle; Object.assign(g, { oxen, food }); axle.place(); [...document.querySelectorAll('#panel button')].find(b => /Choose/.test(b.textContent)).click(); document.querySelector('.ways button').click(); return [document.querySelector('.ways button b').nextSibling.nextSibling.textContent, [...document.querySelectorAll('#panel button')].find(b => /^Set out/.test(b.textContent)).lastChild.textContent, axle.G.waysOn(g.at, g.been)[0].days * 1.4]; }, [oxen, food]);
+  const [four, , n] = await at(4), says = (d, team = '') => four.replace(/about \d+ days/, `about ${Math.round(d)} days${team}`); assert.equal(four, says(n)); assert.ok(n > 5);
+  for (const oxen of [5, 8, 12]) assert.equal((await at(oxen))[0], four, `${oxen} oxen`); assert.equal((await at(3))[0], says(n * 4 / 3, ' with three oxen')); assert.equal((await at(2))[0], says(n * 2, ' with two oxen')); assert.equal((await at(1))[0], says(n * 4, ' with one ox'));
+  await fits('a way with one ox', p); const days = Math.ceil(n * 1.5); assert.equal((await at(4, days * 15))[1], `Food for ${days} days`); assert.equal((await at(2, days * 15))[1], `Only food for ${days} days`); }
+await p.context().close();
 // Two people who die on the day everyone else arrives.
 p = await another(); await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);
 await nearlyThere(p); await p.evaluate(() => { const { g, G } = axle; g.log.length = 0; for (let k = 1; k <= 120; k++) G.say(g, `Entry ${k}.`); }); // a long journal
