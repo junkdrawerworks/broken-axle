@@ -30,7 +30,7 @@ async function hunting(biome, luck = .1) {
 // In the woods a trunk stops a shot at what is behind it, and says so. It doesn't stop a shot at what is in front of it, or
 // one that passes beside it.
 { const S = H / 400, gy = H * .72, trunk = (.08 + .26 + .1 * .12) * W; // the second tree, with luck of .1
-  for (const [deep, aside, tree] of [[60, 0, false], [10, 0, true], [10, 7.5, false]]) {
+  for (const [deep, aside, tree] of [[60, 0, false], [44, 0, false], [10, 0, true], [10, 7.5, false]]) {
     const q = await hunting(B.TFOREST), a = q.beast; assert.equal(a.name, 'deer'); Object.assign(a, { x: trunk, y: gy + deep * S, v: 0 });
     await q.shoot(trunk + aside * S, a.y - 30 * a.b.s * a.sc * S); const at = `a deer ${deep > 34 ? 'in front of' : 'behind'} a tree, shot ${aside ? 'beside' : 'at'} the trunk`;
     assert.equal(q.now.lb, tree ? 0 : a.b.lb, at); assert.equal(words.includes('Tree'), tree, at); assert.ok(heard.includes('thud'), at);
