@@ -209,8 +209,10 @@ const foodDays = () => Math.floor(g.food / Math.max(1, G.dailyFood(g))); // whol
 function stores() { const d = foodDays(); return h('p.stores', {}, h(d < 8 ? 'span.low' : 'span', {}, `Food for ${plural(d, 'day')}`), ' · ', h(g.oxen < 4 ? 'span.low' : 'span', {}, plural(g.oxen, 'ox', 'oxen')), ' · ', h('span', {}, plural(g.bullets, 'bullet')), ' · ', h('span', {}, `$${Math.floor(g.money)}`)); }
 const parts = {};
 function trailScreen() {
+  // Something that has just happened comes first, though its screen is a moment behind.
+  const stopTo = then => () => { pause(); g.pend.length || g.over ? comeUp() : then(); };
   mode = 'trail'; chrome(); parts.top = h('div', {}); parts.main = btn('', () => running ? (pause(), refresh()) : play(), { go: 1 });
-  show(h('div.trail', {}, parts.top, acts(h('div.opts', {}, parts.main), h('div.row', {}, h('button', { onclick: () => { pause(); huntScreen(); } }, 'Hunt'), h('button', { onclick: () => { pause(); restScreen(); } }, 'Rest'), h('button', { onclick: () => { pause(); wagonSheet(); } }, 'Wagon'))))); refresh();
+  show(h('div.trail', {}, parts.top, acts(h('div.opts', {}, parts.main), h('div.row', {}, h('button', { onclick: stopTo(huntScreen) }, 'Hunt'), h('button', { onclick: stopTo(restScreen) }, 'Rest'), h('button', { onclick: stopTo(wagonSheet) }, 'Wagon'))))); refresh();
 }
 // Something in the journal: what it was about, then what happened. Older crossings kept only what happened.
 const told = (text, about, line) => [about && h('b', {}, `${about}. `), text || line];

@@ -396,6 +396,16 @@ const stray = await p.evaluate(async () => {
 });
 assert.deepEqual(stray, ['Bury them and go on', 0, 1], 'a tap as the screen came up, or a double tap, buried somebody');
 await p.context().close();
+// A tap on Hunt, Rest or Wagon in the moment before that screen comes up goes to it. Hunting then used to take no time at all.
+for (const button of ['Hunt', 'Rest', 'Wagon']) {
+  p = await another();
+  await onTheTrail(p);
+  await p.evaluate(() => { Object.assign(axle.g.party[1], { hp: .1, ail: 'cholera', left: 5, bad: 4 }); });
+  await roll(p);
+  await p.evaluate(async button => { while (!axle.g.pend.length) await new Promise(f => setTimeout(f, 5)); [...document.querySelectorAll('#panel button')].find(b => b.textContent === button).click(); }, button);
+  assert.match(await onScreen(p), /^Burl has died of/, `${button} came up over somebody who had just died`); assert.equal(await p.isVisible('#sheet'), false);
+  await p.context().close();
+}
 
 // Resting. A rest that somebody falls ill in carries on afterwards for the days that were left of it, and "Rest three
 // days" at a stop is three days there and then. (quiet() finds luck with nothing else in it for a while.)
