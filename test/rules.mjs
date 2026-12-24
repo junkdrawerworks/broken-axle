@@ -73,7 +73,7 @@ for (const job of jobs) for (const rations of [0, 1, 2]) { const g = Object.assi
 // next to nothing: whatever it changed is in what it says, or in the line under that.
 const { EVENTS } = await import('../js/events.js'), Q = await import('../js/towns.js'), copy = o => JSON.parse(JSON.stringify(o));
 const SAID = { // what counts as saying it, for each thing that can change
-  food: /\d lb\b|pounds/, money: /\$\d/, bullets: /bullet/, medicine: /medicine/, oxen: /\b(an|one|\w+ elderly) ox\b|two oxen/, clothes: /clothes/, wheels: /wheel/, axles: /axle/, tongues: /tongue/,
+  food: /\d lb\b|pounds/, money: /\$\d/, bullets: /bullet/, medicine: /medicine/, oxen: /\b(an|one|\w+ elderly) ox\b|two oxen|took [^.]*\d oxen/, clothes: /clothes/, wheels: /wheel/, axles: /axle/, tongues: /tongue/,
   weaker: /Everyone is weaker|NAME is (weaker|hurt)|NAME drowned/, better: /[Ee]veryone feels better|NAME.* feels? better/, ox: /oxen are (weaker|stronger)|so are the oxen|pulling much better/, map: /map|drew/, ill: /dysentery|fever/, broken: /(wheel|axle|tongue) (broke|is broken)|broke an? (wheel|axle|tongue)/,
 };
 const TIME = ['', /\b(1|a|all|whole) day/i, /\b(2|two) days/i, /\b(3|three) days/, /\b(4|four) days/, /\b(5|five) days/];
@@ -97,12 +97,14 @@ const warned = (id, o, what, n, name) => !COST[what] || (n < 0) === ['days', 'il
   const POOR = { oxen: 1, food: 0, clothes: 0, bullets: 0, wheels: 0, axles: 0, tongues: 0, medicine: 0, money: 0 }, FEW = { ...POOR, oxen: 2, food: 12, bullets: 9, money: 30, clothes: 1 };
   for (const [purse, job] of [[{}, 'banker'], [FEW, 'wheelwright'], [POOR, 'surveyor']]) for (const id in EVENTS) if (!['arrive', 'death'].includes(id)) for (let s = 0; s < 60; s++) {
     const g = Object.assign(copy(g0), purse, { rs: s * 7919 + 13, job, maps: job === 'surveyor' ? 'all' : [], cold: s % 3 * 5.5, wet: s % 5 / 5 });
+    if (id === 'river' && s % 3 === 0) g.leg.shoal = { [river]: 4 }; // deep, and enough to take most of the wagon
     if (id === 'sick') { const p = g.party[s % 5]; G.sicken(g, p, ILLS[s % ILLS.length]); G.push(g, id, { who: p.name, ail: p.ail }); }
     else G.push(g, id, id === 'border' ? { realm } : id === 'grave' ? { m: 0 } : id === 'river' ? { k: river } : EVENTS[id].start?.(G.ctx(g)) || {});
     const a = G.answers(g); a.opts.forEach((o, k) => {
       if (o.off) return; const h = copy(g); h.rs = s * 104729 + k * 31 + 7; const b = copy(h), n = h.log.length, res = G.answer(h, k); if (typeof res !== 'string') return; answered++;
       const last = h.log.length > n ? h.log.at(-1) : [], text = [res, last[3], h.pend.at(-1)?.d.said, h.pend[0] && G.answers(copy(h)).text].filter(Boolean).join(' '), at = `${a.title}, ${o.label}: “${text}”`;
       if (/\b0 (lb|bullets|sets)/.test(text)) silent.add(`${at} is nothing`);
+      for (const n of (last[3] || '').match(/\$\d+|\d+ [a-z]+|\ban? \w+/g) || []) if (res.includes(n)) silent.add(`${at} says ${n} twice`);
       for (const [what, d, name] of changes(b, h)) { if (!told(what, d, name, text)) silent.add(`${at} doesn’t say ${name || what} ${d}`); if (!warned(id, o, what, d, name)) traps.add(`${a.title}, ${o.label} (${o.hint || 'no hint'}): it can cost ${what}`); }
       if (res) assert.deepEqual([last[1], last[2]], [res, a.title], `${at} isn’t in the journal`);
     });

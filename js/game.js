@@ -221,7 +221,7 @@ const THINGS = {
   money: [n => `$${n} spent`, n => `You gained $${n}`, /\$\d/],
   bullets: [n => `${n} ${n > 1 ? 'bullets' : 'bullet'} used`, n => `You gained ${many(n, 'bullet', 'bullets')}`, /bullet/],
   medicine: [n => `${n} ${n > 1 ? 'boxes' : 'box'} of medicine used`, n => `You gained ${many(n, 'box of medicine', 'boxes of medicine')}`, /medicine/],
-  oxen: [n => `You lost ${many(n, 'ox', 'oxen')}`, n => `You gained ${many(n, 'ox', 'oxen')}`, /\b(an|one|\w+ elderly) ox\b|two oxen/],
+  oxen: [n => `You lost ${many(n, 'ox', 'oxen')}`, n => `You gained ${many(n, 'ox', 'oxen')}`, /\b(an|one|\w+ elderly) ox\b|two oxen|\btook [^.]* oxen\b/],
 };
 for (const [k, a, b] of [['clothes', 'set of clothes', 'sets of clothes'], ['wheels', 'wheel', 'wheels'], ['axles', 'axle', 'axles'], ['tongues', 'tongue', 'tongues']]) THINGS[k] = [n => `You lost ${many(n, a, b)}`, n => `You gained ${many(n, a, b)}`, new RegExp(a.split(' ').pop())];
 export function tally(was, g, text = '') {
