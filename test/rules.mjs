@@ -57,6 +57,11 @@ const f0 = T.findTrail(225528, 'continent');
   // A river that was waiting is still there afterwards, and measured again.
   const r = ill('river', 1); r.leg.k = 0; const l = G.legOf(r); if (!l.crossings.length) l.crossings.push({ k: 1, at: 1, cell: l.cells[1], flow: 60, name: 'the River Test' });
   G.push(r, 'river', { k: l.crossings[0].k, said: 'It’s 9.9 feet deep.' }); rest(r); assert.ok(r.day >= 1 && r.halt === 0); assert.equal(r.pend.at(-1).id, 'river'); assert.equal(r.pend.at(-1).d.said, '', 'the river was not measured again'); }
+// Somebody falls ill the day the wagon gets to a river, so both are waiting. "Wait a day" and "Look for a better ford" still
+// take the days they say, and the one who is ill is still asked about, before the river.
+for (const [label, most] of [['Wait a day', 1], ['Look for a better ford', 2]]) for (let k = 0; k < 20; k++) { const g = G.packUsual(G.newGame({ ...f0, names, job: 'banker' })); g.rs = k; G.setOut(g, G.waysOn(g.at, g.been)[0].to); G.sicken(g, g.party[1], 'arm'); const l = G.legOf(g); if (!l.crossings.length) l.crossings.push({ k: 1, at: 1, cell: l.cells[1], flow: 60, name: 'the River Test' });
+  G.push(g, 'river', { k: l.crossings[0].k }); G.push(g, 'sick', { who: 'Burl', ail: 'arm' }); G.answer(g, G.answers(g).opts.findIndex(o => o.label === label));
+  assert.ok(g.day >= 1 && g.day <= most, `“${label}” took ${g.day} days with somebody ill`); assert.deepEqual(g.pend.filter(p => p.id === 'river' || p.d.who === 'Burl').map(p => p.id), ['sick', 'river']); assert.doesNotMatch(g.pend.at(-1).d.said, /no days/); }
 // The screen says how bad an illness is: what it will take in the days it has left, against the health they have.
 { const said = (ail, bad, hp = 100, more = {}) => { const g = Object.assign(G.newGame({ ...f0, names, job: 'banker' }), more); G.sicken(g, g.party[1], ail); Object.assign(g.party[1], { bad, hp }); G.push(g, 'sick', { who: 'Burl', ail }); const a = G.answers(g); return `${a.title}. ${a.text}`; };
   assert.equal(said('cholera', .8), 'Burl is ill. Burl has cholera. It’s a mild case.'); assert.equal(said('cholera', 1.6), 'Burl is ill. Burl has cholera. It’s a bad case, but Burl should live.');

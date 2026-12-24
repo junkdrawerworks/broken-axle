@@ -318,6 +318,10 @@ export function mend(g) {
 // river still to cross, they go by now, with whatever else is waiting put aside until they have. Gives back how many did.
 export function stay(g, n) {
   if (g.leg && !g.pend.some(p => p.id === 'river')) { g.halt += n; return 0; }
+  return pass(g, n);
+}
+// Days that go by now, whatever else is waiting. It is put aside until they have. Gives back how many did.
+export function pass(g, n) {
   const from = g.day, aside = g.pend.map(p => p.id === 'river' ? { ...p, d: { ...p.d, said: '' } } : p); // the river has moved since anyone measured it
   g.pend = []; camp(g, n); if (!g.over) g.pend.push(...aside.filter(p => !moot(g, p)));
   return g.day - from;
