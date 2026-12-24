@@ -50,9 +50,10 @@ export function draw(c, w, h, v, t) {
   if (v.stop && v.stopAt < w * 1.2) buildings(c, w, h, v, I, S, gy);
   ground(c, w, h, v, I, S, gy);
   if (v.river > .01) river(c, w, h, v, I, S, gy, t);
-  if (v.grave > .01) graveBoard(c, w * (v.narrow ? .1 : .2), gy + 34 * S, S * 1.15, I);
+  if (v.grave > .01) { c.globalAlpha = clamp(v.grave, 0, 1); graveBoard(c, w * (v.narrow ? .92 : .2), gy + (v.narrow ? 24 : 34) * S, S * 1.15, I); c.globalAlpha = 1; } // clear of the oxen: behind the wagon on a phone, well ahead of it where there's room
   if (v.wagon) team(c, w, h, v, I, S, gy, t);
-  if (v.camp > .01) fire(c, w * .24, gy + 48 * S, S, I, v.camp, t);
+  if (v.river > .01 && !v.ice) wade(c, w, h, v, I, S, gy);
+  if (v.camp > .01) { const [x, s] = stand(w, h, S); fire(c, x + 168 * s, gy + 60 * S, S, I, v.camp, t); } // behind the wagon, where nobody is standing
   front(c, w, h, v, I, S, gy);
   air(c, w, h, v, I, S, t);
   if (!v.plain) grain(c, w, h);
@@ -199,8 +200,9 @@ function front(c, w, h, v, I, S, gy) {
 }
 
 // ------------------------------------------------------------------ the wagon, its team and its people (facing left, going west)
+const stand = (w, h, S) => w / h < 1.25 ? [w * .5, S * .92] : [w * .52, S * 1.12]; // where the front wheel is, and how big everything is
 function team(c, w, h, v, I, S, gy, t) {
-  const small = w / h < 1.25, s = S * (small ? .92 : 1.12), x = w * (small ? .5 : .52), y = gy + 56 * S, step = v.wheel, bob = v.going ? Math.sin(step * 2) * .8 * s : 0;
+  const [x, s] = stand(w, h, S), y = gy + 56 * S, step = v.wheel, bob = v.going ? Math.sin(step * 2) * .8 * s : 0;
   c.save(); c.translate(x + (v.river ? v.river * w * .16 : 0), y); c.scale(s, s);
   const sh = 'rgba(20,24,30,.2)'; c.fillStyle = sh; blob(c, 32, 1, 72, 5); if (v.oxen) blob(c, -86, 1, 58, 4.5);
   const pairs = Math.min(3, Math.ceil(v.oxen / 2)); // far oxen first, a little up and back
@@ -267,11 +269,18 @@ function buildings(c, w, h, v, I, S, gy) {
     else { c.beginPath(); c.moveTo(x0 - 11 * S, y); c.lineTo(x0 - 7 * S, y - 104 * S); c.lineTo(x0, y - 116 * S); c.lineTo(x0 + 7 * S, y - 104 * S); c.lineTo(x0 + 11 * S, y); c.closePath(); c.fill(); c.fillStyle = shd; c.beginPath(); c.moveTo(x0 + 3 * S, y); c.lineTo(x0 + 2 * S, y - 111 * S); c.lineTo(x0 + 7 * S, y - 104 * S); c.lineTo(x0 + 11 * S, y); c.closePath(); c.fill(); c.fillStyle = shd; c.fillRect(x0 - 20 * S, y - 7 * S, 40 * S, 7 * S); }
   }
 }
+const bank = (c, w, h, v, S, gy) => { const edge = w * (-.1 + .62 * v.river); c.beginPath(); c.moveTo(-9, gy + 7 * S); c.lineTo(edge - 24 * S, gy + 7 * S); c.quadraticCurveTo(edge + 8 * S, gy + 52 * S, edge + 16 * S, h); c.lineTo(-9, h); c.closePath(); return edge; };
+const water = I => css(mix(I.raw.top, [70, 140, 160], .35));
 function river(c, w, h, v, I, S, gy, t) {
-  const edge = w * (-.1 + .62 * v.river), a = css(mix(I.raw.top, [70, 140, 160], .35)), b = css(mix(I.raw.hor, I.raw.top, .35)), d = css(mix(I.raw.top, I.raw.ink, .35));
+  const edge = w * (-.1 + .62 * v.river), a = water(I), b = css(mix(I.raw.hor, I.raw.top, .35)), d = css(mix(I.raw.top, I.raw.ink, .35));
   c.fillStyle = css(mix(I.raw.ground, I.raw.ink, .35)); c.beginPath(); c.moveTo(-9, gy + 4 * S); c.lineTo(edge - 10 * S, gy + 4 * S); c.quadraticCurveTo(edge + 24 * S, gy + 50 * S, edge + 34 * S, h); c.lineTo(-9, h); c.closePath(); c.fill();
-  c.fillStyle = v.ice ? '#dfecef' : a; c.beginPath(); c.moveTo(-9, gy + 7 * S); c.lineTo(edge - 24 * S, gy + 7 * S); c.quadraticCurveTo(edge + 8 * S, gy + 52 * S, edge + 16 * S, h); c.lineTo(-9, h); c.closePath(); c.save(); c.clip(); c.fill();
+  c.fillStyle = v.ice ? '#dfecef' : a; bank(c, w, h, v, S, gy); c.save(); c.clip(); c.fill();
   for (let i = 0; i < 26; i++) { const y = gy + (12 + R(i, 1) * 104) * S, sp = (22 + R(i, 2) * 30) * S, x = ((R(i, 3) * w * 1.2 + (v.ice ? 0 : t * sp)) % (w * 1.2)) - w * .1; c.fillStyle = i % 3 ? b : d; c.globalAlpha = i % 3 ? .75 : .5; lens(c, x, y, (18 + R(i, 4) * 40) * S, 1.9 * S); } c.globalAlpha = 1; c.restore();
+}
+// The water again, over the legs of whoever is standing in it.
+function wade(c, w, h, v, I, S, gy) {
+  c.save(); const edge = bank(c, w, h, v, S, gy); c.clip(); c.globalAlpha = .93; c.fillStyle = water(I); c.fillRect(0, gy + 45 * S, edge + 9, 15 * S);
+  c.globalAlpha = .8; c.fillStyle = css(mix(I.raw.hor, I.raw.top, .35)); for (let i = 0, n = Math.ceil(edge / (21 * S)); i < n; i++) lens(c, edge - (18 + i * 21) * S, gy + (45.5 + i % 3) * S, 13 * S, 1.6 * S); c.restore();
 }
 export function graveBoard(c, x, y, s, I) { c.fillStyle = 'rgba(20,24,30,.22)'; blob(c, x, y, 26 * s, 5 * s); c.fillStyle = css(mix(I.raw.ground, I.raw.ink, .4)); lens(c, x, y + 1 * s, 28 * s, 6 * s); c.fillStyle = I.canvasS; c.beginPath(); c.moveTo(x - 13 * s, y - 2 * s); c.lineTo(x - 13 * s, y - 38 * s); c.quadraticCurveTo(x, y - 52 * s, x + 13 * s, y - 38 * s); c.lineTo(x + 13 * s, y - 2 * s); c.closePath(); c.fill(); c.fillStyle = I.canvas; c.beginPath(); c.moveTo(x - 13 * s, y - 2 * s); c.lineTo(x - 13 * s, y - 38 * s); c.quadraticCurveTo(x - 3 * s, y - 49 * s, x + 6 * s, y - 43 * s); c.lineTo(x + 6 * s, y - 2 * s); c.closePath(); c.fill(); c.fillStyle = I.ink; for (const [a, b] of [[-32, 13], [-26, 9], [-20, 12]]) c.fillRect(x - 9 * s, y + a * s, b * s, 2 * s); }
 function fire(c, x, y, S, I, k, t) {

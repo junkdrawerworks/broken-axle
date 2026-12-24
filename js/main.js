@@ -70,7 +70,7 @@ function frame(now) {
     v.sky = g.sky.kind; v.snow = near(v.snow, g.snow, 1); v.party = G.alive(g).length; v.oxen = g.oxen; v.narrow = w < 600;
     const walking = running && !ev && (g.lastMoved || 0) > .2; vel = near(vel, walking ? g.lastMoved * MILE / (DAY / 1000) : 0, 5); v.going = vel > 4; v.scroll -= vel * dt * (calm.matches ? .3 : 1); v.wheel += vel * dt * .075;
     const camped = mode === 'rest' || (running && g.halt > 0 && g.lastMoved === 0); v.dark = near(v.dark, camped ? 1 : 0, 4); v.camp = near(v.camp, camped ? 1 : 0, 6); v.mood = near(v.mood, .5 + .4 * Math.sin(g.day * .42 + 5), 1.4);
-    v.river = near(v.river, ev && ev.id === 'river' ? 1 : 0, 3.4); v.ice = !!(ev && ev.id === 'river' && G.riverNow(g, G.riverHere(g, ev.d.k)).ice); v.grave = ev && (ev.id === 'grave' || ev.id === 'death') || (g.over && !g.over.there) ? 1 : 0;
+    v.river = near(v.river, ev && ev.id === 'river' ? 1 : 0, 3.4); v.ice = !!(ev && ev.id === 'river' && G.riverNow(g, G.riverHere(g, ev.d.k)).ice); v.grave = near(v.grave, ev && (ev.id === 'grave' || ev.id === 'death') || (g.over && !g.over.there) ? 1 : 0, 5);
     // Where you're going comes up on the left; where you've been drops back to the right.
     const px = MILE * S, togo = g.leg ? G.toGo(g) : 0, gone = g.leg ? g.leg.gone : 0; const at = g.leg ? (togo < gone ? [T.stops[g.leg.to], w * .27 - togo * px] : [T.stops[g.at], w * .27 + gone * px]) : [T.stops[g.at], w * .27];
     v.stop = at[0]; const want = at[1]; v.stopAt = Math.abs(want - v.stopAt) > w * 1.4 || !g.leg ? want : near(v.stopAt, want, 5); if (v.stopAt < -260 * S) v.stop = null;
