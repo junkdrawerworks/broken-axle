@@ -115,6 +115,13 @@ const warned = (id, o, what, n, name) => !COST[what] || (n < 0) === ['days', 'il
   assert.deepEqual([...traps], [], 'a hint doesn’t say what the answer can cost');
 }
 
+// The score lists only what counts for something, one of a thing by its own name, and adds up.
+{
+  const g = G.newGame({ ...T.findTrail(5, 'continent'), names, job: 'doctor', month: 4 }); Object.assign(g, { day: 100, oxen: 1, wheels: 1, axles: 0, tongues: 0, clothes: 1, bullets: 49, food: 24, money: 5 }); g.party.forEach((p, k) => { p.hp = k ? 100 : 5; });
+  const s = G.score(g), said = s.rows.map(r => `${r[0]} ${r[1]}`); assert.deepEqual(said.slice(0, 7), ['4 in good health, 500 each', '1 in very poor health', '1 wagon', '1 ox', '1 spare part', '1 set of clothes', '5 dollars']);
+  assert.ok(s.rows.every(r => r[2] > 0)); assert.equal(s.total, Math.round(s.rows.reduce((t, r) => t + r[2], 0) * s.times));
+}
+
 // Today's trail deals everybody the same luck: the same choices come out the same.
 const f = T.findTrail(5, 'continent'), day = () => { const g = play(G.newGame({ ...f, names, job: 'doctor', month: 4, daily: '2026-12-24' })); return [g.day, g.over.there, g.over.score.total, g.log.length]; };
 assert.deepEqual(day(), day());

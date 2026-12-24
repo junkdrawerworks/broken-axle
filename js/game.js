@@ -329,12 +329,14 @@ export function dose(g, p) { if (g.medicine < 1 || !p.ail || p.dosed) return fal
 
 // ------------------------------------------------------------------ the end
 export function end(g, there) { g.over = { there, day: g.day, date: dateOf(g).text }; g.pend = g.pend.filter(p => p.id === 'death'); if (there) g.over.score = score(g); }
+// What a trail is called: its number, and the day it was everybody's, if it was.
+export const trailName = g => { const [y, m, d] = (g.daily || '').split('-').map(Number); return `Trail ${g.seed}${m ? `, the trail for ${MONTHS[m - 1]} ${d}, ${y}` : ''}`; };
 export function score(g) {
-  const rows = [], a = alive(g), add = (n, what, each, pts) => { if (n > 0) rows.push([n, what, Math.round(pts)]); };
-  for (const w of ['Good', 'Fair', 'Poor', 'Very poor']) { const n = a.filter(p => healthWord(p.hp) === w).length, each = { Good: 500, Fair: 400, Poor: 300, 'Very poor': 200 }[w]; add(n, `in ${w.toLowerCase()} health`, each, n * each); }
-  add(1, 'wagon', 50, 50); add(g.oxen, 'oxen', 4, g.oxen * 4); add(g.wheels + g.axles + g.tongues, 'spare parts', 2, (g.wheels + g.axles + g.tongues) * 2);
-  add(g.clothes, 'sets of clothes', 2, g.clothes * 2); add(g.bullets, 'bullets', 0, Math.floor(g.bullets / 50)); add(Math.round(g.food), 'lb of food', 0, Math.floor(g.food / 25)); add(Math.floor(g.money), 'dollars', 0, Math.floor(g.money / 5));
-  const early = a.length ? Math.max(0, 335 - ((g.doy + g.day) - 0)) : 0; add(early, 'days ahead of December, for the pick of the land', 3, early * 3);
+  const rows = [], a = alive(g), add = (n, one, many, pts) => { if (n > 0 && Math.round(pts) > 0) rows.push([n, n === 1 ? one : many, Math.round(pts)]); }; // nothing that counts for nothing
+  for (const w of ['Good', 'Fair', 'Poor', 'Very poor']) { const n = a.filter(p => healthWord(p.hp) === w).length, each = { Good: 500, Fair: 400, Poor: 300, 'Very poor': 200 }[w]; add(n, `in ${w.toLowerCase()} health`, `in ${w.toLowerCase()} health, ${each} each`, n * each); }
+  add(1, 'wagon', '', 50); add(g.oxen, 'ox', 'oxen', g.oxen * 4); add(g.wheels + g.axles + g.tongues, 'spare part', 'spare parts', (g.wheels + g.axles + g.tongues) * 2);
+  add(g.clothes, 'set of clothes', 'sets of clothes', g.clothes * 2); add(g.bullets, 'bullet', 'bullets', Math.floor(g.bullets / 50)); add(Math.round(g.food), 'lb of food', 'lb of food', Math.floor(g.food / 25)); add(Math.floor(g.money), 'dollar', 'dollars', Math.floor(g.money / 5));
+  const early = a.length ? Math.max(0, 335 - ((g.doy + g.day) - 0)) : 0; add(early, 'day ahead of December, for the pick of the land', 'days ahead of December, for the pick of the land', early * 3);
   const sum = rows.reduce((t, r) => t + r[2], 0); return { rows, sum, times: TRADES[g.job].times, total: Math.round(sum * TRADES[g.job].times) };
 }
 export { waysOn, stops, trail, milesLeft, makeName, realmMid };

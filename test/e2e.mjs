@@ -347,6 +347,14 @@ await roll(p);
 for (const who of ['Burl', 'Clem']) { await p.waitForSelector(`text=${who} has died of cholera`, { timeout: 6000 }); await p.fill('#panel input', `${who} heard the sea`); await p.waitForTimeout(700); await press(/Bury them|Leave the board/, p); } // a death that comes up by itself takes no taps for its first 600 ms
 assert.match(await onScreen(p), /at last.*Left beside the trail: Burl and Clem/s);
 assert.match(await keptBy(p, 'graves'), /Burl heard the sea.*Clem heard the sea/);
+// The score is at the top, with its place in the record book. The same country can be crossed again, with those two boards in it.
+assert.match(await onScreen(p), /at last.*Score [\d,]+.*in the record book, behind .*You reached the western sea.*3 in \w+ health, \d00 each.*Trail 77\./is);
+const same = () => p.evaluate(() => [axle.g.seed, axle.g.shape]), crossed = await same();
+await p.locator('#panel button', { hasText: 'Cross this country again', has: p.locator('text=Your boards are still there') }).click();
+await press('Banker', p); assert.equal(await p.locator('input[aria-label="Trail number"]').count(), 0, 'a trail number was asked for when the country was already chosen');
+await press('To the outfitter', p); await p.waitForFunction(() => axle.g && axle.mode === 'shop', null, { timeout: 30000 });
+assert.deepEqual(await same(), crossed, 'crossing it again went to another country');
+assert.deepEqual(await p.evaluate(() => axle.g.marks.filter(m => m.mine).map(m => m.e)), ['Burl heard the sea', 'Clem heard the sea'], 'your own boards are missing from it');
 await p.context().close();
 // The page closes at the moment of arriving. The ending is still there, with one row in the record book however often it is opened.
 p = await another();
