@@ -444,7 +444,7 @@ const names = p.locator('.names input'), focused = () => p.evaluate(() => [...do
 await names.nth(0).tap(); await p.waitForTimeout(60); await p.keyboard.type('Bess'); await p.keyboard.press('Enter');
 assert.equal(await focused(), 1, 'Enter did not go to the next name'); await p.waitForTimeout(60); await p.keyboard.type('Gil');
 assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.names input')].slice(0, 2).map(i => i.value)), ['Bess', 'Gil'], 'typing did not replace the names');
-await names.nth(4).focus(); await p.keyboard.press('Enter'); assert.equal(await focused(), -1, 'Enter on the last name should put the keyboard away');
+await names.nth(4).evaluate(i => { i.focus(); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); }); await p.waitForTimeout(60); assert.equal(await focused(), -1, 'Enter on the last name should put the keyboard away');
 await onTheTrail(p);
 await p.evaluate(() => { axle.G.die(axle.g, axle.g.party[1], 'typhoid'); axle.pause(); axle.place(); });
 await p.locator('#panel input').tap(); await p.waitForTimeout(300); await p.keyboard.type('Sang flat'); await p.keyboard.press('Enter'); await p.waitForTimeout(100);
