@@ -280,6 +280,70 @@ await press('Outfitter', p);
 assert.equal(await p.locator('text=Pack me the usual').count(), 1);
 await p.context().close();
 
+// Everyone who dies gets a board, the last one too, and the crossing is kept until its ending has been seen and left.
+const outfit = p => p.evaluate(() => Object.assign(axle.g, { rs: 12345, oxen: 8, food: 1500, clothes: 10, bullets: 100, wheels: 2, axles: 2, tongues: 1, medicine: 4 }));
+const onTheTrail = async (p, seed = 77) => { await begin(p, seed, 'banker'); await outfit(p); await p.evaluate(() => { const g = axle.g; axle.G.setOut(g, axle.G.waysOn(g.at, g.been)[0].to); g.marks.forEach(m => { m.found = true; }); axle.save(); axle.place(); }); };
+// A mile short of the far shore, with nothing left in the way.
+const nearlyThere = async p => {
+  await begin(p, 77, 'banker'); await outfit(p);
+  await p.evaluate(() => {
+    const { G, T } = axle, g = axle.g; g.marks.forEach(m => { m.found = true; });
+    for (let l; ;) { const w = G.waysOn(g.at, g.been); l = w.find(l => l.to === T.trail.end) || w[0]; if (l.to !== T.trail.end) { g.been.push(g.at); g.at = l.to; continue; } G.setOut(g, l.to); Object.assign(g.leg, { over: l.crossings.map(c => c.k), paid: l.borders.map(b => b.k), k: l.cells.length - 2, gone: l.miles - 1 }); break; }
+    axle.save(); axle.place();
+  });
+};
+const roll = p => press(/Roll out|^Go on/, p), rows = async p => JSON.parse(await keptBy(p, 'record') || '[]').length;
+p = await another();
+await onTheTrail(p);
+await p.evaluate(() => { const g = axle.g; g.party.slice(1).forEach(q => axle.G.die(g, q, 'hunger')); g.graves.forEach(q => { q.done = 1; }); g.pend = []; g.party[0].hp = .1; g.food = 0; axle.place(); });
+await roll(p);
+await p.waitForSelector('text=Ada has died of', { timeout: 6000 });
+await p.fill('#panel input', 'She saw it first');
+// The page closes with the last board half written, and opens on it again with the words still there.
+await p.reload();
+assert.match(await onScreen(p), /See how it ended.*Nobody arrived, day 1/);
+await goOn(p);
+assert.equal(await p.inputValue('#panel input'), 'She saw it first', 'the words on the board were lost');
+await p.waitForTimeout(300);
+await press('Leave the board', p);
+assert.match(await onScreen(p), /Nobody got there.*She saw it first/s);
+assert.match(await keptBy(p, 'graves'), /"Ada","e":"She saw it first"/, 'the last board was not kept');
+assert.equal(await rows(p), 0);
+await press('Title page', p);
+assert.equal(await p.locator('text=See how it ended').count(), 0, 'a crossing that was left came back');
+await p.context().close();
+// Two people who die on the day everyone else arrives.
+p = await another();
+await nearlyThere(p);
+await p.evaluate(() => { for (const k of [1, 2]) Object.assign(axle.g.party[k], { hp: .1, ail: 'cholera', left: 5, bad: 4 }); });
+await roll(p);
+for (const who of ['Burl', 'Clem']) { await p.waitForSelector(`text=${who} has died of cholera`, { timeout: 6000 }); await p.fill('#panel input', `${who} heard the sea`); await p.waitForTimeout(300); await p.keyboard.press('Enter'); }
+assert.match(await onScreen(p), /at last.*Left beside the trail: Burl and Clem/s);
+assert.match(await keptBy(p, 'graves'), /Burl heard the sea.*Clem heard the sea/);
+await p.context().close();
+// The page closes at the moment of arriving. The ending is still there, with one row in the record book however often it is opened.
+p = await another();
+await nearlyThere(p);
+await roll(p);
+await p.waitForFunction(() => axle.g.over, null, { timeout: 6000, polling: 5 });
+await p.reload();
+assert.equal(await rows(p), 1, 'the record book missed a crossing');
+assert.match(await onScreen(p), /See how it ended.*5 of 5 arrived/);
+await press('Set out across', p);
+await press('Banker', p);
+assert.doesNotMatch(await onScreen(p), /under way/, 'a finished crossing was called one under way');
+await press('Back', p);
+await press('Back', p);
+await goOn(p);
+const score = await p.textContent('.total');
+assert.match(await onScreen(p), /at last/);
+await p.reload();
+await goOn(p);
+assert.deepEqual([await p.textContent('.total'), await rows(p)], [score, 1], 'opening the ending again changed it');
+await press('Set out again', p);
+assert.equal(await keptBy(p, 'save'), null, 'a finished crossing was still kept after setting out again');
+await p.context().close();
+
 // Installs as an app.
 const cdp = await ctx.newCDPSession(page);
 await page.goto(base);

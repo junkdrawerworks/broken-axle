@@ -31,7 +31,9 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)'); let shownAt = 0
 const plural = (n, a, b = a + 's') => `${fmtInt(n)} ${n === 1 ? a : b}`;
 
 let g = null, view = null, mode = 'title', running = false, timer = 0, prefs = load(PREFS, null), incoming = null; if (!isMap(prefs)) prefs = { sound: true }; if (!Array.isArray(prefs.names) || prefs.names.length !== 5) delete prefs.names; setSound(prefs.sound);
-const save = () => keep(SAVE, g && !g.over ? g : null);
+// The crossing under way, or a finished one until it is left, so the page can close on the ending and open on it again.
+// The record book is written with the save that has the ending in it, and only then, so no crossing is in it twice.
+const save = () => { if (!g) return; if (g.over && !g.booked) { g.booked = 1; enter(); } keep(SAVE, g); }, leave = () => { keep(SAVE, null); g = null; };
 
 // ------------------------------------------------------------------ the picture
 const sizeOf = el => ({ w: el.clientWidth, h: el.clientHeight });
@@ -47,7 +49,7 @@ function frame(now) {
     v.sky = g.sky.kind; v.snow = near(v.snow, g.snow, 1); v.party = G.alive(g).length; v.oxen = g.oxen; v.narrow = w < 600;
     const walking = running && !ev && (g.lastMoved || 0) > .2; vel = near(vel, walking ? g.lastMoved * MILE / (DAY / 1000) : 0, 5); v.going = vel > 4; v.scroll -= vel * dt * (calm.matches ? .3 : 1); v.wheel += vel * dt * .075;
     const camped = mode === 'rest' || (running && g.halt > 0 && g.lastMoved === 0); v.dark = near(v.dark, camped ? 1 : 0, 4); v.camp = near(v.camp, camped ? 1 : 0, 6); v.mood = near(v.mood, .5 + .4 * Math.sin(g.day * .42 + 5), 1.4);
-    v.river = near(v.river, ev && ev.id === 'river' ? 1 : 0, 3.4); v.ice = !!(ev && ev.id === 'river' && G.riverNow(g, G.riverHere(g, ev.d.k)).ice); v.grave = ev && (ev.id === 'grave' || ev.id === 'death') ? 1 : 0;
+    v.river = near(v.river, ev && ev.id === 'river' ? 1 : 0, 3.4); v.ice = !!(ev && ev.id === 'river' && G.riverNow(g, G.riverHere(g, ev.d.k)).ice); v.grave = ev && (ev.id === 'grave' || ev.id === 'death') || (g.over && !g.over.there) ? 1 : 0;
     // Where you're going comes up on the left; where you've been drops back to the right.
     const px = MILE * S, togo = g.leg ? G.toGo(g) : 0, gone = g.leg ? g.leg.gone : 0; const at = g.leg ? (togo < gone ? [T.stops[g.leg.to], w * .27 - togo * px] : [T.stops[g.at], w * .27 + gone * px]) : [T.stops[g.at], w * .27];
     v.stop = at[0]; const want = at[1]; v.stopAt = Math.abs(want - v.stopAt) > w * 1.4 || !g.leg ? want : near(v.stopAt, want, 5); if (v.stopAt < -260 * S) v.stop = null;
@@ -66,13 +68,13 @@ const seedOf = day => { const [y, m, d] = day.split('-').map(Number); return has
 const foot = () => h('footer.jd-foot', {}, h('a', { href: 'https://junkdrawer.works/' }, 'Part of junkdrawer.works'), ' · ', h('a', { href: 'https://junkdrawer.works/privacy.html' }, 'Privacy'));
 function title(said) {
   pause(); mode = 'title'; g = null; view = titleView(); dressed = ''; dress(view); chrome();
-  const old = saved(), day = today(), done = book().filter(r => r.daily === day).sort((a, b) => b.score - a.score)[0];
+  const old = saved(), left = old && old.party.filter(p => p.alive).length, day = today(), done = book().filter(r => r.daily === day).sort((a, b) => b.score - a.score)[0];
   show(
     typeof said === 'string' && h('p', {}, said),
     incoming && h('div', {}, h('p', {}, incoming.r ? `Somebody ${incoming.r[1] ? `crossed this trail in ${plural(incoming.r[2], 'day')} with ${incoming.r[1]} of 5 left, and scored ${fmtInt(incoming.r[0])}.` : `got ${plural(incoming.r[2], 'day')} along this trail, and no further.`}${incoming.g.length ? ` They left ${plural(incoming.g.length, 'grave')} beside it.` : ''}` : 'Somebody sent you a trail.'), h('div.opts', {}, btn('Cross the same trail', () => setup({ seed: incoming.s, shape: incoming.h, daily: incoming.d, marks: incoming.g }), { go: 1 }))),
     !incoming && h('p', {}, 'Five people, one wagon, and 2,000 miles of country that isn’t on any map. It’s never the same country twice.'),
     h('div.opts', {},
-      old && btn(`Go on from ${G.dateOf(old).text}`, resume, { go: !incoming, hint: `${plural(old.party.filter(p => p.alive).length, 'traveler')} left, day ${old.day}` }),
+      old && btn(old.over ? 'See how it ended' : `Go on from ${G.dateOf(old).text}`, resume, { go: !incoming, hint: old.over ? `${left ? `${left} of ${old.party.length}` : 'Nobody'} arrived, day ${old.day}` : `${plural(left, 'traveler')} left, day ${old.day}` }),
       btn('Set out across new country', () => setup({}), { go: !old && !incoming }),
       btn('Today’s trail', () => setup({ seed: seedOf(day), daily: day }), { hint: done ? `Your best: ${fmtInt(done.score)}` : 'The same country for everyone' })),
     h('div.row', { style: 'margin-top:8px' }, h('button', { onclick: record }, 'Record book'), h('button', { onclick: how }, 'How it works')), foot());
@@ -97,10 +99,10 @@ function who(o) {
   const prev = prefs.names || five(), ins = prev.map((n, i) => h('input', { type: 'text', value: n, maxLength: 12, 'aria-label': i ? `Traveler ${i + 1}` : 'You', autocomplete: 'off', spellcheck: false })); let month = 4;
   const seg = h('div.seg', {}, [[3, 'March'], [4, 'April'], [5, 'May'], [6, 'June'], [7, 'July']].map(([m, n]) => h('button', { 'aria-pressed': String(m === month), onclick: e => { month = m; for (const b of seg.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); say.textContent = SAY[m]; } }, n)));
   const SAY = { 3: 'Cold and muddy at first, with time to spare before winter.', 4: 'When most people go. High rivers, good grass after.', 5: 'Rivers are dropping. You’ll want to keep moving.', 6: 'Easy going until autumn catches up with you.', 7: 'You’ll meet winter somewhere, probably on a hill.' }, say = h('p.dim', { style: 'margin-top:6px' }, SAY[4]);
-  const num = h('input', { type: 'number', min: 1, max: 9999999, placeholder: 'Any', 'aria-label': 'Trail number' });
+  const under = saved(), num = h('input', { type: 'number', min: 1, max: 9999999, placeholder: 'Any', 'aria-label': 'Trail number' });
   show(h('h2', {}, 'Who’s going?'), h('div.names', {}, ins, h('button', { onclick: () => five().forEach((n, i) => { ins[i].value = n; }) }, 'Other names')), h('h3', {}, 'When will you leave?'), seg, say,
     !o.seed && h('div', {}, h('h3', {}, 'Trail number'), num, h('p.dim.small', { style: 'margin-top:6px' }, 'Leave it empty for new country, or type a number to cross one again.')),
-    saved() && h('p.dim', {}, 'You have a crossing under way. This one will take its place.'), h('div.opts', {}, btn('To the outfitter', () => { const seen = new Set(), names = ins.map((x, i) => { let n = x.value.trim() || prev[i] || NAMES[i]; while (seen.has(n)) n += ' II'.slice(0, 3); seen.add(n); return n; }); prefs.names = names; keep(PREFS, prefs); begin({ ...o, names, month, seed: o.seed || clamp(parseInt(num.value, 10) || 0, 0, 9999999) || (Math.random() * 900000 | 0) + 1000 }); }, { go: 1 })), h('button.link', { onclick: () => setup(o) }, 'Back'));
+    under && !under.over && h('p.dim', {}, 'You have a crossing under way. This one will take its place.'), h('div.opts', {}, btn('To the outfitter', () => { const seen = new Set(), names = ins.map((x, i) => { let n = x.value.trim() || prev[i] || NAMES[i]; while (seen.has(n)) n += ' II'.slice(0, 3); seen.add(n); return n; }); prefs.names = names; keep(PREFS, prefs); begin({ ...o, names, month, seed: o.seed || clamp(parseInt(num.value, 10) || 0, 0, 9999999) || (Math.random() * 900000 | 0) + 1000 }); }, { go: 1 })), h('button.link', { onclick: () => setup(o) }, 'Back'));
 }
 function begin(o) {
   growing(() => {
@@ -112,7 +114,8 @@ function begin(o) {
 
 // ------------------------------------------------------------------ stops
 function place() { // whichever screen the game is at
-  clearTimeout(timer);  if (g.over) return ending(); if (g.pend.length) return event(); if (g.leg) return trailScreen(); return stopScreen();
+  clearTimeout(timer); if (g.over && !g.pend.some(p => p.id === 'death')) return ending(); // everyone gets a board before the end is told
+  if (g.pend.length) return event(); if (g.leg) return trailScreen(); return stopScreen();
 }
 function stopScreen() {
   pause(); mode = 'stop'; chrome(); const s = T.stops[g.at], sells = G.shop(g), start = G.atStart(g), look1 = s.kind === 'landmark' && !(g.looked || []).includes(g.at);
@@ -200,9 +203,12 @@ async function choose(k) {
 const next = () => { save(); if (g.pend.length || g.over || !g.leg) return place(); trailScreen(); play(); };
 function note(head, text, then) { mode = 'event'; chrome(); show(head && h('h2', {}, head), h('p', { style: 'font-size:20px' }, text), h('div.opts', {}, btn('Go on', then, { go: 1 }))); panel.querySelector('button').focus({ preventScroll: true }); save(); }
 function deathScreen(d) {
-  sfx.death(); const grave = g.graves.find(q => q.n === d.who && !q.done) || g.graves[g.graves.length - 1], inp = h('input', { type: 'text', maxLength: 60, placeholder: 'What should the board say?', 'aria-label': 'What should the board say?', autocomplete: 'off' }), said = h('span', {}, '\u00a0'); inp.addEventListener('input', () => { said.textContent = inp.value || '\u00a0'; });
-  show(h('h2', {}, `${d.who} has died of ${d.cause}`), h('div.board', {}, h('b', {}, d.who), said), inp, h('div.opts', {}, btn(G.alive(g).length ? 'Bury them and go on' : 'Leave the board', () => {
-    grave.e = inp.value.trim(); grave.done = 1; const all = boards(), key = g.seed + g.shape; if (!Array.isArray(all[key])) all[key] = []; all[key].push({ n: grave.n, e: grave.e, c: grave.c }); all[key] = all[key].slice(-12); const ks = Object.keys(all); if (ks.length > 40) delete all[ks[0]]; keep(GRAVES, all); g.pend.shift(); next(); }, { go: 1 })));
+  sfx.death(); const grave = g.graves.find(q => q.n === d.who && !q.done) || g.graves[g.graves.length - 1], said = h('span', {}, grave.e || '\u00a0'); // the words are kept as they are typed
+  const inp = h('input', { type: 'text', maxLength: 60, value: grave.e, placeholder: 'What should the board say?', 'aria-label': 'What should the board say?', autocomplete: 'off', enterKeyHint: 'done', oninput: () => { said.textContent = inp.value || '\u00a0'; grave.e = inp.value; save(); }, onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) bury(); } });
+  const bury = () => {
+    grave.e = inp.value.trim(); grave.done = 1; const all = boards(), key = g.seed + g.shape; if (!Array.isArray(all[key])) all[key] = []; all[key].push({ n: grave.n, e: grave.e, c: grave.c }); all[key] = all[key].slice(-12); const ks = Object.keys(all); if (ks.length > 40) delete all[ks[0]]; keep(GRAVES, all); g.pend.shift(); next();
+  };
+  show(h('h2', {}, `${d.who} has died of ${d.cause}`), h('div.board', {}, h('b', {}, d.who), said), inp, h('div.opts', {}, btn(G.alive(g).length ? 'Bury them and go on' : 'Leave the board', bury, { go: 1 })));
 }
 async function minigame(run) { busy = true; chrome(); $('#app').classList.add('playing'); scene.classList.add('play'); $('#hud').hidden = false; context(scene); const size = () => { context(scene); return sizeOf(scene); }; try { return await run(size); } finally { busy = false; $('#app').classList.remove('playing'); scene.classList.remove('play'); $('#hud').hidden = true; chrome(); } }
 async function float(t) {
@@ -250,7 +256,7 @@ function mapSheet() {
   onClose = () => { ears.abort(); if (was && mode === 'trail') play(); };
 }
 function menu() {
-  const was = running; pause(); refresh(); let sure = false; const quit = btn('Give up this crossing', () => { if (!sure) { sure = true; quit.firstChild.textContent = 'Give it up for good? Press again.'; return; } onClose = null; closeSheet(); g = null; keep(SAVE, null); title(); }); const s = btn(prefs.sound ? 'Sound is on' : 'Sound is off', () => { prefs.sound = !prefs.sound; setSound(prefs.sound); keep(PREFS, prefs); s.firstChild.textContent = prefs.sound ? 'Sound is on' : 'Sound is off'; sfx.coin(); });
+  const was = running; pause(); refresh(); let sure = false; const quit = btn('Give up this crossing', () => { if (!sure) { sure = true; quit.firstChild.textContent = 'Give it up for good? Press again.'; return; } onClose = null; closeSheet(); leave(); title(); }); const s = btn(prefs.sound ? 'Sound is on' : 'Sound is off', () => { prefs.sound = !prefs.sound; setSound(prefs.sound); keep(PREFS, prefs); s.firstChild.textContent = prefs.sound ? 'Sound is on' : 'Sound is off'; sfx.coin(); });
   openSheet('Broken Axle', h('div.in', {}, g && h('p', {}, `${world.name}. Trail ${g.seed}${g.daily ? `, the trail for ${g.daily}` : ''}. Your crossing is saved after every day.`), h('div.opts', {}, s, btn('How it works', () => { closeSheet(); how(); }), btn('Leave it here for now', () => { onClose = null; closeSheet(); title(); }), g && !g.over && quit), foot())); onClose = () => { if (was && mode === 'trail') play(); };
 }
 function how() {
@@ -262,12 +268,13 @@ function how() {
 const FAME = [['Cornelius Ape', 7650], ['Prudence Voss', 5920], ['The Harbottle Sisters', 4800], ['Ned Cutler', 3400], ['A Mr. Pell', 1200]];
 function record() { const rows = book().map(r => [r.n, r.score, `${r.to}, ${r.alive} of 5, ${r.days} days`, 1]).concat(FAME).sort((a, b) => b[1] - a[1]).slice(0, 14); openSheet('Record book', h('div.in', {}, h('table', {}, rows.map(r => h('tr', {}, h('td', {}, h(r[3] ? 'b' : 'span', {}, r[0]), r[2] ? h('div.dim.small', {}, r[2]) : ''), h('td', {}, fmtInt(r[1]))))))); }
 const FATES = ['opened a wheelwright’s, and never sold a bad axle.', 'took up farming, and complained about it for forty years.', 'became mayor, by one vote.', 'wrote a book about the crossing. Everyone in it is braver.', 'built a house with no wheels on it whatsoever.', 'kept the oxen.', 'went back for the piano.', 'ran the ferry, and charged a fair price for it.', 'never went anywhere again, happily.', 'taught school, and began every year with the bear.'];
+function enter() { if (!g.over.there) return; const b = book(); b.push({ n: g.party[0].name, score: g.over.score.total, to: T.stops[T.trail.end].name, alive: G.alive(g).length, days: g.day, seed: g.seed, shape: g.shape, daily: g.daily }); b.sort((x, y) => y.score - x.score); keep(BOOK, b.slice(0, 40)); }
 function ending() {
-  pause(); mode = 'end'; chrome(); const o = g.over, start = T.stops[T.trail.start].name, to = T.stops[T.trail.end].name, a = G.alive(g);
-  if (!g.booked) { g.booked = 1; if (o.there) { const b = book(); b.push({ n: g.party[0].name, score: o.score.total, to, alive: a.length, days: g.day, seed: g.seed, shape: g.shape, daily: g.daily }); b.sort((x, y) => y.score - x.score); keep(BOOK, b.slice(0, 40)); sfx.arrive(); } save(); }
+  pause(); mode = 'end'; chrome(); save(); const o = g.over, start = T.stops[T.trail.start].name, to = T.stops[T.trail.end].name, a = G.alive(g);
+  if (o.there) sfx.arrive();
   const link = SITE + '#t=' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ s: g.seed, h: g.shape, d: g.daily || undefined, g: g.graves.map(q => [q.n, q.c, q.e]), r: [o.there ? o.score.total : 0, o.there ? a.length : 0, g.day] })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const send = btn('Send somebody this trail', async () => { const text = o.there ? `I got ${a.length} of 5 from ${start} to ${to} in ${plural(g.day, 'day')}.` : `Nobody made it from ${start} to ${to}. Mind the graves.`; try { if (navigator.share && matchMedia('(pointer: coarse)').matches) return await navigator.share({ title: 'Broken Axle', text, url: link }); await navigator.clipboard.writeText(text + ' ' + link); send.lastChild.textContent = 'Link copied'; } catch (e) { if (e.name === 'AbortError') return; openSheet('The link', h('div.in', {}, h('p', {}, 'Copy this:'), h('input', { type: 'text', value: link, readOnly: true, onfocus: e => e.target.select() }))); } }, { hint: g.graves.length ? 'Your graves go with it' : 'The same country' });
-  const more = h('div.opts.two', {}, btn('See the map', mapSheet), btn('Make a poster', () => posterSheet(start, to)), send, btn('Set out again', () => { g = null; setup({}); }, { go: 1 }), btn('Title page', title));
+  const more = h('div.opts.two', {}, btn('See the map', mapSheet), btn('Make a poster', () => posterSheet(start, to)), send, btn('Set out again', () => { leave(); setup({}); }, { go: 1 }), btn('Title page', () => { leave(); title(); }));
   if (!o.there) return show(h('h2', {}, 'Nobody got there'), h('p', {}, `The wagon stands ${plural(Math.round(g.odo), 'mile')} west of ${start}, ${fmtInt(Math.round(G.milesLeft(G.here(g))))} short of ${to}. Grass is coming up through the floor. Somebody will find it, and look inside.`), g.graves.map(q => h('p', {}, h('b', {}, q.n), `, ${G.dateOf(g, q.day).text}, of ${q.cause}.`, q.e ? h('i', {}, ` “${q.e}”`) : '')), more);
   const s = o.score; show(h('h2', {}, `${to}, at last`), h('p', {}, `You reached the western sea on ${o.date}, after ${plural(g.day, 'day')} and ${fmtInt(Math.round(g.odo))} miles. It looks a good deal like the other one.`), a.map((p, k) => h('p', {}, h('b', {}, p.name), ' ', FATES[(hash3(g.seed, g.day, 2) + k * 3) % FATES.length])), g.graves.length ? h('p', {}, `Left beside the trail: ${G.list(g.graves.map(q => q.n))}.`) : '',
     h('table', { style: 'margin-top:14px' }, s.rows.map(r => h('tr', {}, h('td', {}, `${fmtInt(r[0])} ${r[1]}`), h('td', {}, fmtInt(r[2])))), h('tr', {}, h('td', {}, `For a ${G.TRADES[g.job].label.toLowerCase()}`), h('td', {}, `× ${s.times}`)), h('tr.total', {}, h('td', {}, 'Score'), h('td', {}, fmtInt(s.total)))), more);
