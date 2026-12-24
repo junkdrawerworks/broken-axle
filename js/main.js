@@ -33,9 +33,15 @@ function keepBoards(key, more) {
 function h(tag, props = {}, ...kids) { const [t, ...cls] = tag.split('.'), e = document.createElement(t); if (cls.length) e.className = cls.join(' '); for (const [k, v] of Object.entries(props)) { if (v === undefined || v === null || v === false) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v); } for (const c of kids.flat(9)) if (c || c === 0) e.append(c); return e; }
 const btn = (label, on, { hint, go, off, press } = {}) => h(go ? 'button.go' : 'button', { onclick: on, disabled: !!off, 'aria-pressed': press === undefined ? null : String(press) }, h('span', {}, label), hint && h('small', {}, hint));
 const put = (el, ...kids) => el.replaceChildren(...kids.flat(9).filter(Boolean)), show = (...kids) => {
-  put(panel, kids); panel.scrollTop = 0; shownAt = performance.now(); const head = panel.querySelector('h2'), first = panel.querySelector('p'), line = panel.querySelector('p.line');
-  if (mode !== 'trail') $('#live').textContent = [head, first].filter(Boolean).map(e => e.textContent).join('. ') + (line ? ' ' + line.textContent : '');
+  put(panel, kids); panel.scrollTop = 0; shownAt = performance.now(); const head = panel.querySelector('h2'), board = !panel.querySelector('input') && panel.querySelector('.board');
+  // The focus reads out the heading. What's told is the first thing under it, the board in the grass if there is one, and the line that says what changed.
+  if (mode !== 'trail') tell([panel.querySelector('p'), panel.querySelector('p.line')].map(e => e ? e.textContent : '').join(' ') + (board ? ` On the board: ${[...board.children].map(e => e.textContent).join('. ')}.` : ''));
   focusOn(head); // the heading, not a button: a Space meant for the last screen mustn't answer this one
+};
+// Tells somebody who is listening to the page what they can't see change. It is emptied first, so that the same words twice
+// are still news, and again some seconds later, so that nobody reading on to the end of the page comes to them there.
+let telling = 0, words = ''; const tell = (text, wait = 60) => {
+  const live = $('#live'); clearTimeout(telling); live.textContent = ''; words = text.trim(); if (words) telling = setTimeout(() => { live.textContent = words; telling = setTimeout(() => { live.textContent = ''; }, 8000); }, wait);
 };
 // Gives something the focus where it is, without scrolling to it. A heading can only have it this way, not from Tab.
 const focusOn = e => { if (!e) return; if (!e.matches('a, button, input, canvas')) e.tabIndex = -1; e.focus({ preventScroll: true }); };
@@ -115,7 +121,7 @@ function title(said) {
       old && btn(old.over ? 'See how it ended' : `Go on from ${G.dateOf(old).text}`, resume, { go: !incoming, hint: old.over ? `${left ? `${left} of ${old.party.length}` : 'Nobody'} arrived, day ${old.day}` : `${plural(left, 'traveler')} left, day ${old.day}` }),
       btn('Set out across new country', () => setup({}), { go: !old && !incoming }),
       btn('Today’s trail', () => { const d = today(); setup({ seed: seedOf(d), daily: d }); }, { hint: done ? `Your best: ${fmtInt(done.score)}` : 'The same country for everyone' })),
-    h('div.row.fit', { style: 'margin-top:8px' }, h('button', { onclick: record }, 'Record book'), h('button', { onclick: how }, 'How it works'), soundButton()), foot()); if (again) focusOn($('#name'));
+    h('div.row.fit', { style: 'margin-top:8px' }, h('button', { onclick: record }, 'Record book'), h('button', { onclick: how }, 'How it works'), soundButton()), foot()); if (again) focusOn($('#name')); else tell(''); // as it opens, the page is read from the top
 }
 function resume() {
   const s = saved(); if (!s) return title(); mine = onDisk();
@@ -137,7 +143,7 @@ function who(o) {
   // Tapping a name selects it, so typing puts another in its place, and Enter goes to the next one.
   const prev = prefs.names || five(), ins = prev.map((n, i) => h('input', { type: 'text', value: n, maxLength: 12, 'aria-label': i ? `Traveler ${i + 1}` : 'You', autocomplete: 'off', autocapitalize: 'words', enterKeyHint: i < 4 ? 'next' : 'done', onfocus: e => { const x = e.target; setTimeout(() => { if (document.activeElement === x) x.select(); }); }, onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); i < 4 ? ins[i + 1].focus() : e.target.blur(); } } })); let month = 4;
   for (const x of ins) for (const k of ['autocorrect', 'spellcheck']) x.setAttribute(k, k === 'spellcheck' ? 'false' : 'off'); // no phone should make Dot into Dog
-  const seg = h('div.seg', {}, [[3, 'March'], [4, 'April'], [5, 'May'], [6, 'June'], [7, 'July']].map(([m, n]) => h('button', { 'aria-pressed': String(m === month), onclick: e => { month = m; for (const b of seg.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); say.textContent = SAY[m]; } }, n)));
+  const seg = h('div.seg', {}, [[3, 'March'], [4, 'April'], [5, 'May'], [6, 'June'], [7, 'July']].map(([m, n]) => h('button', { 'aria-pressed': String(m === month), onclick: e => { month = m; for (const b of seg.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); say.textContent = SAY[m]; tell(SAY[m]); } }, n)));
   const SAY = { 3: 'Cold and muddy at first, with time to spare before winter.', 4: 'When most people go. High rivers, good grass after.', 5: 'Rivers are dropping. You’ll want to keep moving.', 6: 'Easy going until autumn catches up with you.', 7: 'You’ll meet winter somewhere, probably on a hill.' }, say = h('p.dim', { style: 'margin-top:6px' }, SAY[4]);
   // Only one crossing is kept, so this one would end it. What would be lost is said first, before there's anything to fill in.
   const under = saved(), lost = under && !under.over && `${under.party[0].name}’s party ${under.day ? `is on day ${under.day}, with ${UPTO5[under.party.filter(p => p.alive).length]} left` : 'hasn’t left yet'}. Going to the outfitter ends that crossing.`;
@@ -145,7 +151,7 @@ function who(o) {
   // A number means the same trail for everybody, so one that isn't a trail's is asked for again, not made into another.
   const asked = () => (!num.value && !num.validity.badInput ? 0 : /^\d+$/.test(num.value) && +num.value >= 1 && +num.value <= 9999999 ? +num.value : -1);
   const set = () => { if (asked() < 0) { bad.textContent = 'A trail number is a whole number from 1 to 9,999,999.'; num.focus(); return; } const seen = new Set(), names = ins.map((x, i) => { let n = x.value.trim() || prev[i] || NAMES[i]; while (seen.has(n)) n += ' II'.slice(0, 3); seen.add(n); return n; }); prefs.names = names; keep(PREFS, prefs); begin({ ...o, names, month, seed: o.seed || asked() || (Math.random() * 900000 | 0) + 1000 }); };
-  show(h('h2', {}, 'Who’s going?'), lost && h('p', {}, lost), h('div.names', {}, ins, h('button', { onclick: () => five().forEach((n, i) => { ins[i].value = n; }) }, 'Other names')), h('p.dim.small', { style: 'margin-top:6px' }, 'The first name goes in the record book.'), h('h3', {}, 'When will you leave?'), seg, say,
+  show(h('h2', {}, 'Who’s going?'), lost && h('p', {}, lost), h('div.names', {}, ins, h('button', { onclick: () => { const n = five(); n.forEach((n, i) => { ins[i].value = n; }); tell(`${G.list(n)}.`); } }, 'Other names')), h('p.dim.small', { style: 'margin-top:6px' }, 'The first name goes in the record book.'), h('h3', {}, 'When will you leave?'), seg, say,
     !o.seed && h('div', {}, h('h3', {}, 'Trail number'), num, bad, h('p.dim.small', { style: 'margin-top:6px' }, 'Leave it empty for new country, or type a number to cross one again.')),
     acts(h('button.link', { onclick: () => setup(o) }, 'Back'), h('div.opts', {}, btn('To the outfitter', set, { go: 1 }))));
 }
@@ -228,9 +234,17 @@ const parts = {};
 function trailScreen() {
   // Something that has just happened comes first, though its screen is a moment behind.
   const stopTo = then => () => { pause(); g.pend.length || g.over ? comeUp() : then(); };
-  mode = 'trail'; chrome(); parts.top = h('div', {}); parts.main = btn('', () => running ? (pause(), refresh()) : play(), { go: 1 });
-  show(h('div.trail', {}, parts.top, acts(h('div.opts', {}, parts.main), h('div.row', {}, h('button', { onclick: stopTo(huntScreen) }, 'Hunt'), h('button', { onclick: stopTo(restScreen) }, 'Rest'), h('button', { onclick: stopTo(wagonSheet) }, 'Wagon'))))); refresh(); focusOn(parts.main);
+  mode = 'trail'; chrome(); parts.top = h('div', {}); parts.main = btn('', stopOrGo, { go: 1 });
+  show(h('div.trail', {}, parts.top, acts(h('div.opts', {}, parts.main), h('div.row', {}, h('button', { onclick: stopTo(huntScreen) }, 'Hunt'), h('button', { onclick: stopTo(restScreen) }, 'Rest'), h('button', { onclick: stopTo(wagonSheet) }, 'Wagon'))))); refresh(); focusOn(parts.main); tell(`On the way to ${T.stops[g.leg.to].name}, ${plural(Math.ceil(G.toGo(g)), 'mile')} to go.`);
 }
+// Pressing Stop tells where they are, how long the food will last and who is in a bad way.
+function stopOrGo() {
+  if (!running) return play(); pause(); refresh();
+  const ill = G.alive(g).map(p => { const is = `in ${G.healthWord(p.hp).toLowerCase()} health`; return p.ail ? `${p.name} ${G.AILMENTS[p.ail].has} and is ${is}.` : p.hp > 48 ? '' : `${p.name} is ${is}.`; });
+  tell([`Stopped, ${G.dateOf(g).text}. ${plural(Math.ceil(G.toGo(g)), 'mile')} to ${T.stops[g.leg.to].name}.`, slow() && `${slow()}.`, `Food for ${plural(foodDays(), 'day')}.`, ...ill].filter(Boolean).join(' '));
+}
+// What the journal has gained since an entry, in the words of it.
+const since = e => g.log.slice(g.log.lastIndexOf(e) + 1).map(q => q[1]).join(' ');
 // Something in the journal: what it was about, then what happened. Older crossings kept only what happened.
 const told = (text, about, line) => [about && h('b', {}, `${about}. `), text || line];
 // All of an entry: the date, that, what it changed and, where somebody died, the words on their board.
@@ -245,9 +259,9 @@ function refresh() {
 function play() { if (running) return; if (g.pend.length || g.over || !g.leg) return place(); if (mode !== 'trail') trailScreen(); running = true; refresh(); timer = setTimeout(day, 380); }
 function pause() { running = false; clearTimeout(timer); }
 function day() {
-  if (!running) return; G.tick(g); save();
+  if (!running) return; const had = g.log[g.log.length - 1]; G.tick(g); save();
   if (g.pend.length || g.over) { pause(); refresh(); timer = setTimeout(comeUp, g.pend[0] && g.pend[0].id === 'arrive' ? 520 : 260); return; }
-  refresh(); timer = setTimeout(day, DAY);
+  refresh(); timer = setTimeout(day, DAY); if (since(had)) tell(since(had)); // news with no screen of its own. The miles aren't news
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && running) { pause(); refresh(); } if (!document.hidden && mode === 'title' && sheet.hidden && drawnOn !== today()) title(); });
 
@@ -299,7 +313,7 @@ function huntScreen() {
   const back = () => g.leg ? trailScreen() : stopScreen(); if (!g.bullets) return note('No bullets', 'You can’t hunt without them. You could throw things, but you’ve seen how that goes.', back); mode = 'event'; chrome();
   const again = g.day - g.lastHunt < 5;
   show(h('h2', {}, 'Hunting'), h('p', {}, `It takes the rest of the day. Tap an animal to shoot, a little ahead of it if it’s running. Bison and bears take two shots. You can carry ${G.CARRY} lb back.`), again && h('p', {}, 'You hunted near here lately, and word has gotten around. There’ll be fewer animals.'), h('div.opts', {}, btn('Go out', async () => {
-    const hud = $('#hud'); let quit = null; const stop = h('button', { onclick: () => quit && quit() }, 'Head back'), a = h('span', {}), b = h('span', {}), c = h('span', {}); hud.replaceChildren(a, b, c, stop); const AIM = 'Tap an animal to shoot. Aim a little ahead of it.', bag = h('p', {}, AIM); show(bag); focusOn(bag);
+    const hud = $('#hud'); let quit = null; const stop = h('button', { onclick: () => quit && quit() }, 'Head back'), a = h('span', {}), b = h('span', {}), c = h('span', {}); hud.replaceChildren(a, b, c, stop); const AIM = 'Tap an animal to shoot. Aim a little ahead of it.', bag = h('p', {}, AIM); show(bag); tell(''); focusOn(bag);
     const r = await minigame(size => hunt({ canvas: scene, view, bullets: g.bullets, scarce: again ? 1 : 0, sfx, size, stop: q => { quit = q; }, hud: s => { if (!busy) return; hud.hidden = false; a.textContent = `${Math.ceil(s.left)} s`; b.textContent = plural(s.bullets, 'bullet'); b.style.opacity = s.reload ? .5 : 1; const full = s.lb >= G.CARRY; c.textContent = full ? `Full: ${G.CARRY} lb` : `${s.lb} of ${G.CARRY} lb`; stop.classList.toggle('go', full);
       const line = s.empty > 3 && !full ? 'Nothing about. Wait, or head back.' : s.lb ? `So far: ${bagged(s.got)}.${full ? ' That’s all you can carry. Anything more is left where it falls.' : ''}` : AIM; if (line !== bag.textContent) bag.textContent = line; } }));
     const was = G.snap(g); g.bullets -= r.shots; g.stats.shots += r.shots; const got = Math.min(G.CARRY, r.lb), before = g.food; G.gain(g, 'food', got); g.stats.hunted += got; g.lastHunt = g.day; G.tick(g, { rest: true });
@@ -311,13 +325,15 @@ function restScreen() {
   show(h('h2', {}, 'How long will you rest?'), h('p', {}, 'The well get some health back, the sick lose less, and the oxen get stronger. The food goes down at the same rate.'), partyRow(), stores(), h('div.opts', {}, [1, 3, 6].map(n => btn(plural(n, 'day'), () => rest(n, back))), btn('Never mind', back)));
 }
 let camping = null; // a rest under way: the days left of it, and the screen to go back to
-function rest(n, back) { camping = { left: n, back }; inCamp(); }
-function breakCamp() { const { back } = camping; camping = null; back(); }
+function rest(n, back) { camping = { left: n, back, days: 0, news: '' }; inCamp(); }
+// The days in camp are told together at the end of them, or when something breaks in, and before whatever the next screen has to tell.
+function campOver(then) { const { days, news } = camping; Object.assign(camping, { days: 0, news: '' }); then(); if (days) tell(`${plural(days, 'day')} in camp. ${news}${words}`); }
+function breakCamp() { campOver(() => { const { back } = camping; camping = null; back(); }); }
 function inCamp() {
   if (!camping.left) return breakCamp(); mode = 'rest'; chrome(); const line = h('p', {}, ''), p = h('div', {}), fill = () => { line.textContent = camping.left ? `${plural(camping.left, 'more day')}.` : 'Time to go.'; p.replaceChildren(partyRow(), stores()); sign(); }; show(h('h2', {}, 'In camp'), line, p); fill();
   const step = () => {
-    if (mode !== 'rest') return; if (g.pend.length || g.over) return comeUp(); // the days left are still there afterwards (see next)
-    if (!camping.left) return breakCamp(); G.tick(g, { rest: true }); camping.left--; save(); fill(); timer = setTimeout(step, 720);
+    if (mode !== 'rest') return; if (g.pend.length || g.over) return campOver(comeUp); // the days left are still there afterwards (see next)
+    if (!camping.left) return breakCamp(); const had = g.log[g.log.length - 1]; G.tick(g, { rest: true }); camping.left--; camping.days++; if (!g.pend.length && since(had)) camping.news += `${since(had)} `; save(); fill(); timer = setTimeout(step, 720);
   }; timer = setTimeout(step, 700);
 }
 // The page behind an open sheet is out of reach, so Tab and a screen reader stay in the sheet.
@@ -344,12 +360,12 @@ function closeSheet() {
   leaveSheet();
 }
 function wagonSheet() {
-  let sick; const box = h('div.in', {}), seg = (names, cur, set) => h('div.seg', {}, names.map((n, k) => h('button', { 'aria-pressed': String(k === cur), onclick: () => { set(k); save(); fill(); focusOn(called(box, n[0])); } }, n[0])));
+  let sick; const box = h('div.in', {}), seg = (names, cur, set) => h('div.seg', {}, names.map((n, k) => h('button', { 'aria-pressed': String(k === cur), onclick: () => { set(k); save(); fill(); const b = called(box, n[0]); focusOn(b); tell(b.parentNode.nextSibling.textContent); } }, n[0])));
   const fill = () => put(box, h('h3', { style: 'margin-top:0' }, 'Pace'), seg(G.PACES, g.pace, k => { g.pace = k; }), h('p.dim', {}, ['Easiest on people and oxen. The usual way to arrive.', 'About a quarter faster. It wears down people and oxen.', 'Three days’ miles in two, while it lasts. People get ill and oxen lie down.'][g.pace]), h('h3', {}, 'Meals'), seg(G.RATIONS, g.rations, k => { g.rations = k; }), h('p.dim', {}, `${Math.round(G.dailyFood(g))} lb a day. ${['Keeps people well.', 'They’ll manage, and mention it.', 'Not for long.'][g.rations]}`),
-    G.alive(g).some(p => p.ail) && h('div', {}, sick = h('h3', {}, 'The sick'), h('div.opts', { style: 'margin-top:4px' }, G.alive(g).filter(p => p.ail).map(p => btn(`Give ${p.name} medicine`, () => { if (G.dose(g, p)) { G.say(g, `Gave ${p.name} medicine.`); sfx.better(); } save(); fill(); focusOn(sick.parentNode.querySelector('button:enabled') || sick); }, { hint: `${G.ailing(g, p)}. ${p.dosed ? 'Already had some' : g.medicine ? `${plural(g.medicine, 'box', 'boxes')} left` : 'No medicine left'}`, off: p.dosed || !g.medicine })))),
+    G.alive(g).some(p => p.ail) && h('div', {}, sick = h('h3', {}, 'The sick'), h('div.opts', { style: 'margin-top:4px' }, G.alive(g).filter(p => p.ail).map(p => btn(`Give ${p.name} medicine`, () => { if (G.dose(g, p)) { G.say(g, `Gave ${p.name} medicine.`); sfx.better(); } save(); fill(); focusOn(sick.parentNode.querySelector('button:enabled') || sick); tell(`Gave ${p.name} medicine.`); }, { hint: `${G.ailing(g, p)}. ${p.dosed ? 'Already had some' : g.medicine ? `${plural(g.medicine, 'box', 'boxes')} left` : 'No medicine left'}`, off: p.dosed || !g.medicine })))),
     h('h3', {}, 'In the wagon'), h('table', {}, [['Food', `${fmtInt(g.food)} lb`], ['Oxen', `${g.oxen}${g.oxen ? `, ${g.ox > 70 ? 'strong' : g.ox > 40 ? 'tired' : 'worn out'}` : ''}`], ['Sets of clothes', g.clothes], ['Bullets', g.bullets], ['Spare wheels', g.wheels], ['Spare axles', g.axles], ['Spare tongues', g.tongues], ['Medicine', plural(g.medicine, 'box', 'boxes')], ['Money', `$${g.money.toFixed(2)}`]].map(([a, b]) => h('tr', {}, h('td', {}, a), h('td', {}, String(b))))),
     h('h3', {}, 'The journal'), g.log.slice(-14).reverse().map(entry));
-  fill(); openSheet('The wagon', box); onClose = () => { if (mode === 'trail') refresh(); else if (mode === 'stop') { const y = panel.scrollTop; stopScreen(); panel.scrollTop = y; focusOn(called(panel, 'Wagon')); } };
+  fill(); openSheet('The wagon', box); onClose = () => { if (mode === 'trail') refresh(); else if (mode === 'stop') { const y = panel.scrollTop; stopScreen(); tell(''); panel.scrollTop = y; focusOn(called(panel, 'Wagon')); } };
 }
 const mapCanvas = h('canvas', { role: 'img' });
 // Terra Incognita grows the same country from the same number, and has something to say about every town in it. It takes
@@ -372,14 +388,14 @@ function journalSheet(start, to) {
 }
 // Puts something on the clipboard, and the button says so. Where the clipboard is shut, it is shown, to copy by hand.
 async function copy(text, b, done, head, shown = text) {
-  try { await navigator.clipboard.writeText(text); b.lastChild.textContent = done; }
+  try { await navigator.clipboard.writeText(text); b.lastChild.textContent = done; tell(`${done}.`); }
   catch { const long = shown.includes('\n'), o = { value: shown, readOnly: true, 'aria-label': head, onfocus: e => e.target.select() }; openSheet(head, h('div.in', {}, h('p', {}, 'Copy this:'), long ? h('textarea', o) : h('input', { type: 'text', ...o }))); }
 }
 // On the title page and in the menu, and the same setting in both.
 const soundButton = () => { const say = () => prefs.sound ? 'Sound is on' : 'Sound is off', b = btn(say(), () => { prefs.sound = !prefs.sound; setSound(prefs.sound); keep(PREFS, prefs); b.firstChild.textContent = say(); sfx.coin(); }); return b; };
 for (const e of ['pointerup', 'keydown']) addEventListener(e, unlock, true);
 function menu() {
-  const was = running; pause(); refresh(); save(); const twiceTo = (label, ask, then) => { let sure = !ask; const b = btn(label, () => { if (!sure) { sure = true; b.firstChild.textContent = ask; return; } onClose = null; closeSheet(); then(); }); return b; };
+  const was = running; pause(); refresh(); save(); const twiceTo = (label, ask, then) => { let sure = !ask; const b = btn(label, () => { if (!sure) { sure = true; b.firstChild.textContent = ask; tell(ask); return; } onClose = null; closeSheet(); then(); }); return b; };
   const quit = twiceTo('Give up this crossing', 'Give it up for good? Press again.', () => { leave(); title(); }), later = twiceTo('Leave it here for now', !kept && 'It isn’t kept, so this ends it. Press again.', title);
   openSheet('Broken Axle', h('div.in', {}, g && h('p', {}, `${world.name}. ${G.trailName(g)}. ${kept ? 'Your crossing is saved after every day.' : UNKEPT}`), h('div.opts', {}, soundButton(), btn('How it works', () => { const then = onClose; onClose = null; closeSheet(); how(); onClose = then; }), later, g && !g.over && quit), foot())); onClose = () => carryOn(was);
 }
@@ -438,7 +454,7 @@ addEventListener('keydown', e => {
   const on = e.target.closest('button'), press = e.key === ' ' || e.key === 'Enter';
   if ((press || /^[1-9]$/.test(e.key)) && !(on && on.closest('.step')) && (e.repeat || performance.now() - Math.max(shownAt, sheetAt) < 260)) { if (press && (on || mode === 'trail')) e.preventDefault(); return; }
   if (busy || !sheet.hidden || (e.key === ' ' && on && on !== parts.main)) return; // Space presses the button it's on
-  if (e.key === ' ' && mode === 'trail') { e.preventDefault(); running ? (pause(), refresh()) : play(); } else if (e.key.toLowerCase() === 'm' && g && mode !== 'title') mapSheet(); else if (/^[1-9]$/.test(e.key) && ['event', 'ways', 'stop', 'title', 'setup'].includes(mode)) { const b = panel.querySelectorAll('.opts button')[+e.key - 1]; if (b && !b.disabled) b.click(); }
+  if (e.key === ' ' && mode === 'trail') { e.preventDefault(); stopOrGo(); } else if (e.key.toLowerCase() === 'm' && g && mode !== 'title') mapSheet(); else if (/^[1-9]$/.test(e.key) && ['event', 'ways', 'stop', 'title', 'setup'].includes(mode)) { const b = panel.querySelectorAll('.opts button')[+e.key - 1]; if (b && !b.disabled) b.click(); }
 });
 function readLink() {
   const t = /[#&]t=([\w-]*)/.exec(location.hash), s = /[#&]seed=(\d+)/.exec(location.hash), sh = /shape=(continent|inland|twin)/.exec(location.hash), whole = (n, a, b) => Number.isInteger(n) && n >= a && n <= b; incoming = null; cut = false;

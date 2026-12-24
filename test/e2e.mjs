@@ -130,7 +130,7 @@ await page.evaluate(() => { const g = axle.g; g.halt = 0; g.party.forEach(p => {
 await page.waitForTimeout(300);
 await press('Travel by night');
 assert.equal(await page.textContent('#panel .line'), '1 day. Everyone is weaker.');
-assert.match(await page.textContent('#live'), /1 day\. Everyone is weaker\.$/, 'the line is not read aloud');
+await page.waitForFunction(() => / 1 day\. Everyone is weaker\.$/.test(document.querySelector('#live').textContent), null, { timeout: 2000 }); // it is told
 assert.deepEqual(await page.evaluate(() => axle.g.log.at(-1).slice(2)), ['No water', '1 day. Everyone is weaker.']);
 // The trail shows the last thing that happened and what it was about, how far west they are, and why when they're slow. An
 // entry from an older crossing has only its day and its words.
@@ -579,6 +579,25 @@ await happened(); await p.locator('#panel .opts button').first().focus(); await 
 await p.waitForTimeout(300); await p.locator('#b-map').focus(); await holdKey('Enter', 20); assert.equal(await p.isVisible('#sheet'), true, 'Enter, held on Map, closed it again'); await p.keyboard.press('Escape');
 await begin(p, 77, 'banker'); const lb = await p.evaluate(() => axle.g.food); await p.locator('button[aria-label="More food"]').focus(); await holdKey('Enter', 6); assert.equal(await p.evaluate(() => axle.g.food), lb + 300); assert.equal(await focus(p), 'More food');
 await p.context().close();
+// By ear. The focus reads out the heading, and what is told is the rest, each thing once: setting out, stopping, the news
+// that has no screen of its own, what came of an answer, the words on a board and the days in camp. Never the daily miles.
+p = await another({}, {}, () => { window.told = []; addEventListener('DOMContentLoaded', () => new MutationObserver(() => { const t = document.querySelector('#live').textContent; if (t) told.push(t); }).observe(document.querySelector('#live'), { childList: true })); });
+const heard = async (ms = 200) => { await p.waitForTimeout(ms); return p.evaluate(() => told.splice(0)); };
+// Finds luck with so many days ahead on the road in which nothing stops the wagon, and so many lines in the journal.
+const uneventful = (days, lines) => p.evaluate(([days, lines]) => { const { g, G } = axle; g.lastEv = 99; for (let rs = 1; rs < 5000; rs++) { const q = structuredClone(g); q.rs = rs; if (!q.leg) G.setOut(q, G.waysOn(q.at, q.been)[0].to); const n = q.log.length; for (let k = 0; k < days; k++) G.tick(q); if (!q.pend.length && q.log.length === n + lines) { g.rs = rs; return; } } throw new Error('no such luck'); }, [days, lines]);
+await begin(p, 77, 'banker'); await outfit(p); await uneventful(6, 0); await p.evaluate(() => axle.place());
+await press('Choose a way', p); await heard(); await press('Set out for', p); await p.waitForFunction(() => axle.g.day >= 5, null, { timeout: 9000 });
+const from = await p.evaluate(() => axle.T.stops[axle.g.leg.to].name); assert.deepEqual(await heard(), [`On the way to ${from}, 107 miles to go.`], 'five quiet days');
+await p.evaluate(() => axle.pause()); await p.waitForFunction(() => !document.querySelector('#live').textContent, null, { timeout: 6000 }); // it doesn't stay at the end of the page
+await p.evaluate(() => { const { g } = axle; axle.play(); Object.assign(g.party[1], { ail: 'dysentery', left: 9, bad: 1, hp: 7 }); g.party[3].hp = 40; g.food = 600; [...document.querySelectorAll('.trail .go')][0].click(); });
+{ const now = await p.evaluate(() => [axle.G.dateOf(axle.g).text, Math.ceil(axle.G.toGo(axle.g))]); assert.deepEqual(await heard(), [`Stopped, ${now[0]}. ${now[1]} miles to ${from}. Food for 40 days. Burl has dysentery and is in very poor health. Dot is in poor health.`]); }
+await p.evaluate(() => { Object.assign(axle.g.party[1], { ail: null, hp: 90 }); Object.assign(axle.g.party[2], { ail: 'arm', left: 1, bad: 0, hp: 90 }); }); await uneventful(2, 1); { const d = await day(p); await roll(p); await p.waitForFunction(d => axle.g.day >= d + 2, d); } assert.deepEqual(await heard(0), ['Clem is well again.'], 'good news on the road');
+await p.evaluate(() => { const { g } = axle; axle.pause(); g.halt = 0; g.party.forEach(q => { q.hp = 60; }); g.pend = [{ id: 'nowater', d: {} }]; axle.place(); }); assert.deepEqual(await heard(), [await p.textContent('#panel p')]);
+await p.waitForTimeout(200); await press('Travel by night', p); { const said = await heard(); assert.equal(said.length, 1); assert.match(said[0], /^You slept under.* 1 day\. Everyone is weaker\.$/); }
+await p.evaluate(() => { const { g } = axle; g.marks.push({ n: 'Moss', e: 'Told us not to go that way', c: 1, sent: 1, found: true }); g.pend = [{ id: 'grave', d: { m: g.marks.length - 1 } }]; axle.place(); }); assert.match((await heard()).join('|'), /^Somebody you know [^|]* On the board: Moss\. Told us not to go that way\.$/);
+await begin(p, 77, 'banker'); await outfit(p); await p.evaluate(() => { const { g, G } = axle; G.setOut(g, G.waysOn(g.at, g.been)[0].to); }); await quiet(p); await p.evaluate(() => { Object.assign(axle.g.party[2], { ail: 'arm', left: 2, bad: 0, hp: 90 }); axle.place(); });
+await press(/^Rest$/, p); await press('3 days', p); await heard(); await rested(p); assert.deepEqual(await heard(), [`3 days in camp. Clem is well again. On the way to ${from}, 107 miles to go.`], 'a rest');
+await p.context().close();
 // Medicine can be given at a stop, from the same sheet as on the trail, and the stop shows it when that closes.
 p = await another();
 await begin(p, 77, 'banker'); await outfit(p);
@@ -746,7 +765,7 @@ await p.context().close();
 // it opens, not dim, and read aloud, whichever trail was chosen.
 p = await another({}, { viewport: { width: 360, height: 640 } }); await onTheTrail(p); const warned = async (how, says) => {
   await p.evaluate(() => { axle.pause(); axle.save(); axle.title(); }); await press(how, p); await press('Farmer', p); const line = p.locator('#panel p', { hasText: 'ends that crossing' }), foot = await p.locator('#panel .acts').boundingBox();
-  assert.equal(await line.textContent(), says); const b = await line.boundingBox(); assert.ok(b.y > 0 && b.y + b.height <= foot.y, 'the warning is off the screen'); assert.equal(await line.evaluate(e => getComputedStyle(e).color), 'rgb(251, 241, 218)', 'the warning is dim'); assert.ok((await p.textContent('#live')).includes(says), 'the warning isn’t read aloud'); };
+  assert.equal(await line.textContent(), says); const b = await line.boundingBox(); assert.ok(b.y > 0 && b.y + b.height <= foot.y, 'the warning is off the screen'); assert.equal(await line.evaluate(e => getComputedStyle(e).color), 'rgb(251, 241, 218)', 'the warning is dim'); await p.waitForFunction(says => document.querySelector('#live').textContent.includes(says), says, { timeout: 2000 }); };
 await p.evaluate(() => { axle.g.day = 95; }); await warned('Set out across', 'Ada’s party is on day 95, with five left. Going to the outfitter ends that crossing.');
 await p.evaluate(() => axle.title()); await goOn(p); await p.evaluate(() => { for (const k of [1, 2, 3, 4]) axle.g.party[k].alive = false; }); await warned('Today’s trail', 'Ada’s party is on day 95, with one left. Going to the outfitter ends that crossing.');
 await p.goto(linkTo(SENT)); await p.reload(); await press('Cross the same trail', p); await press('Farmer', p); assert.match(await onScreen(p), /Ada’s party is on day 95, with one left\. Going/);
