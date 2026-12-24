@@ -132,8 +132,10 @@ function roll(g) {
   }
   return went;
 }
+// The food a day takes at these meals. A farmer makes it go further.
+export const dailyFood = (g, meals = g.rations) => alive(g).length * RATIONS[meals][1] * (g.job === 'farmer' ? .85 : 1);
 function eat(g) {
-  const need = alive(g).length * RATIONS[g.rations][1] * (g.job === 'farmer' ? .85 : 1);
+  const need = dailyFood(g);
   g.starved = g.food < need * .5 ? (g.starved || 0) + 1 : 0;
   g.food = Math.max(0, g.food - need);
   if (g.starved === 1) push(g, 'hungry');

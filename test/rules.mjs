@@ -62,6 +62,8 @@ const f0 = T.findTrail(225528, 'continent');
   assert.equal(said('cholera', .8), 'Burl is ill. Burl has cholera. It’s a mild case.'); assert.equal(said('cholera', 1.6), 'Burl is ill. Burl has cholera. It’s a bad case, but Burl should live.');
   assert.equal(said('leg', 3), 'Burl is hurt. Burl has a broken leg. It’s a very bad break, and without medicine or a long rest Burl will probably die.');
   assert.match(said('cholera', .8, 30), /very bad/, 'a mild illness can be too much for somebody worn down'); assert.match(said('cholera', 1.6, 100, { job: 'doctor' }), /mild/, 'a doctor halves it'); }
+// The days of food on the screen are the days it lasts: a farmer eats 15% less, and the number counts that.
+for (const job of jobs) for (const rations of [0, 1, 2]) { const g = Object.assign(G.newGame({ ...f0, names, job }), { food: 500, rations }), a = G.dailyFood(g); assert.ok(Math.abs(a - 5 * [3, 2, 1.1][rations] * (job === 'farmer' ? .85 : 1)) < 1e-9); G.tick(g, { rest: true }); assert.ok(Math.abs(500 - g.food - a) < 1e-9, `${job}: a day took ${500 - g.food} lb, and the screen says ${a}`); }
 // It goes in the journal when it starts.
 { const g = G.packUsual(G.newGame({ ...f0, names, job: 'banker' })); let n = 0; while (!g.pend.some(p => p.id === 'sick') && n++ < 400) { g.food = 900; g.pend = []; G.tick(g, { rest: true }); } const p = g.party.find(p => p.ail); assert.equal(g.log.at(-1)[1], `${p.name} ${G.AILMENTS[p.ail].got}.`); }
 // Somebody who has died isn't still waiting to be asked about.

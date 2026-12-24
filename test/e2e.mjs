@@ -90,6 +90,7 @@ await press('Pack me the usual');
 await fits('the outfitter');
 const packed = await page.evaluate(() => ({ ...axle.g }));
 assert.ok(packed.oxen >= 6 && packed.food >= 1000 && packed.money >= 0 && packed.party[0].name === 'Ottoline', 'the usual was not packed');
+assert.equal(await page.textContent('.shop .lasts'), `About ${Math.floor(packed.food / 15)} days for five`, 'the outfitter does not say how long the food will last');
 await page.locator('button[aria-label="Less food"]').click();
 assert.equal(await page.evaluate(() => axle.g.food), packed.food - 50, 'a tap on − should take one lot of food back');
 await press('Load the wagon');
@@ -98,6 +99,10 @@ await press('Back');
 await press('Choose a way');
 await page.locator('.ways button').first().click();
 await fits('choosing a way');
+{ // the days it usually takes, and the food there is for it
+  const n = await page.evaluate(() => { const { g, G } = axle, l = G.waysOn(g.at, g.been)[0]; return [Math.round(l.days * 1.4), Math.floor(g.food / 15)]; });
+  assert.ok((await page.textContent('.ways button')).includes(`about ${n[0]} days`), 'the days on a way are not the ones it usually takes');
+  assert.ok((await page.locator('button', { hasText: 'Set out for' }).textContent()).endsWith(`Food for ${n[1]} days`)); }
 await press('Set out for');
 await page.waitForFunction(() => axle.g.day >= 2 || axle.g.pend.length, null, { timeout: 8000 });
 
