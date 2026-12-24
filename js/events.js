@@ -1,7 +1,7 @@
 // What happens on the way. Each event: w(c) how likely it is here (0 for not here), start(c) what it settles before it is
 // shown (names, amounts), text, and opts, each with go() doing the thing and saying what came of it.
 import { B, D, GOODS, makeName, realmDisplay, fertility } from './world.js';
-import { rnd, chance, between, one, alive, lose, gain, hurt, die, sicken, push, say, wreck, list, riverNow, riverHere, crossed, AILMENTS, PARTS, camp, stay, dose, dateOf, legOf, pickW, days } from './game.js';
+import { rnd, chance, between, one, alive, lose, gain, hurt, die, sicken, push, say, wreck, list, riverNow, riverHere, crossed, AILMENTS, howBad, aCase, PARTS, camp, stay, dose, dateOf, legOf, pickW, days } from './game.js';
 import { stops, trail } from './trail.js';
 
 const local = c => makeName(c.tongue, () => rnd(c.g), { bare: true });
@@ -12,6 +12,7 @@ const WOODS = [B.TAIGA, B.TFOREST, B.TRAIN, B.TROP, B.JUNGLE], OPEN = [B.GRASS, 
 const cap = s => s[0].toUpperCase() + s.slice(1);
 const inWoods = c => WOODS.includes(c.b), inOpen = c => OPEN.includes(c.b);
 const go = { label: 'Go on' };
+const ill = (c, d) => c.g.party.find(p => p.name === d.who && p.ail);
 
 // A part of the wagon has broken.
 const TRY = { axles: .3, wheels: .42, tongues: .5 };
@@ -101,7 +102,8 @@ export const EVENTS = {
   grave: { title: 'A grave', art: 'grave', text: (c, d) => c.g.marks[d.m].mine ? 'You know this place. You put the board here yourself, on another crossing.' : c.g.marks[d.m].sent ? 'Somebody you know came this way before you, and left somebody here.' : 'Somebody is buried here. There’s a board in the grass, set straight, with stones around it.', opts: () => [{ label: 'Go on quietly' }] },
 
   // ---------------------------------------------------------------- sickness, hunger, death
-  sick: { title: (c, d) => d.who + ' is ill', art: 'sick', text: (c, d) => `${d.who} ${AILMENTS[d.ail].has}.`, opts: (c, d) => { const g = c.g, p = g.party.find(p => p.name === d.who); return [g.medicine > 0 && p.ail && !p.dosed && { label: 'Give medicine', hint: `${g.medicine} ${g.medicine > 1 ? 'boxes' : 'box'} left`, go: () => { dose(g, p); return `${p.name} took it, and pulled a face, which seemed like a good sign.`; } }, { label: 'Rest three days', go: () => { const n = stay(g, 3); return n ? `You rested ${days(n)}.` : 'You made camp for three days.'; } }, { label: 'Keep going', go: () => '' }]; } },
+  sick: { title: (c, d) => d.who + (!ill(c, d) ? ' is better' : AILMENTS[d.ail].a ? ' is hurt' : ' is ill'), art: 'sick',
+    text: (c, d) => { const p = ill(c, d); return !p ? `${d.who} was ill, and is well again.` : `${d.who} ${AILMENTS[p.ail].has}. It’s ${aCase(c.g, p)}${['', `, but ${d.who} should live`, `, and without medicine or a long rest ${d.who} will probably die`][howBad(c.g, p)]}.`; }, opts: (c, d) => { const g = c.g, p = g.party.find(p => p.name === d.who); return [g.medicine > 0 && p.ail && !p.dosed && { label: 'Give medicine', hint: `The best cure. ${g.medicine} ${g.medicine > 1 ? 'boxes' : 'box'} left`, go: () => { dose(g, p); return `${p.name} took the medicine, and pulled a face, which seemed like a good sign.`; } }, { label: 'Rest three days', hint: `${d.who} weakens more slowly`, go: () => { const n = stay(g, 3); return n ? `You rested ${days(n)}.` : 'You made camp for three days.'; } }, { label: 'Keep going', hint: `No time lost. Hardest on ${d.who}`, go: () => '' }]; } },
   hungry: { title: 'Out of food', art: 'dry', text: () => 'The flour barrel is empty, and so is the other barrel, which you were calling the good barrel. People don’t last long like this. Hunt, trade or get to a town.', opts: () => [go] },
   death: { title: (c, d) => d.who, art: 'grave', text: (c, d) => `${d.who} has died of ${d.cause}.`, opts: () => [{ label: 'Bury them' }] },
   arrive: { title: c => stops[c.g.at].name, text: () => '', opts: () => [{ label: 'Look around' }] },

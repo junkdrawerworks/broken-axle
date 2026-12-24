@@ -383,7 +383,7 @@ await press('Rest here', p);
 await press('6 days', p);
 await p.waitForFunction(() => axle.g.day === 2);
 await p.evaluate(() => { const g = axle.g; Object.assign(g.party[2], { ail: 'arm', left: 9, bad: .75 }); axle.G.push(g, 'sick', { who: 'Clem', ail: 'arm' }); });
-await p.waitForSelector('text=Clem is ill');
+await p.waitForSelector('text=Clem is hurt');
 await p.waitForTimeout(400);
 await press('Keep going', p);
 await rested(p);

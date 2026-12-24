@@ -16,19 +16,21 @@ export const RATIONS = [['Filling', 3], ['Meager', 2], ['Bare bones', 1.1]];
 export const PARTS = { wheels: 'wagon wheel', axles: 'wagon axle', tongues: 'wagon tongue' };
 export const PRICES = { oxen: 40, food: .2, clothes: 10, bullets: 2, wheels: 10, axles: 10, tongues: 10, medicine: 18 };
 export const FOOD_MAX = 2000, OXEN_MAX = 12, CARRY = 120;
+// Each illness: how it reads while somebody has it, as it starts and as what they died of; what one like it is called, if
+// not a case; the health it takes a day, times how bad it is (see sicken); and how many days it lasts.
 export const AILMENTS = {
-  dysentery: { has: 'has dysentery', of: 'dysentery', hurt: 5, days: 9 },
-  cholera: { has: 'has cholera', of: 'cholera', hurt: 7.5, days: 7 },
-  typhoid: { has: 'has typhoid', of: 'typhoid', hurt: 5.5, days: 11 },
-  measles: { has: 'has the measles', of: 'measles', hurt: 4, days: 9 },
-  fever: { has: 'has a fever', of: 'a fever', hurt: 4, days: 7 },
-  leg: { has: 'has a broken leg', of: 'a broken leg', hurt: 3, days: 20 },
-  arm: { has: 'has a broken arm', of: 'a broken arm', hurt: 2.2, days: 16 },
-  snakebite: { has: 'has been bitten by a snake', of: 'a snakebite', hurt: 8, days: 5 },
-  exhaustion: { has: 'is worn out', of: 'exhaustion', hurt: 3.5, days: 6 },
-  frostbite: { has: 'has frostbite', of: 'frostbite', hurt: 4, days: 9 },
-  heatstroke: { has: 'has heatstroke', of: 'heatstroke', hurt: 6, days: 4 },
-  thinair: { has: 'has mountain sickness', of: 'mountain sickness', hurt: 4.5, days: 4 },
+  dysentery: { has: 'has dysentery', got: 'came down with dysentery', of: 'dysentery', hurt: 5, days: 9 },
+  cholera: { has: 'has cholera', got: 'came down with cholera', of: 'cholera', hurt: 7.5, days: 7 },
+  typhoid: { has: 'has typhoid', got: 'came down with typhoid', of: 'typhoid', hurt: 5.5, days: 11 },
+  measles: { has: 'has the measles', got: 'came down with the measles', of: 'measles', hurt: 4, days: 9 },
+  fever: { has: 'has a fever', got: 'came down with a fever', of: 'a fever', hurt: 4, days: 7 },
+  leg: { has: 'has a broken leg', got: 'broke a leg', of: 'a broken leg', a: 'break', hurt: 3, days: 20 },
+  arm: { has: 'has a broken arm', got: 'broke an arm', of: 'a broken arm', a: 'break', hurt: 2.2, days: 16 },
+  snakebite: { has: 'has been bitten by a snake', got: 'was bitten by a snake', of: 'a snakebite', a: 'bite', hurt: 8, days: 5 },
+  exhaustion: { has: 'has collapsed from exhaustion', got: 'collapsed from exhaustion', of: 'exhaustion', hurt: 3.5, days: 6 },
+  frostbite: { has: 'has frostbite', got: 'got frostbite', of: 'frostbite', hurt: 4, days: 9 },
+  heatstroke: { has: 'has heatstroke', got: 'got heatstroke', of: 'heatstroke', hurt: 6, days: 4 },
+  thinair: { has: 'has altitude sickness', got: 'came down with altitude sickness', of: 'altitude sickness', hurt: 4.5, days: 4 },
 };
 
 // ------------------------------------------------------------------ chance: kept in the save, so a reload doesn't reroll
@@ -160,11 +162,15 @@ function bodies(g, still) {
     const well = alive(g).filter(p => !p.ail); if (!well.length) return;
     const p = one(g, well), b = D.biome[c], e = elevM(c), w = [['dysentery', 3], ['cholera', 1], ['typhoid', 1.2], ['measles', 1], ['fever', 2], ['leg', .7], ['arm', .8], ['exhaustion', 1 + g.pace * 2 + low * 3], ['snakebite', t > 18 ? 1 : 0], ['frostbite', chill > .6 ? 6 : 0], ['heatstroke', t > 33 ? 6 : 0], ['thinair', e > 1800 ? 5 : 0]];
     if (b === B.JUNGLE || b === B.MARSH) { w[2][1] += 2; w[4][1] += 4; }
-    sicken(g, p, pickW(g, w)); push(g, 'sick', { who: p.name, ail: p.ail });
+    sicken(g, p, pickW(g, w)); say(g, `${p.name} ${AILMENTS[p.ail].got}.`); push(g, 'sick', { who: p.name, ail: p.ail });
   }
 }
 export function pickW(g, w) { let t = 0; for (const x of w) t += x[1]; let r = rnd(g) * t; for (const x of w) if ((r -= x[1]) < 0) return x[0]; return w[0][0]; }
 export function sicken(g, p, ail) { p.ail = ail; p.left = AILMENTS[ail].days; p.dosed = false; p.bad = .75 + rnd(g) ** 3 * 4; }
+// How it will go for somebody who is ill if the wagon keeps going: 0, they'll be all right, 1, it will be hard on them, or
+// 2, it will probably kill them. It is what the illness will take in the days it has left, against the health they have.
+export function howBad(g, p) { const takes = AILMENTS[p.ail].hurt * p.bad * p.left * (g.job === 'doctor' ? .5 : 1) * (p.dosed ? .6 : 1) / Math.max(1, p.hp); return takes < .55 ? 0 : takes < 1.05 ? 1 : 2; }
+export const BADLY = ['mild', 'bad', 'very bad'], ailing = (g, p) => `${AILMENTS[p.ail].of.replace(/^an? /, '').replace(/^./, c => c.toUpperCase())}, ${BADLY[howBad(g, p)]}`, aCase = (g, p) => `a ${BADLY[howBad(g, p)]} ${AILMENTS[p.ail].a || 'case'}`;
 export function die(g, p, cause) {
   if (!p.alive) return; p.alive = false; p.hp = 0; p.died = g.day;
   p.cause = cause || (p.ail ? AILMENTS[p.ail].of : g.starved ? 'hunger' : g.sky.t < -2 ? 'the cold' : 'exhaustion');
@@ -212,7 +218,7 @@ const THINGS = {
   food: [n => `${n} lb of food gone`, n => `You gained ${n} lb of food`, /\blb\b|pounds/],
   money: [n => `$${n} spent`, n => `You gained $${n}`, /\$\d/],
   bullets: [n => `${n} ${n > 1 ? 'bullets' : 'bullet'} used`, n => `You gained ${many(n, 'bullet', 'bullets')}`, /bullet/],
-  medicine: [n => `${n} ${n > 1 ? 'boxes' : 'box'} of medicine used`, n => `You gained ${many(n, 'box of medicine', 'boxes of medicine')}`, /of medicine|are medicine/],
+  medicine: [n => `${n} ${n > 1 ? 'boxes' : 'box'} of medicine used`, n => `You gained ${many(n, 'box of medicine', 'boxes of medicine')}`, /medicine/],
   oxen: [n => `You lost ${many(n, 'ox', 'oxen')}`, n => `You gained ${many(n, 'ox', 'oxen')}`, /\b(an|one|\w+ elderly) ox\b|two oxen/],
 };
 for (const [k, a, b] of [['clothes', 'set of clothes', 'sets of clothes'], ['wheels', 'wheel', 'wheels'], ['axles', 'axle', 'axles'], ['tongues', 'tongue', 'tongues']]) THINGS[k] = [n => `You lost ${many(n, a, b)}`, n => `You gained ${many(n, a, b)}`, new RegExp(a.split(' ').pop())];
@@ -223,7 +229,11 @@ export function tally(was, g, text = '') {
   for (const p of g.pend) if (['wheel', 'axle', 'tongue'].includes(p.id) && !was.pend.some(q => q.id === p.id) && !new RegExp(`${p.id} broke|broke an? ${p.id}`).test(text)) out.push(`${p.id === 'axle' ? 'An' : 'A'} ${p.id} is broken`);
   if (!lived) {
     const now = alive(g).map(p => [p, was.party[g.party.indexOf(p)]]);
-    for (const [p, q] of now) if (p.ail && p.ail !== q.ail && !text.includes(AILMENTS[p.ail].of)) out.push(`${p.name} ${AILMENTS[p.ail].has}`);
+    for (const [p, q] of now) if (p.ail && p.ail !== q.ail) {
+      if (!text.includes(AILMENTS[p.ail].of)) out.push(`${p.name} ${AILMENTS[p.ail].has}`);
+      // How bad it is, unless they are about to be asked about, which says it.
+      if (!g.pend.some(e => e.id === 'sick' && e.d.who === p.name)) out.push(`It’s ${aCase(g, p)}${howBad(g, p) < 2 ? '' : `. ${p.name} needs ${g.medicine ? 'medicine, which is under Wagon, or a long rest' : 'a long rest, or medicine'}`}`);
+    }
     const down = now.filter(([p, q]) => q.hp - p.hp > .5), up = now.filter(([p, q]) => p.hp - q.hp > .5), names = a => a.map(([p]) => p.name), ox = g.oxen ? g.ox - was.ox : 0;
     let team = ox < -1 ? 'the oxen are weaker' : ox > 1 && !/pulling much better/.test(text) ? 'the oxen are stronger' : '';
     if (down.length > 1) { out.push(`Everyone is weaker${ox < -1 ? ', and so are the oxen' : ''}`); if (ox < -1) team = ''; }
@@ -313,7 +323,7 @@ export function stay(g, n) {
 // Nobody needs asking about somebody who has died.
 const moot = (g, p) => p.id === 'sick' && !g.party.some(q => q.name === p.d.who && q.alive);
 export function camp(g, days) { for (let i = 0; i < days && !g.pend.length && !g.over; i++) tick(g, { rest: true }); }
-export function dose(g, p) { if (g.medicine < 1 || !p.ail || p.dosed) return false; g.medicine--; p.dosed = true; p.left = Math.ceil(p.left * .7); p.hp = Math.min(100, p.hp + 5); say(g, `Gave ${p.name} medicine.`); return true; }
+export function dose(g, p) { if (g.medicine < 1 || !p.ail || p.dosed) return false; g.medicine--; p.dosed = true; p.left = Math.ceil(p.left * .7); p.hp = Math.min(100, p.hp + 5); return true; }
 
 // ------------------------------------------------------------------ the end
 export function end(g, there) { g.over = { there, day: g.day, date: dateOf(g).text }; g.pend = g.pend.filter(p => p.id === 'death'); if (there) g.over.score = score(g); }

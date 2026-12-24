@@ -189,7 +189,7 @@ let repaint = null; addEventListener('resize', () => { if (mode === 'ways' && re
 // ------------------------------------------------------------------ on the trail
 const DAY = 1000;
 function partyRow() { return h('ul.party', {}, g.party.map(p => h(p.alive ? 'li' : 'li.gone', {}, h('b', { title: p.name }, p.name), h('div.bar', {}, h(p.hp > 30 ? 'i' : 'i.low', { style: `width:${p.hp}%` })), h(p.ail && p.alive ? 'span.ill' : 'span', {}, !p.alive ? 'Died' : p.ail ? SHORT[p.ail] : G.healthWord(p.hp))))); }
-const SHORT = { dysentery: 'Dysentery', cholera: 'Cholera', typhoid: 'Typhoid', measles: 'Measles', fever: 'Fever', leg: 'Broken leg', arm: 'Broken arm', snakebite: 'Snakebite', exhaustion: 'Worn out', frostbite: 'Frostbite', heatstroke: 'Heatstroke', thinair: 'Thin air' };
+const SHORT = { dysentery: 'Dysentery', cholera: 'Cholera', typhoid: 'Typhoid', measles: 'Measles', fever: 'Fever', leg: 'Broken leg', arm: 'Broken arm', snakebite: 'Snakebite', exhaustion: 'Worn out', frostbite: 'Frostbite', heatstroke: 'Heatstroke', thinair: 'Altitude' };
 function stores() { const need = G.alive(g).length * G.RATIONS[g.rations][1], d = Math.floor(g.food / Math.max(1, need)); return h('p.stores', {}, h(d < 8 ? 'span.low' : 'span', {}, `Food for ${plural(d, 'day')}`), ' · ', h(g.oxen < 4 ? 'span.low' : 'span', {}, plural(g.oxen, 'ox', 'oxen')), ' · ', h('span', {}, plural(g.bullets, 'bullet')), ' · ', h('span', {}, `$${Math.floor(g.money)}`)); }
 const parts = {};
 function trailScreen() {
@@ -260,7 +260,7 @@ function huntScreen() {
 }
 function restScreen() {
   mode = 'event'; chrome(); const back = () => g.leg ? trailScreen() : stopScreen();
-  show(h('h2', {}, 'How long will you rest?'), h('p', {}, 'Everyone gets some strength back, and so do the oxen. The food goes down at the same rate.'), partyRow(), stores(), h('div.opts', {}, [1, 3, 6].map(n => btn(plural(n, 'day'), () => rest(n, back))), btn('Never mind', back)));
+  show(h('h2', {}, 'How long will you rest?'), h('p', {}, 'The well get some health back, the sick lose less, and the oxen get stronger. The food goes down at the same rate.'), partyRow(), stores(), h('div.opts', {}, [1, 3, 6].map(n => btn(plural(n, 'day'), () => rest(n, back))), btn('Never mind', back)));
 }
 let camping = null; // a rest under way: the days left of it, and the screen to go back to
 function rest(n, back) { camping = { left: n, back }; inCamp(); }
@@ -280,7 +280,7 @@ let onClose = null; function closeSheet() { sheet.hidden = true; sheet.replaceCh
 function wagonSheet() {
   const box = h('div.in', {}), seg = (names, cur, set) => h('div.seg', {}, names.map((n, k) => h('button', { 'aria-pressed': String(k === cur), onclick: () => { set(k); save(); fill(); } }, n[0])));
   const fill = () => put(box, h('h3', { style: 'margin-top:0' }, 'Pace'), seg(G.PACES, g.pace, k => { g.pace = k; }), h('p.dim', {}, ['Kind to everyone. The usual way to arrive.', 'Quicker, and everybody feels it.', 'Quickest. People get ill and oxen lie down.'][g.pace]), h('h3', {}, 'Meals'), seg(G.RATIONS, g.rations, k => { g.rations = k; }), h('p.dim', {}, [`${Math.round(G.alive(g).length * 3)} lb a day. Keeps people well.`, `${Math.round(G.alive(g).length * 2)} lb a day. They’ll manage, and mention it.`, `${Math.round(G.alive(g).length * 1.1)} lb a day. Not for long.`][g.rations]),
-    G.alive(g).some(p => p.ail) && h('div', {}, h('h3', {}, 'The sick'), h('div.opts', { style: 'margin-top:4px' }, G.alive(g).filter(p => p.ail).map(p => btn(`Give ${p.name} medicine`, () => { G.dose(g, p); save(); fill(); }, { hint: p.dosed ? 'Already had some' : `${G.AILMENTS[p.ail].has.replace(/^h/, 'H').replace(/^i/, 'I')}. ${plural(g.medicine, 'box', 'boxes')} left`, off: p.dosed || !g.medicine })))),
+    G.alive(g).some(p => p.ail) && h('div', {}, h('h3', {}, 'The sick'), h('div.opts', { style: 'margin-top:4px' }, G.alive(g).filter(p => p.ail).map(p => btn(`Give ${p.name} medicine`, () => { if (G.dose(g, p)) G.say(g, `Gave ${p.name} medicine.`); save(); fill(); }, { hint: `${G.ailing(g, p)}. ${p.dosed ? 'Already had some' : g.medicine ? `${plural(g.medicine, 'box', 'boxes')} left` : 'No medicine left'}`, off: p.dosed || !g.medicine })))),
     h('h3', {}, 'In the wagon'), h('table', {}, [['Food', `${fmtInt(g.food)} lb`], ['Oxen', `${g.oxen}${g.oxen ? `, ${g.ox > 70 ? 'strong' : g.ox > 40 ? 'tired' : 'worn out'}` : ''}`], ['Sets of clothes', g.clothes], ['Bullets', g.bullets], ['Spare wheels', g.wheels], ['Spare axles', g.axles], ['Spare tongues', g.tongues], ['Medicine', plural(g.medicine, 'box', 'boxes')], ['Money', `$${g.money.toFixed(2)}`]].map(([a, b]) => h('tr', {}, h('td', {}, a), h('td', {}, String(b))))),
     h('h3', {}, 'The journal'), g.log.slice(-14).reverse().map(([d, t]) => h('p.small', {}, h('b', {}, `${G.dateOf(g, d).text}. `), t)));
   fill(); openSheet('The wagon', box); onClose = () => { if (mode === 'trail') refresh(); };

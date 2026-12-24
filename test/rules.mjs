@@ -57,6 +57,13 @@ const f0 = T.findTrail(225528, 'continent');
   // A river that was waiting is still there afterwards, and measured again.
   const r = ill('river', 1); r.leg.k = 0; const l = G.legOf(r); if (!l.crossings.length) l.crossings.push({ k: 1, at: 1, cell: l.cells[1], flow: 60, name: 'the River Test' });
   G.push(r, 'river', { k: l.crossings[0].k, said: 'It’s 9.9 feet deep.' }); rest(r); assert.ok(r.day >= 1 && r.halt === 0); assert.equal(r.pend.at(-1).id, 'river'); assert.equal(r.pend.at(-1).d.said, '', 'the river was not measured again'); }
+// The screen says how bad an illness is: what it will take in the days it has left, against the health they have.
+{ const said = (ail, bad, hp = 100, more = {}) => { const g = Object.assign(G.newGame({ ...f0, names, job: 'banker' }), more); G.sicken(g, g.party[1], ail); Object.assign(g.party[1], { bad, hp }); G.push(g, 'sick', { who: 'Burl', ail }); const a = G.answers(g); return `${a.title}. ${a.text}`; };
+  assert.equal(said('cholera', .8), 'Burl is ill. Burl has cholera. It’s a mild case.'); assert.equal(said('cholera', 1.6), 'Burl is ill. Burl has cholera. It’s a bad case, but Burl should live.');
+  assert.equal(said('leg', 3), 'Burl is hurt. Burl has a broken leg. It’s a very bad break, and without medicine or a long rest Burl will probably die.');
+  assert.match(said('cholera', .8, 30), /very bad/, 'a mild illness can be too much for somebody worn down'); assert.match(said('cholera', 1.6, 100, { job: 'doctor' }), /mild/, 'a doctor halves it'); }
+// It goes in the journal when it starts.
+{ const g = G.packUsual(G.newGame({ ...f0, names, job: 'banker' })); let n = 0; while (!g.pend.some(p => p.id === 'sick') && n++ < 400) { g.food = 900; g.pend = []; G.tick(g, { rest: true }); } const p = g.party.find(p => p.ail); assert.equal(g.log.at(-1)[1], `${p.name} ${G.AILMENTS[p.ail].got}.`); }
 // Somebody who has died isn't still waiting to be asked about.
 { const g = G.newGame({ ...f0, names, job: 'banker' }); G.push(g, 'sick', { who: 'Dot', ail: 'fever' }); G.push(g, 'sick', { who: 'Ada', ail: 'fever' }); G.die(g, g.party[3], 'drowning'); assert.deepEqual(g.pend.map(p => `${p.id} ${p.d.who}`), ['sick Ada', 'death Dot']); }
 
