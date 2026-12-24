@@ -24,7 +24,7 @@
 - **Today's trail** is the same country, with the same luck, for everyone that day. A trail number brings any country back.
 - No account and no server. The crossing under way, the record book and the boards stay in your browser. It works offline and installs to a phone's home screen.
 
-Keys: 1 to 5 pick an answer, Space stops and starts, M opens the map. Hunting, the arrow keys move a ring, Space shoots at it and Escape heads back. On the raft, the arrow keys steer.
+Keys: 1 to 5 pick an answer, Space stops and starts, M opens the map, where the arrow keys move it, + and − zoom and 0 goes back to how it opened. Hunting, the arrow keys move a ring, Space shoots at it and Escape heads back. On the raft, the arrow keys steer.
 
 ## Running it
 
