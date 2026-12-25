@@ -53,13 +53,32 @@ const unstall = async () => {
   await Promise.all(held.splice(0).map(([req, res]) => serve(req, res)));
   for (const end = Date.now() + 10000; Date.now() - lastAsked < 500 && Date.now() < end;) await new Promise(r => setTimeout(r, 100));
 };
-// Waits for ok() to come true, for up to ms, or fails saying what didn't happen.
-const until = async (ok, ms, what) => {
-  for (const end = Date.now() + ms; !(await ok());) { assert.ok(Date.now() < end, what); await new Promise(r => setTimeout(r, 100)); }
+// How long whatever should happen is given to happen, on a machine that may be busy with other things. Every wait here has
+// this long. A shorter limit is only for something that has to be quick, or that shouldn't happen at all, and says so.
+const PATIENCE = 30000;
+// Waits for ok() to come true, or fails saying what didn't happen.
+const until = async (ok, what) => {
+  for (const end = Date.now() + PATIENCE; !(await ok());) { assert.ok(Date.now() < end, what); await new Promise(r => setTimeout(r, 100)); }
 };
 
 const browser = await pw.chromium.launch();
-const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true });
+// A browser of its own, where every page has that patience.
+const patient = async opts => {
+  const c = await browser.newContext(opts); c.setDefaultTimeout(PATIENCE);
+  // The same patience for a wait inside the page, which would otherwise go on for good.
+  await c.addInitScript(ms => { window.soon = async ok => { for (const end = Date.now() + ms; !ok();) { if (Date.now() > end) throw new Error(`waited ${ms / 1000} s for ${ok}`); await new Promise(f => setTimeout(f, 5)); } }; }, PATIENCE);
+  return c;
+};
+// When anything fails, what was on each open page is printed after it: the screen, the sheet over it and the words.
+process.on('uncaughtException', async e => {
+  console.error(e);
+  for (const p of browser.contexts().flatMap(c => c.pages())) {
+    const on = await Promise.race([p.evaluate(() => ({ mode: window.axle?.mode, sheet: document.querySelector('#sheet:not([hidden])')?.innerText, panel: document.querySelector('#panel')?.innerText })), new Promise(f => setTimeout(f, 3000))]).catch(() => null);
+    console.error(`\nOn screen at ${p.url()}:`, on ? `axle.mode is ${on.mode}\n--- the panel\n${on.panel}\n--- ${on.sheet === undefined ? 'no sheet is open' : `the sheet over it\n${on.sheet}`}` : 'the page doesn’t answer');
+  }
+  process.exit(1);
+});
+const ctx = await patient({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true });
 const page = await ctx.newPage();
 const problems = [];
 page.on('pageerror', e => problems.push(e.message));
@@ -70,7 +89,7 @@ page.on('request', r => { if (!r.url().startsWith(base)) problems.push('left the
 await page.goto(base);
 await page.evaluate(() => document.fonts.ready);
 
-const press = async (text, p = page) => p.locator('#panel button, #sheet button', { hasText: text }).first().click({ timeout: 6000 });
+const press = async (text, p = page) => p.locator('#panel button, #sheet button', { hasText: text }).first().click();
 const mode = () => page.evaluate(() => axle.mode);
 const wide = (p = page) => p.evaluate(() => [document.documentElement, document.querySelector('#panel'), document.querySelector('#sheet')].some(e => e.scrollWidth > e.clientWidth + 1));
 const fits = async (what, p) => assert.equal(await wide(p), false, `${what} scrolls sideways on a phone`);
@@ -83,7 +102,7 @@ await page.fill('#panel input[type=text]', 'Ottoline');
 await page.fill('#panel input[type=number]', '77');
 await fits('choosing names');
 await press('To the outfitter');
-await page.waitForSelector('text=The outfitter', { timeout: 20000 });
+await page.waitForSelector('text=The outfitter');
 await press('Load the wagon');
 assert.match(await page.textContent('#panel'), /where the oxen go/, 'you can set out with no oxen');
 await press('Go on');
@@ -106,14 +125,14 @@ await fits('choosing a way');
   assert.ok((await page.textContent('.ways button')).includes(`about ${n[0]} days`), 'the days on a way are not the ones it usually takes');
   assert.ok((await page.locator('button', { hasText: 'Set out for' }).textContent()).endsWith(`Food for ${n[1]} days`)); }
 await press('Set out for');
-await page.waitForFunction(() => axle.g.day >= 2 || axle.g.pend.length, null, { timeout: 8000 });
+await page.waitForFunction(() => axle.g.day >= 2 || axle.g.pend.length);
 
 // The crossing is kept: the page can close and open again on the same day.
 await page.evaluate(() => { axle.pause(); axle.save(); });
 const was = await page.evaluate(() => [axle.g.day, axle.g.food, axle.g.odo]);
 await page.reload();
 await press('Go on from');
-await page.waitForFunction(() => axle.g, null, { timeout: 20000 });
+await page.waitForFunction(() => axle.g);
 assert.deepEqual(await page.evaluate(() => [axle.g.day, axle.g.food, axle.g.odo]), was, 'the crossing did not come back as it was');
 
 // The map, the wagon and the menu open over the trail and close again.
@@ -132,7 +151,7 @@ await page.evaluate(() => { const g = axle.g; g.halt = 0; g.party.forEach(p => {
 await page.waitForTimeout(300);
 await press('Travel by night');
 assert.equal(await page.textContent('#panel .line'), '1 day. Everyone is weaker.');
-await page.waitForFunction(() => / 1 day\. Everyone is weaker\.$/.test(document.querySelector('#live').textContent), null, { timeout: 2000 }); // it is told
+await page.waitForFunction(() => / 1 day\. Everyone is weaker\.$/.test(document.querySelector('#live').textContent)); // it is told
 assert.deepEqual(await page.evaluate(() => axle.g.log.at(-1).slice(2)), ['No water', '1 day. Everyone is weaker.']);
 // The trail shows the last thing that happened and what it was about, how far west they are, and why when they're slow. An
 // entry from an older crossing has only its day and its words.
@@ -160,7 +179,7 @@ await page.waitForTimeout(300);
 await press('float it');
 await page.waitForSelector('text=Afloat');
 await page.mouse.move(box.x + 100, box.y + 120);
-await page.waitForSelector('#panel h2:text("The far bank")', { timeout: 30000 });
+await page.waitForSelector('#panel h2:text("The far bank")');
 assert.equal(await page.isHidden('#hud'), true, 'the counter stayed up after the river');
 assert.equal(await page.evaluate(() => document.activeElement.textContent), 'The far bank', 'a result that came up by itself had the focus on its button, where the last key of the crossing would press it');
 
@@ -197,7 +216,7 @@ assert.match(await page.textContent('#panel'), /150 days with 3 of 5 left.*1,234
 await press('Cross the same trail');
 await press('Farmer');
 await press('To the outfitter');
-await page.waitForSelector('text=The outfitter', { timeout: 20000 });
+await page.waitForSelector('text=The outfitter');
 const marks = await page.evaluate(() => axle.g.marks);
 assert.ok(marks.some(m => m.sent && m.n === '<img src=x>'), 'their grave did not come along');
 assert.ok(marks.some(m => m.mine && /only a stream/.test(m.e)) || (await page.evaluate(() => axle.g.shape)) !== 'continent', 'your own grave is gone');
@@ -212,7 +231,7 @@ assert.match(await page.textContent('#panel'), /That link was cut short/);
 // The checks from here to the next heading each have a page of their own, in a browser that has kept only what is given.
 const KEPT = { save: 'broken-axle.v1', record: 'broken-axle.record', graves: 'broken-axle.graves' };
 const another = async (kept = {}, opts = {}, init = null) => {
-  const c = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', ...opts }), p = await c.newPage();
+  const c = await patient({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', ...opts }), p = await c.newPage();
   p.on('pageerror', e => problems.push(e.message));
   if (Object.keys(kept).length) { await p.goto(base + 'icon.svg'); await p.evaluate(k => { for (const [key, v] of k) localStorage[key] = v; }, Object.entries(kept).map(([k, v]) => [KEPT[k], typeof v === 'string' ? v : JSON.stringify(v)])); }
   if (init) await p.addInitScript(init);
@@ -220,7 +239,7 @@ const another = async (kept = {}, opts = {}, init = null) => {
   return p;
 };
 const onScreen = p => p.textContent('#panel'), keptBy = (p, k) => p.evaluate(k => localStorage[k] ?? null, KEPT[k]);
-const goOn = async p => { await press(/Go on from|See how it ended/, p); await p.waitForFunction(() => axle.g, null, { timeout: 20000 }); };
+const goOn = async p => { await press(/Go on from|See how it ended/, p); await p.waitForFunction(() => axle.g); };
 const SAVES = JSON.parse(await readFile(join(root, 'test/old-saves.json'), 'utf8'));
 
 // What a browser has kept can be damaged. The page still opens, and leaves it as it was until there's something to save.
@@ -239,14 +258,14 @@ await p.context().close();
 // One that can't be opened at all is kept, and the title page says so.
 p = await another({ save: { ...SAVES['at-a-stop'], at: 99999 } });
 await press('Go on from', p);
-await p.waitForSelector('text=wouldn’t open', { timeout: 20000 });
+await p.waitForSelector('text=wouldn’t open');
 assert.equal(JSON.parse(await keptBy(p, 'save')).at, 99999, 'a crossing that would not open was thrown away');
 assert.equal(await p.locator('#panel button', { hasText: 'Go on from' }).count(), 1);
 await p.context().close();
 
 // The outfitter on trail 225528 used to be out of tongues, and asking for the usual there made the money $NaN for good.
 p = await another();
-const begin = (p, seed, job, o = {}) => p.evaluate(async ([seed, job, o]) => { axle.begin({ seed, job, month: 4, names: ['Ada', 'Burl', 'Clem', 'Dot', 'Ezra'], ...o }); while (axle.mode !== 'shop') await new Promise(r => setTimeout(r, 50)); }, [seed, job, o]);
+const begin = (p, seed, job, o = {}) => p.evaluate(async ([seed, job, o]) => { axle.begin({ seed, job, month: 4, names: ['Ada', 'Burl', 'Clem', 'Dot', 'Ezra'], ...o }); await soon(() => axle.mode === 'shop'); }, [seed, job, o]);
 await begin(p, 225528, 'farmer');
 await press('Pack me the usual', p);
 assert.match(await p.textContent('.purse .big'), /^\$[1-9]\d*(\.\d\d)?$/, 'the usual left no money to count');
@@ -327,7 +346,7 @@ p = await another();
 await onTheTrail(p);
 await p.evaluate(() => { const g = axle.g; g.party.slice(1).forEach(q => axle.G.die(g, q, 'hunger')); g.graves.forEach(q => { q.done = 1; }); g.pend = []; g.party[0].hp = .1; g.food = 0; axle.place(); });
 await roll(p);
-await p.waitForSelector('text=Ada has died of', { timeout: 6000 });
+await p.waitForSelector('text=Ada has died of');
 await p.fill('#panel input', 'She saw it first');
 // The page closes with the last board half written, and opens on it again with the words still there.
 await p.reload();
@@ -400,10 +419,10 @@ await p.context().close();
 // Two people who die on the day everyone else arrives.
 p = await another(); await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);
 await nearlyThere(p); await p.evaluate(() => { const { g, G } = axle; g.log.length = 0; for (let k = 1; k <= 120; k++) G.say(g, `Entry ${k}.`); }); // a long journal
-assert.match(await onScreen(p), /You can see the sea/); await p.waitForFunction(() => axle.view.west > .9 && axle.view.east < .1, null, { timeout: 12000 }); // the far sea is in the picture, and the near one has gone
+assert.match(await onScreen(p), /You can see the sea/); await p.waitForFunction(() => axle.view.west > .9 && axle.view.east < .1); // the far sea is in the picture, and the near one has gone
 await p.evaluate(() => { for (const k of [1, 2]) Object.assign(axle.g.party[k], { hp: .1, ail: 'cholera', left: 5, bad: 4 }); });
 await roll(p);
-for (const who of ['Burl', 'Clem']) { await p.waitForSelector(`text=${who} has died of cholera`, { timeout: 6000 }); await p.fill('#panel input', `${who} heard the sea`); await p.waitForTimeout(700); await press(/Bury them|Leave the board/, p); } // a death that comes up by itself takes no taps for its first 600 ms
+for (const who of ['Burl', 'Clem']) { await p.waitForSelector(`text=${who} has died of cholera`); await p.fill('#panel input', `${who} heard the sea`); await p.waitForTimeout(700); await press(/Bury them|Leave the board/, p); } // a death that comes up by itself takes no taps for its first 600 ms
 assert.match(await onScreen(p), /at last.*Left beside the trail: Burl and Clem/s);
 assert.match(await keptBy(p, 'graves'), /Burl heard the sea.*Clem heard the sea/);
 // The whole journal can be read there, from the first day, with the words from each board, and copied. Where the clipboard is shut, it is shown.
@@ -419,7 +438,7 @@ const same = () => p.evaluate(() => [axle.g.seed, axle.g.shape]), crossed = awai
 await p.locator('#panel button', { hasText: 'Cross this country again', has: p.locator('text=Your graves are still there') }).click();
 assert.deepEqual(await p.evaluate(() => { const v = axle.view; return [v.stop, v.west, v.grave].map(Boolean); }), [false, false, false], 'the town you reached and its sea are still in the picture, and walk along');
 await press('Banker', p); assert.equal(await p.locator('input[aria-label="Trail number"]').count(), 0, 'a trail number was asked for when the country was already chosen');
-await press('To the outfitter', p); await p.waitForFunction(() => axle.g && axle.mode === 'shop', null, { timeout: 30000 });
+await press('To the outfitter', p); await p.waitForFunction(() => axle.g && axle.mode === 'shop');
 assert.deepEqual(await same(), crossed, 'crossing it again went to another country');
 assert.deepEqual(await p.evaluate(() => axle.g.marks.filter(m => m.mine).map(m => m.e)), ['Burl heard the sea', 'Clem heard the sea'], 'your own boards are missing from it');
 await p.context().close();
@@ -427,7 +446,7 @@ await p.context().close();
 p = await another();
 await nearlyThere(p);
 await roll(p);
-await p.waitForFunction(() => axle.g.over, null, { timeout: 6000, polling: 5 });
+await p.waitForFunction(() => axle.g.over, null, { polling: 5 });
 await p.reload();
 assert.equal(await rows(p), 1, 'the record book missed a crossing');
 assert.match(await onScreen(p), /See how it ended.*5 of 5 arrived/);
@@ -453,7 +472,7 @@ await p.evaluate(() => { for (const k of [1, 2]) Object.assign(axle.g.party[k], 
 await roll(p);
 const stray = await p.evaluate(async () => {
   const wait = ms => new Promise(f => setTimeout(f, ms));
-  while (!/died of/.test(document.querySelector('#panel').textContent) || axle.mode !== 'event') await wait(5);
+  await soon(() => /died of/.test(document.querySelector('#panel').textContent) && axle.mode === 'event');
   const hit = document.querySelector('#panel .go'); hit.click(); await wait(300); hit.click();
   const buried = [hit.textContent, axle.g.graves.filter(q => q.done).length]; await wait(400);
   // Then a double tap on it buries one of them, not both.
@@ -468,7 +487,7 @@ for (const button of ['Hunt', 'Rest', 'Wagon']) {
   await onTheTrail(p);
   await p.evaluate(() => { Object.assign(axle.g.party[1], { hp: .1, ail: 'cholera', left: 5, bad: 4 }); });
   await roll(p);
-  await p.evaluate(async button => { while (!axle.g.pend.length) await new Promise(f => setTimeout(f, 5)); [...document.querySelectorAll('#panel button')].find(b => b.textContent === button).click(); }, button);
+  await p.evaluate(async button => { await soon(() => axle.g.pend.length); [...document.querySelectorAll('#panel button')].find(b => b.textContent === button).click(); }, button);
   assert.match(await onScreen(p), /^Burl has died of/, `${button} came up over somebody who had just died`); assert.equal(await p.isVisible('#sheet'), false);
   await p.context().close();
 }
@@ -479,11 +498,11 @@ p = await another({}, {}, () => { const { push } = Array.prototype; Array.protot
 await onTheTrail(p); await p.evaluate(() => { axle.pause(); axle.place(); axle.pause(); }); await p.waitForTimeout(300); await press(/^Hunt$/, p); await press('Go out', p);
 const counts = async (what, says) => { for (const width of [320, 360, 390]) { await p.setViewportSize({ width, height: 844 }); const row = await p.evaluate(() => new Promise(f => requestAnimationFrame(() => f([...document.querySelectorAll('#hud > *')].map(e => { const r = e.getBoundingClientRect(); return [e.textContent, r.left, r.right, r.height]; })))));
   assert.equal(row[2][0], says); row.forEach(([text, left, right, high], k) => assert.ok(high < 46 && right <= width - 12 && left >= (k ? row[k - 1][2] + 6 : 12), `${what}: “${text}” doesn’t fit in the row at ${width}`)); } };
-await p.evaluate(async () => { const said = () => document.querySelector('#panel').textContent; for (const end = Date.now() + 15000; said() !== 'No animals in sight. Wait, or head back.' && Date.now() < end;) { if (window.herd) herd.length = 0; await new Promise(f => setTimeout(f, 20)); } });
+await p.evaluate(() => soon(() => { if (window.herd) herd.length = 0; return document.querySelector('#panel').textContent === 'No animals in sight. Wait, or head back.'; }));
 assert.equal(await p.textContent('#panel'), 'No animals in sight. Wait, or head back.');
 for (const [name, lb, after] of [['bird', 6, '6 of 120 lb'], ['rabbit', 4], ['bird', 6, '16 of 120 lb'], ['bison', 520, 'Full: 120 lb']]) {
-  await p.evaluate(async ([name, lb]) => { const wait = () => new Promise(f => setTimeout(f, 20)), scene = document.querySelector('#scene'); let q; while (!(q = window.herd?.find(q => !q.dead)) || document.querySelector('#hud span + span').style.opacity !== '1') await wait();
-    const { left, top, width, height } = scene.getBoundingClientRect(); Object.assign(q, { name, hp: 1, v: 0, sc: 1, x: width / 2, y: height * .8, b: { ...q.b, fly: 1, lb } }); scene.dispatchEvent(new PointerEvent('pointerdown', { clientX: left + q.x, clientY: top + q.y })); while (!q.dead) await wait(); }, [name, lb]);
+  await p.evaluate(async ([name, lb]) => { const scene = document.querySelector('#scene'); let q; await soon(() => (q = window.herd?.find(q => !q.dead)) && document.querySelector('#hud span + span').style.opacity === '1');
+    const { left, top, width, height } = scene.getBoundingClientRect(); Object.assign(q, { name, hp: 1, v: 0, sc: 1, x: width / 2, y: height * .8, b: { ...q.b, fly: 1, lb } }); scene.dispatchEvent(new PointerEvent('pointerdown', { clientX: left + q.x, clientY: top + q.y })); await soon(() => q.dead); }, [name, lb]);
   if (after) await counts(name, after);
 }
 assert.equal(await p.textContent('#panel'), 'So far: 2 birds, a rabbit and a bison. That’s all you can carry. Anything more is left where it falls.');
@@ -506,7 +525,7 @@ for (const touch of [true, false]) {
 // Resting. A rest that somebody falls ill in carries on afterwards for the days that were left of it, and "Rest three
 // days" at a stop is three days there and then. (quiet() finds luck with nothing else in it for a while.)
 const quiet = p => p.evaluate(() => { for (let rs = 1; ; rs++) { const g = structuredClone(axle.g); g.rs = rs; axle.G.camp(g, 12); if (!g.pend.length) { axle.g.rs = rs; return; } } });
-const day = p => p.evaluate(() => axle.g.day), rested = p => p.waitForFunction(() => axle.mode !== 'rest', null, { timeout: 12000 });
+const day = p => p.evaluate(() => axle.g.day), rested = p => p.waitForFunction(() => axle.mode !== 'rest');
 p = await another();
 await begin(p, 77, 'banker'); await outfit(p); await quiet(p); await p.evaluate(() => axle.place());
 await press('Rest here', p);
@@ -564,7 +583,7 @@ await p.context().close();
 // A breakdown is on the wagon while it lasts, and what happens at night is in the dark until its result has been read.
 p = await another();
 await onTheTrail(p);
-const happens = (id, d = {}, at = p) => at.evaluate(([id, d]) => { axle.pause(); axle.g.pend = [{ id, d }]; axle.place(); }, [id, d]), pictured = f => p.waitForFunction(f, null, { timeout: 8000 });
+const happens = (id, d = {}, at = p) => at.evaluate(([id, d]) => { axle.pause(); axle.g.pend = [{ id, d }]; axle.place(); }, [id, d]), pictured = f => p.waitForFunction(f);
 await happens('axle', { tries: 0 }); await pictured(() => axle.view.broke > .9 && axle.view.part === 'axle');
 await press('Fit the spare', p); await pictured(() => axle.view.broke < .1);
 await happens('thief'); await pictured(() => axle.view.dark > .9 && axle.view.camp > .9);
@@ -669,9 +688,9 @@ await p.evaluate(() => { axle.g.money = 500; axle.g.food = 1000; [...document.qu
 await p.locator('button[aria-label="Less oxen"]').click(); assert.deepEqual(await heard(700), [`Oxen 6. ${await p.textContent('.purse .big')} left.`]); assert.equal(await p.locator('#panel output').count(), 0, 'every count is told by itself'); await p.evaluate(() => { Object.assign(axle.g, { oxen: 0, food: 0, clothes: 0, bullets: 0, wheels: 0, axles: 0, tongues: 0, medicine: 0, money: 1600 }); axle.place(); });
 await press('Outfitter', p); await heard(); await press('Pack me the usual', p); { const said = await heard(700); assert.equal(said.length, 1); assert.match(said[0], /^Packed\. Food [\d,]+ lb, Oxen \d+, Clothes \d+, Bullets \d+, .*\. \$[\d,.]+ left\.$/); }
 await outfit(p); await p.evaluate(() => axle.place()); await uneventful(6, 0);
-await press('Choose a way', p); await heard(); await press('Set out for', p); await p.waitForFunction(() => axle.g.day >= 5, null, { timeout: 9000 });
+await press('Choose a way', p); await heard(); await press('Set out for', p); await p.waitForFunction(() => axle.g.day >= 5);
 const from = await p.evaluate(() => axle.T.stops[axle.g.leg.to].name); assert.deepEqual(await heard(), [`On the way to ${from}, 107 miles to go.`], 'five quiet days');
-await p.evaluate(() => axle.pause()); await p.waitForFunction(() => !document.querySelector('#live').textContent, null, { timeout: 6000 }); // it doesn't stay at the end of the page
+await p.evaluate(() => axle.pause()); await p.waitForFunction(() => !document.querySelector('#live').textContent); // it doesn't stay at the end of the page
 await p.evaluate(() => { const { g } = axle; axle.play(); Object.assign(g.party[1], { ail: 'dysentery', left: 9, bad: 1, hp: 7 }); g.party[3].hp = 40; g.food = 600; [...document.querySelectorAll('.trail .go')][0].click(); });
 { const now = await p.evaluate(() => [axle.G.dateOf(axle.g).text, Math.ceil(axle.G.toGo(axle.g))]); assert.deepEqual(await heard(), [`Stopped, ${now[0]}. ${now[1]} miles to ${from}. Food for 40 days. Burl has dysentery and is in very poor health. Dot is in poor health.`]); }
 // So is what is wearing people down, and in the wagon how long they last at the pace and on the meals just chosen.
@@ -691,7 +710,7 @@ p = await another();
 await begin(p, 77, 'banker'); await outfit(p);
 await p.evaluate(() => { const { g, G } = axle; Object.assign(g.party[1], { ail: 'fever', left: 5, bad: .8 }); Object.assign(g.party[3], { ail: 'leg', left: 20, bad: 3 }); axle.place(); });
 await p.locator('#panel button', { hasText: 'Dot could use medicine' }).tap();
-await press('Give Dot medicine', p); assert.equal(await p.evaluate(() => axle.g.medicine), 3); await p.waitForFunction(() => document.querySelector('#live').textContent === 'Gave Dot medicine. It’s a bad break now, but Dot should live.', null, { timeout: 2000 });
+await press('Give Dot medicine', p); assert.equal(await p.evaluate(() => axle.g.medicine), 3); await p.waitForFunction(() => document.querySelector('#live').textContent === 'Gave Dot medicine. It’s a bad break now, but Dot should live.');
 await press('Hard', p); await press('Close', p);
 assert.match(await onScreen(p), /Burl could use medicine/, 'the stop did not change when the wagon was closed'); assert.equal(await p.evaluate(() => axle.g.pace), 1);
 await p.evaluate(() => { axle.g.medicine = 0; axle.place(); }); assert.doesNotMatch(await onScreen(p), /could use medicine/, 'medicine was suggested with none in the wagon');
@@ -726,7 +745,7 @@ p = await another();
 await begin(p, 77, 'banker'); await outfit(p); await quiet(p); await p.evaluate(() => axle.place());
 await press('Rest here', p);
 await press('6 days', p);
-const past = async n => p.waitForFunction(n => axle.g.day === n, n, { timeout: 5000 });
+const past = async n => p.waitForFunction(n => axle.g.day === n, n);
 await past(1);
 await p.click('#b-map'); const inMap = await day(p); await p.waitForTimeout(900); assert.equal(await day(p), inMap, 'the camp went on behind the map'); await press('Close', p);
 await past(2);
@@ -747,7 +766,7 @@ await press('How it works', p);
 await p.waitForTimeout(2500);
 assert.equal(await day(p), read, 'the wagon went on behind How it works');
 await press('Close', p);
-await p.waitForFunction(d => axle.g.day > d || axle.g.pend.length, read, { timeout: 5000 });
+await p.waitForFunction(d => axle.g.day > d || axle.g.pend.length, read);
 await p.context().close();
 
 // The same crossing open in two windows. The one left behind doesn't write over the other: it says how far that one has
@@ -762,20 +781,20 @@ await deaf(second);
 await second.goto(base); await goOn(second);
 await p.evaluate(() => { Object.assign(axle.g, { day: 80 }); axle.save(); });
 await roll(second);
-await second.waitForSelector('text=went on in another window', { timeout: 6000 });
+await second.waitForSelector('text=went on in another window');
 assert.match(await onScreen(second), /It has reached June 20 there/);
 assert.equal((await stillMine()).day, 80, 'an older window wrote over the crossing');
 await press('Go on from June 20', second);
-await second.waitForFunction(() => axle.g?.day === 80, null, { timeout: 20000 });
+await second.waitForFunction(() => axle.g?.day === 80);
 // The first is the older one now, and it hears of the next day in the other as soon as it is saved.
 await second.evaluate(() => { axle.g.day = 81; axle.save(); });
-await p.waitForSelector('text=It has reached June 21 there', { timeout: 6000 });
+await p.waitForSelector('text=It has reached June 21 there');
 await press('Go on from June 21', p);
-await p.waitForFunction(() => axle.g?.day === 81, null, { timeout: 20000 });
+await p.waitForFunction(() => axle.g?.day === 81);
 // Nor does it bring back a crossing that has ended, or put it in the record book.
 await p.evaluate(() => { const g = axle.g; g.leg = null; g.at = axle.T.trail.end; axle.G.end(g, true); axle.place(); });
 await second.evaluate(() => { const g = axle.g; g.leg = null; g.at = axle.T.trail.end; axle.G.end(g, true); axle.save(); });
-await second.waitForSelector('text=it has ended there', { timeout: 6000 });
+await second.waitForSelector('text=it has ended there');
 assert.equal(await rows(p), 1, 'two windows put one crossing in the record book twice');
 await press('Title page', p);
 await second.reload();
@@ -804,7 +823,7 @@ for (const [what, init] of [['blocked', () => Object.defineProperty(window, 'loc
 // nobody sent says nothing about it.
 p = await another();
 await p.goto(base + '#t=' + Buffer.from(JSON.stringify({ s: 77, h: 'inland', g: [], r: [7179, 4, 163] })).toString('base64url')); await p.reload();
-await press('Cross the same trail', p); await press('Farmer', p); await press('To the outfitter', p); await p.waitForSelector('text=The outfitter', { timeout: 20000 });
+await press('Cross the same trail', p); await press('Farmer', p); await press('To the outfitter', p); await p.waitForSelector('text=The outfitter');
 const finish = (there, day, more = {}) => p.evaluate(([there, day, more]) => { const { g, G, T } = axle; Object.assign(g, { day, leg: null, pend: [], at: T.trail.end, over: null }); G.end(g, there); if (g.over.score) Object.assign(g.over.score, more); axle.place(); }, [there, day, more]);
 const SENDER = 'Whoever sent you the link to this trail crossed it in 163 days with 4 of 5 left, and scored 7,179. ', LOST = 'Whoever sent you the link to this trail got 95 days along it, and no farther. ', versus = async () => (await onScreen(p)).match(/Whoever.*?\. .*?\./)?.[0];
 await finish(true, 147, { total: 3202 }); assert.equal(await versus(), `${SENDER}You were 16 days quicker and 3,977 points behind.`);
@@ -812,7 +831,7 @@ await p.reload(); await goOn(p); assert.equal(await versus(), `${SENDER}You were
 for (const [sent, there, day, total, says] of [[[7179, 4, 163], true, 164, 7180, `${SENDER}You were 1 day slower and 1 point ahead.`], [[7179, 4, 163], true, 163, 7179, `${SENDER}You took just as long and scored just the same.`], [[7179, 4, 163], true, 163, 7000, `${SENDER}You took just as long and were 179 points behind.`], [[7179, 4, 163], true, 160, 7179, `${SENDER}You were 3 days quicker and scored just the same.`], [[7179, 4, 163], false, 95, 0, `${SENDER}You got 95 days along it.`],
   [[0, 0, 95], true, 170, 900, `${LOST}You got all the way.`], [[0, 0, 95], false, 107, 0, `${LOST}You lasted 12 days longer.`], [[0, 0, 95], false, 94, 0, `${LOST}You lasted 1 day less.`], [[0, 0, 95], false, 95, 0, `${LOST}You lasted just as long.`]]) {
   await p.evaluate(sent => { axle.g.sent = sent; }, sent); await finish(there, day, { total }); assert.equal(await versus(), says); }
-await finish(true, 147); await press('Cross this country again', p); await press('Banker', p); await press('To the outfitter', p); await p.waitForFunction(() => axle.g && axle.mode === 'shop', null, { timeout: 30000 });
+await finish(true, 147); await press('Cross this country again', p); await press('Banker', p); await press('To the outfitter', p); await p.waitForFunction(() => axle.g && axle.mode === 'shop');
 await finish(true, 150); assert.match(await versus(), /^Whoever sent you the link/, 'crossing it again forgot who sent it');
 await press('Title page', p); await begin(p, 77, 'banker'); for (const there of [true, false]) { await finish(there, 150); assert.equal(await versus(), undefined, 'a trail nobody sent said that somebody did'); }
 await p.context().close();
@@ -830,7 +849,7 @@ await p.context().close();
 // Boards that came with a trail are kept with your own, as sent. They are there again when its number is typed, once each,
 // and never in place of one of yours, or called yours. A link you send has only your own.
 const SENT = [['Moss', 60000, 'Told us not to go that way'], ['Junia', 61000, '']], linkTo = (g, more = {}) => base + '#t=' + Buffer.from(JSON.stringify({ s: 77, h: 'continent', g, r: [7179, 4, 163], ...more })).toString('base64url');
-const cross = async (q, how) => { await q.waitForSelector(`#panel button:has-text("${how}")`); await press(how, q); await press('Farmer', q); if (how === 'Set out across') await q.fill('input[type=number]', '77'); await press('To the outfitter', q); await q.waitForFunction(() => axle.g && axle.mode === 'shop', null, { timeout: 30000 }); };
+const cross = async (q, how) => { await q.waitForSelector(`#panel button:has-text("${how}")`); await press(how, q); await press('Farmer', q); if (how === 'Set out across') await q.fill('input[type=number]', '77'); await press('To the outfitter', q); await q.waitForFunction(() => axle.g && axle.mode === 'shop'); };
 const theirs = q => q.evaluate(() => axle.g.marks.filter(m => m.sent).map(m => [m.n, m.c, m.e])), ours = q => q.evaluate(() => axle.g.marks.filter(m => m.mine).map(m => m.n)), store = async q => JSON.parse(await keptBy(q, 'graves') || '{}'), once = (a, b, why) => assert.deepEqual(a.map(String).sort(), b.map(String).sort(), why);
 p = await another(); await p.context().grantPermissions(['clipboard-read', 'clipboard-write']); await p.goto(linkTo(SENT)); await p.reload();
 await cross(p, 'Cross the same trail'); once(await theirs(p), SENT); await finish(true, 150);
@@ -868,7 +887,7 @@ await p.context().close();
 // it opens, not dim, and read aloud, whichever trail was chosen.
 p = await another({}, { viewport: { width: 360, height: 640 } }); await onTheTrail(p); const warned = async (how, says) => {
   await p.evaluate(() => { axle.pause(); axle.save(); axle.title(); }); await press(how, p); await press('Farmer', p); const line = p.locator('#panel p', { hasText: 'ends that crossing' }), foot = await p.locator('#panel .acts').boundingBox();
-  assert.equal(await line.textContent(), says); const b = await line.boundingBox(); assert.ok(b.y > 0 && b.y + b.height <= foot.y, 'the warning is off the screen'); assert.equal(await line.evaluate(e => getComputedStyle(e).color), 'rgb(251, 241, 218)', 'the warning is dim'); await p.waitForFunction(says => document.querySelector('#live').textContent.includes(says), says, { timeout: 2000 }); };
+  assert.equal(await line.textContent(), says); const b = await line.boundingBox(); assert.ok(b.y > 0 && b.y + b.height <= foot.y, 'the warning is off the screen'); assert.equal(await line.evaluate(e => getComputedStyle(e).color), 'rgb(251, 241, 218)', 'the warning is dim'); await p.waitForFunction(says => document.querySelector('#live').textContent.includes(says), says); };
 await p.evaluate(() => { axle.g.day = 95; }); await warned('Set out across', 'Ada’s party is on day 95, with five left. Going to the outfitter ends that crossing.');
 await p.evaluate(() => axle.title()); await goOn(p); await p.evaluate(() => { for (const k of [1, 2, 3, 4]) axle.g.party[k].alive = false; }); await warned('Today’s trail', 'Ada’s party is on day 95, with one left. Going to the outfitter ends that crossing.');
 await p.goto(linkTo(SENT)); await p.reload(); await press('Cross the same trail', p); await press('Farmer', p); assert.match(await onScreen(p), /Ada’s party is on day 95, with one left\. Going/);
@@ -893,18 +912,18 @@ for (const n of ['1e5', '3.7', '12345678', '0', '-5']) {
 }
 await p.fill('#panel input[type=number]', '77');
 await p.keyboard.press('Enter');
-await p.waitForFunction(() => axle.mode === 'shop', null, { timeout: 20000 });
+await p.waitForFunction(() => axle.mode === 'shop');
 assert.equal(await p.evaluate(() => axle.g.seed), 77);
 // 110965 has no trail in it, so it takes the next country that has. The number shown at the end is still the one that brings this
 // country back, for you and for somebody you send it to: 110966, typed, is a country of another shape.
 const over = p => p.evaluate(() => { const g = axle.g; g.leg = null; g.at = axle.T.trail.end; g.path.push(axle.T.stopCell(g.at)); axle.G.end(g, true); axle.ending(); });
-const typed = async n => { await p.evaluate(() => axle.title()); await press('Set out across', p); await press('Farmer', p); await p.fill('#panel input[type=number]', n); await press('To the outfitter', p); await p.waitForFunction(() => axle.g && axle.mode === 'shop', null, { timeout: 30000 }); return p.evaluate(() => axle.g.seed + axle.g.shape); };
+const typed = async n => { await p.evaluate(() => axle.title()); await press('Set out across', p); await press('Farmer', p); await p.fill('#panel input[type=number]', n); await press('To the outfitter', p); await p.waitForFunction(() => axle.g && axle.mode === 'shop'); return p.evaluate(() => axle.g.seed + axle.g.shape); };
 const moved = await typed('110965'); assert.equal(moved, '110966continent');
 await over(p); assert.match(await onScreen(p), /Trail 110965\./, 'the ending shows a number that is another country');
 assert.notEqual(await typed('110966'), moved); assert.equal(await typed('110965'), moved);
 await p.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined })); await p.evaluate(() => Object.defineProperty(navigator, 'share', { value: undefined }));
 await over(p); await press('Send somebody this trail', p); const sent = await p.inputValue('#sheet input'), friend = await another();
-await friend.goto(base + sent.slice(sent.indexOf('#'))); await friend.reload(); await press('Cross the same trail', friend); await press('Farmer', friend); await press('To the outfitter', friend); await friend.waitForFunction(() => axle.g && axle.mode === 'shop', null, { timeout: 30000 });
+await friend.goto(base + sent.slice(sent.indexOf('#'))); await friend.reload(); await press('Cross the same trail', friend); await press('Farmer', friend); await press('To the outfitter', friend); await friend.waitForFunction(() => axle.g && axle.mode === 'shop');
 assert.deepEqual(await friend.evaluate(() => [axle.g.seed + axle.g.shape, axle.G.trailName(axle.g)]), [moved, 'Trail 110965'], 'the trail came with another number');
 await friend.context().close(); await p.keyboard.press('Escape');
 // Today's trail is today's when it's tapped, not when the title page was opened.
@@ -913,7 +932,7 @@ const tomorrow = await p.evaluate(() => { const d = new Date(); return [d.getFul
 await press('Today’s trail', p);
 await press('Farmer', p);
 await press('To the outfitter', p);
-await p.waitForFunction(() => axle.mode === 'shop', null, { timeout: 20000 });
+await p.waitForFunction(() => axle.mode === 'shop');
 assert.equal(await p.evaluate(() => axle.g.daily), tomorrow, 'a title page left open overnight gave yesterday’s trail');
 await p.context().close();
 
@@ -927,7 +946,7 @@ assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= i
 
 // Works offline once it has been opened. The server goes down as well as the browser: in some Chromium builds the
 // browser's offline switch alone doesn't stop the service worker's own requests, and this passed with no copy at all.
-await page.waitForFunction(() => navigator.serviceWorker?.controller, null, { timeout: 10000 });
+await page.waitForFunction(() => navigator.serviceWorker?.controller);
 const title = await page.title();
 // The page opened from a link with a query string (a shared link's ?fbclid=…) is kept in the copy under its plain
 // address: see the release below.
@@ -941,7 +960,8 @@ await page.waitForSelector('text=Set out across');
 await ctx.setOffline(false);
 
 // On a connection that's up but not answering, it opens from the copy too, after the worker's few seconds' wait for
-// the network: the page and every file it loads (were any of them left waiting on the network, it wouldn't open).
+// the network: the page and every file it loads (were any of them left waiting on the network, it wouldn't open). How
+// quick it is is what's tested here, so these two have ten seconds and must take less.
 net = 'stalled';
 const t0 = Date.now();
 await page.reload({ timeout: 10000 }).catch(() => {});
@@ -962,7 +982,7 @@ await unstall();
 // But never as a mix of two releases: a page the network has started sending newer files than the copy's (here the
 // next release's css, the page itself unchanged), or a page newer than the copy's, waits on for the network.
 const waitsForNetwork = async what => {
-  await page.reload({ timeout: 5500 }).catch(() => {});
+  await page.reload({ timeout: 5500 }).catch(() => {}); // longer than the worker's own wait, after which it shouldn't have opened
   assert.notEqual(await page.evaluate(() => document.readyState), 'complete', what);
 };
 release = 'files';
@@ -982,7 +1002,7 @@ await page.waitForFunction(() => document.readyState === 'complete');
 release = true;
 await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
 await until(() => page.evaluate(async () => !!(await (await caches.match('index.html'))?.text())?.includes('<!-- the next release -->')),
-  10000, "the new release's offline copy kept the old index.html");
+  "the new release's offline copy kept the old index.html");
 // With the network down, the page opens from the new release's copy, not from an old page kept under ?x=1 (which
 // would run the old index.html with the new release's files).
 net = 'down';
