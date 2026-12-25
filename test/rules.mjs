@@ -211,6 +211,10 @@ const warned = (id, o, what, n, name) => !COST[what] || (n < 0) === ['days', 'il
   assert.ok(s.rows.every(r => r[2] > 0)); assert.equal(s.total, Math.round(s.rows.reduce((t, r) => t + r[2], 0) * s.times));
 }
 
+// The poster says who arrived and who didn't.
+{ const { arrivals } = await import('../js/poster.js'), after = dead => { const g = G.newGame({ ...T.findTrail(5, 'continent'), names, job: 'banker' }); for (const k of dead) G.die(g, g.party[k], 'cholera'); G.end(g, dead.length < 5); return arrivals(g); };
+  assert.equal(after([]), 'Ada, Burl, Clementine, Dot and Ezra all arrived.'); assert.equal(after([1]), 'Ada, Clementine, Dot and Ezra arrived. Burl did not.'); assert.equal(after([0, 1, 2, 4]), 'Dot arrived. Ada, Burl, Clementine and Ezra did not.'); assert.equal(after([0, 1, 2, 3, 4]), 'Ada, Burl, Clementine, Dot and Ezra set out. Nobody arrived.'); }
+
 // Today's trail deals everybody the same luck: the same choices come out the same.
 const f = T.findTrail(5, 'continent'), day = () => { const g = play(G.newGame({ ...f, names, job: 'doctor', month: 4, daily: '2026-12-24' })); return [g.day, g.over.there, g.over.score.total, g.log.length]; };
 assert.deepEqual(day(), day());

@@ -199,8 +199,10 @@ assert.match(await page.evaluate(() => localStorage['broken-axle.graves']), /onl
 await page.evaluate(() => { axle.pause(); axle.g.pend = []; axle.g.leg = null; axle.g.at = axle.T.trail.end; axle.g.path.push(axle.T.stopCell(axle.T.trail.end)); axle.G.end(axle.g, true); axle.place(); });
 assert.match(await page.textContent('#panel h2'), /at last/);
 await fits('the end');
+await page.evaluate(() => { const C = CanvasRenderingContext2D.prototype, { fillText } = C; window.lettered = []; C.fillText = function (t, ...a) { lettered.push(t); return fillText.call(this, t, ...a); }; });
 await press('Make a poster');
 await page.waitForSelector('#sheet img');
+{ const [who, lost, lettered] = await page.evaluate(() => [axle.g.party.filter(q => q.alive).map(q => q.name), axle.g.party[1].name, window.lettered]); assert.ok(lettered.includes(`${who.slice(0, 3).join(', ')} and ${who[3]} arrived. ${lost} did not.`), `the poster says “${lettered.join(' | ')}”`); }
 assert.deepEqual(await page.evaluate(async () => { const i = document.querySelector('#sheet img'); await i.decode(); return [i.naturalWidth, i.naturalHeight]; }), [1080, 1440]);
 await fits('the poster');
 await press('Close');
@@ -863,6 +865,16 @@ await finish(true, 150); assert.match(await versus(), /^Whoever sent you the lin
 await press('Title page', p); await begin(p, 77, 'banker'); for (const there of [true, false]) { await finish(there, 150); assert.equal(await versus(), undefined, 'a trail nobody sent said that somebody did'); }
 await p.context().close();
 
+// The ending says where the score comes in the record book and who is just ahead of it, or that it isn't in what the book shows.
+p = await another(); await begin(p, 77, 'banker'); await outfit(p);
+const MINE = (score, more = {}) => ({ n: 'Ada', score, to: 'Thjamhavn', alive: 5, days: 150, ...more }), APE = 'First in the record book, ahead of Cornelius Ape.';
+for (const [had, total, says, daily = null] of [[[], 7651, APE], [[], 5000, 'Third in the record book, behind Prudence Voss.'], [[], 100, 'Sixth in the record book, behind A Mr. Pell.'], [[MINE(9000)], 8000, 'Second in the record book, behind another of yours.'],
+  [Array.from({ length: 13 }, (_, k) => MINE(9000 + k)), 8000, 'Fourteenth in the record book, behind another of yours.'], [Array.from({ length: 14 }, (_, k) => MINE(9000 + k)), 8000, 'The record book only shows the best 14, and this isn’t one.'],
+  [[MINE(100, { daily: '2026-12-24' })], 8000, `${APE} Your best on this trail.`, '2026-12-24'], [[MINE(8001, { daily: '2026-12-24' })], 8000, 'Second in the record book, behind another of yours.', '2026-12-24']]) {
+  await p.evaluate(([k, had, daily]) => { localStorage[k] = JSON.stringify(had); Object.assign(axle.g, { daily, booked: 0 }); }, [KEPT.record, had, daily]); await finish(true, 150, { total });
+  assert.equal(await p.textContent('.score .dim'), says); assert.equal(await rows(p), had.length + 1, 'the score isn’t in the record book'); }
+await p.context().close();
+
 // A way that passes a grave you were sent, or one of your own, says so until it has been found, and a way that doesn't is
 // silent. It doesn't say whose it is or what is on it.
 p = await another(); await begin(p, 77, 'banker'); await outfit(p);
@@ -962,6 +974,18 @@ await press('To the outfitter', p);
 await p.waitForFunction(() => axle.mode === 'shop');
 assert.equal(await p.evaluate(() => axle.g.daily), tomorrow, 'a title page left open overnight gave yesterday’s trail');
 await p.context().close();
+
+// The game as one file (npm run build), in a frame that lets it run scripts and nothing else, as a host for single pages has
+// it. It gets to the outfitter without asking for anything but itself, and says that nothing is kept there.
+let esbuild = true; try { execSync('npx --yes esbuild@0.25 --version', { stdio: 'ignore', timeout: 60000 }); } catch { esbuild = false; }
+if (!esbuild) console.log('NOT TESTED: the game as one file. Building it takes esbuild, and npx couldn’t get it');
+else {
+  execSync('node scripts/build.mjs', { cwd: root, stdio: 'ignore' }); const file = `${base}dist/broken-axle.html`, asked = [], outer = await byHand(); outer.on('request', r => asked.push(r.url()));
+  await outer.setContent(`<iframe sandbox="allow-scripts" src="${file}" style="width: 370px; height: 800px"></iframe>`); const framed = await (await outer.waitForSelector('iframe')).contentFrame(); await framed.waitForFunction(() => window.axle);
+  await press('Set out across', framed); await press('Banker', framed); await press('To the outfitter', framed); await framed.waitForSelector('text=The outfitter'); assert.match(await onScreen(framed), /isn’t keeping your crossing/);
+  await press('Pack me the usual', framed); await press('Load the wagon', framed); await press('Choose a way', framed); assert.ok(await framed.locator('.ways button').count() > 0); assert.equal(await framed.evaluate(() => [...document.fonts].filter(f => f.status === 'loaded').length > 1), true, 'its fonts aren’t in it');
+  assert.deepEqual(asked, [file], 'the game as one file asked for something else'); await outer.context().close();
+}
 
 // Installs as an app.
 const cdp = await ctx.newCDPSession(page);
