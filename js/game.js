@@ -49,7 +49,7 @@ export function newGame({ seed, shape, number = seed, names, job, month = 4, dai
     v: 1, seed, shape, number, daily, sent, job, day: 0, doy, rs: hash3(seed, daily ? 7 : (Math.random() * 1e9) | 0, 3) | 0,
     party: names.map(n => ({ name: n, hp: 100, ail: null, left: 0, alive: true })),
     money: TRADES[job].money, oxen: 0, food: 0, clothes: 0, bullets: 0, wheels: 0, axles: 0, tongues: 0, medicine: 0,
-    ox: 100, pace: 0, rations: 0, at: trail.start, been: [], leg: null, halt: 0, camped: 0, rest: null, odo: 0,
+    ox: 100, pace: 0, rations: 0, at: trail.start, been: [], leg: null, halt: 0, camped: 0, rest: null, help: false, odo: 0,
     sky: { t: 12, kind: 'clear' }, drift: 0, wet: .35, cold: 0, snow: 0, tired: 0,
     path: [stopCell(trail.start)], maps: job === 'surveyor' ? 'all' : [], pend: [], log: [], graves: [], marks: marks.concat(boards(seed)).map(m => ({ ...m })), lastHunt: -99, stats: { hunted: 0, rivers: 0, shots: 0, wrecks: 0 }, over: null,
   };
@@ -215,6 +215,28 @@ export function restingUp(g, p) {
   const takes = AILMENTS[p.ail].hurt * p.bad * (g.job === 'doctor' ? .5 : 1) * (p.dosed ? .6 : 1) * CAMPED, fed = Math.min(p.left, Math.floor(g.food / dailyFood(g)));
   return { fed, lives: p.hp + (strain(g, { still: true, starved: false }).d - takes) * p.left - HUNGER * (p.left - fed) > 0 };
 }
+// ------------------------------------------------------------------ hunting and steering, and the party doing both
+// A hunt is over: what was shot is carried home, as much of it as anybody can, and the day is gone. Gives back what to say
+// where the wagon had no room for it all.
+export function huntOver(g, { lb, shots }) {
+  const got = Math.min(CARRY, lb), before = g.food; g.bullets -= shots; g.stats.shots += shots; gain(g, 'food', got); g.stats.hunted += got; g.lastHunt = g.day; tick(g, { rest: true });
+  const took = Math.round(Math.min(got, FOOD_MAX - before)); return took >= got ? '' : took ? ` The wagon had room for ${took}.` : ' The wagon had no room for it.';
+}
+export const scarce = g => g.day - g.lastHunt < 5; // too soon after the last one, so there is less about
+// The wagon is over a river, having hit so many things on the way.
+export function floated(g, k, hits) {
+  crossed(g, k); return !hits ? 'You floated across without touching a thing. Nobody will believe you.' : hits === 1 && chance(g, .5) ? 'One good knock, a lot of shouting, and you were over.' : `You hit ${hits > 1 ? `${hits} things` : '1 thing'} on the way. ${wreck(g, Math.min(1, hits * .2), riverHere(g, k).name)}`;
+}
+// With the switch in the Menu on (g.help) whoever is healthiest does both. A hunt takes the same day, about eight bullets, and
+// brings back 40 to 80 lb, or half that where game is scarce, when going yourself can bring back 120. A float hits two things at
+// most, and the deeper the river the likelier.
+export const ablest = g => alive(g).sort((a, b) => !!a.ail - !!b.ail || b.hp - a.hp)[0];
+export function sendHunting(g) {
+  const { name } = ablest(g), few = scarce(g), was = snap(g), shots = Math.min(g.bullets, between(g, 6, 10)), lb = Math.round(between(g, 40, 80) * (few ? .5 : 1) * Math.min(1, shots / 6)), fits = huntOver(g, { lb, shots });
+  const text = `${name} went, and brought back ${lb} lb of meat for ${shots} ${shots > 1 ? 'bullets' : 'bullet'}. ${few ? 'You hunted near here lately, and word has gotten around.' : 'You’ll hear about every one of them.'}${fits}`;
+  return { text, line: tell(g, was, 'Hunting', text) };
+}
+export function steered(g, k, depth) { const { name } = ablest(g), odds = clamp((depth - 1.6) * .11, .08, .5); return `${name} steered. ${floated(g, k, chance(g, odds) + chance(g, odds))}`; }
 // How somebody died, to put after their name: died of cholera, or drowned in the river that was the cause.
 export const fate = cause => /^drowning/.test(cause) ? cause.replace('drowning', 'drowned') : `died of ${cause}`;
 export const diedOf = (name, cause) => `${name} ${fate(cause)}.`; // how the journal says it

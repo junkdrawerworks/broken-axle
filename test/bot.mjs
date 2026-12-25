@@ -2,7 +2,7 @@
 import * as G from '../js/game.js';
 // Nothing anybody reads should have a hole in it.
 const whole = (...t) => { for (const s of t) if (/undefined|NaN|null|\[object|  /.test(String(s).trim())) throw new Error('a hole in the text: ' + s); };
-const low = g => g.food < 260 && g.bullets > 10 && g.day - g.lastHunt > 4, hunt = g => { G.gain(g, 'food', G.between(g, 80, G.CARRY)); g.bullets -= 9; g.lastHunt = g.day; G.tick(g, { rest: true }); };
+const low = g => g.food < 260 && g.bullets > 10 && g.day - g.lastHunt > 4, hunt = g => { if (g.help) return G.sendHunting(g); G.gain(g, 'food', G.between(g, 80, G.CARRY)); g.bullets -= 9; g.lastHunt = g.day; G.tick(g, { rest: true }); };
 export function play(g, style = 'sensible') {
   let asked = -1;
   const careful = style === 'sensible', want = { banker: [8, 1100, 10, 100, 2, 2, 1, 4], wheelwright: [6, 900, 8, 100, 1, 1, 1, 3], doctor: [6, 900, 8, 100, 1, 1, 1, 2], surveyor: [6, 850, 6, 80, 1, 1, 0, 2], farmer: [4, 600, 5, 60, 0, 1, 0, 1] }[g.job];

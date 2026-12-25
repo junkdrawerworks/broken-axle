@@ -595,6 +595,17 @@ await press('Rest until', p); assert.equal(await mode(p), 'rest'); await p.waitF
 { const now = await day(p); assert.deepEqual(await p.evaluate(() => [axle.mode, axle.g.rest, axle.g.halt, axle.g.odo]), ['trail', null, 0, 0]); await roll(p); await p.waitForFunction(d => axle.g.day > d, now); assert.ok(await p.evaluate(() => axle.g.odo > 0), 'the wagon was still in camp'); }
 await p.context().close();
 
+// The party can hunt and steer for them: a switch in the Menu, off to start with and kept like the sound. With it on, Hunt and
+// floating the wagon go straight to what happened, and say who did it.
+p = await another(); await onTheTrail(p); await quiet(p);
+{ const flick = async (from, to) => { await p.click('#b-menu'); const b = p.locator('#sheet button', { hasText: 'The party hunts and steers' }); assert.equal(await b.getAttribute('aria-pressed'), String(from)); assert.equal(await b.locator('small').textContent(), `${from ? 'On' : 'Off'}. They bring back less than you could`); if (to !== from) { await b.click(); assert.deepEqual([await b.getAttribute('aria-pressed'), await b.locator('small').textContent()], [String(to), `${to ? 'On' : 'Off'}. They bring back less than you could`]); } await fits('the menu', p); await p.keyboard.press('Escape'); await p.waitForTimeout(300); };
+  const river = () => p.evaluate(() => { const { g, G } = axle, l = G.legOf(g), c = l.crossings[0] || (l.crossings.push({ k: 1, at: 1, cell: l.cells[1], flow: 60, name: 'the River Test' }), l.crossings[0]); g.leg.over = []; g.leg.shoal = { [c.k]: 1 }; g.leg.shoal[c.k] = 4 / G.riverNow(g, c).depth; g.pend = [{ id: 'river', d: { k: c.k } }]; axle.place(); });
+  await river(); assert.match(await onScreen(p), /Seal it and steer\./); await flick(false, true); assert.match(await onScreen(p), /Seal it, and [A-Z][a-z]+ steers\. Rocks may cost lives/, 'the screen behind the Menu didn’t hear of the switch');
+  await press('float it', p); await p.waitForFunction(() => / steered\. /.test(document.querySelector('#panel').textContent)); assert.equal(await p.isHidden('#hud'), true); await p.evaluate(() => { axle.g.pend = []; axle.g.party.forEach(q => { q.alive = true; q.hp = 80; }); axle.place(); });
+  await p.waitForTimeout(300); const now = await day(p), had = await p.evaluate(() => axle.g.bullets); await press('Hunt', p); assert.match(await onScreen(p), /^Back at the wagon[A-Z][a-z]+ went, and brought back \d+ lb of meat for \d+ bullets\./); assert.equal(await day(p), now + 1); assert.ok(await p.evaluate(() => axle.g.bullets) < had);
+  await p.evaluate(() => { axle.g.pend = []; axle.save(); }); await p.reload(); await goOn(p); await p.waitForTimeout(300); assert.equal(await p.evaluate(() => axle.g.help), true, 'the switch wasn’t kept'); await flick(true, false); await press('Hunt', p); assert.match(await onScreen(p), /^Hunting.*Go out/); }
+await p.context().close();
+
 // On a small phone, and on one turned on its side, the button each screen is for is on the screen without scrolling, and
 // Stop stays in one place whatever the news says.
 for (const [width, height] of [[360, 640], [844, 390]]) {
