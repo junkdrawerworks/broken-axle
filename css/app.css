@@ -30,7 +30,7 @@ h1, h2, .big { font-family: "League Gothic", "Arial Narrow", sans-serif; font-we
 #name { position: absolute; left: 0; right: 0; top: max(9%, calc(6px + env(safe-area-inset-top))); text-align: center; font-size: clamp(76px, 25vw, 190px); color: var(--cream); line-height: .84; pointer-events: none; }
 h2 { font-size: 42px; margin-bottom: 8px; }
 h3 { font-size: 18px; font-weight: 600; margin: 18px auto 6px; }
-p { margin-bottom: 12px; text-wrap: pretty; }
+p { margin-bottom: 12px; text-wrap: pretty; overflow-wrap: break-word; } /* so sixty letters on a board with no space in them wrap. Not `anywhere`, which would let a paragraph beside something else shrink until its words broke */
 .dim { color: var(--dim); }
 .small, .why { font-size: 16px; } .why { color: #ffc3a3; margin: 6px 0; } .why:empty { margin: 0; }
 i, em { font-style: italic; }

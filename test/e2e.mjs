@@ -95,7 +95,7 @@ await page.evaluate(() => document.fonts.ready);
 
 const press = async (text, p = page) => p.locator('#panel button, #sheet button', { hasText: text }).first().click();
 const mode = () => page.evaluate(() => axle.mode);
-const wide = (p = page) => p.evaluate(() => [document.documentElement, document.querySelector('#panel'), document.querySelector('#sheet')].some(e => e.scrollWidth > e.clientWidth + 1));
+const wide = (p = page) => p.evaluate(() => [document.documentElement, ...document.querySelectorAll('#panel, #sheet, #sheet .in')].some(e => e.scrollWidth > e.clientWidth + 1));
 const fits = async (what, p) => assert.equal(await wide(p), false, `${what} scrolls sideways on a phone`);
 
 // Setting out: a trade, five names, a month, the outfitter.
@@ -383,6 +383,18 @@ assert.match(await onScreen(p), /^Burl has drowned in the River Silverton/); awa
 await press('Wagon', p); assert.match(await p.textContent('#sheet'), /Burl drowned in the River Silverton\. “He could swim”/); await press('Close', p);
 await p.evaluate(() => { const { g, G } = axle; g.party.forEach(q => G.die(g, q, 'cholera')); g.graves.forEach(q => { q.done = 1; }); g.pend = []; G.end(g, false); axle.ending(); }); assert.match(await onScreen(p), /Burl, \w+ \d+, drowned in the River Silverton\. “He could swim”.*Ada, \w+ \d+, died of cholera\./s);
 await p.context().close();
+// Sixty letters on a board with no space in them, which is as long as one can be, wrap wherever they are shown: in the grass,
+// in the journal on the trail and at the end, and on both endings.
+for (const width of [390, 320]) {
+  p = await another({}, { viewport: { width, height: 844 } }); await onTheTrail(p); const long = 'W'.repeat(60), at = what => `${what} at ${width}`;
+  await p.evaluate(() => { axle.G.die(axle.g, axle.g.party[1], 'altitude sickness'); axle.pause(); axle.place(); }); await p.fill('#panel input', long); await fits(at('a long board'), p); await p.waitForTimeout(300); await press('Bury them', p); await p.evaluate(() => { axle.pause(); axle.place(); });
+  await press('Wagon', p); assert.ok((await p.textContent('#sheet')).includes(long)); await fits(at('a long board in the wagon’s journal'), p); await press('Close', p);
+  for (const there of [false, true]) {
+    await p.evaluate(there => { const { g, G } = axle; g.over = null; if (!there) g.leg = null; G.end(g, there); axle.ending(); }, there); if (!there) assert.ok((await onScreen(p)).includes(long)); await fits(at('an ending with a long board'), p);
+    await press('Read the journal', p); assert.ok((await p.textContent('#sheet')).includes(long)); await fits(at('the whole journal with a long board'), p); await press('Close', p); }
+  await p.evaluate(e => { const { g } = axle; g.over = null; g.marks.push({ n: 'M'.repeat(16), e, c: 1, sent: 1, found: true }); g.pend = [{ id: 'grave', d: { m: g.marks.length - 1 } }]; axle.place(); }, long); assert.ok((await onScreen(p)).includes(long)); await fits(at('a long board in the grass'), p);
+  await p.context().close();
+}
 // How far west they are: the first two stops on this trail used to count as nothing, and the ending counted something else. It
 // says what the trail said, and the rest of the way with it.
 p = await another(); await begin(p, 286401, 'farmer'); await outfit(p);
