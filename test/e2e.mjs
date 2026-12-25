@@ -918,6 +918,12 @@ for (const [had, total, says, daily = null] of [[[], 7651, APE], [[], 5000, 'Thi
   assert.equal(await p.textContent('.score .dim'), says); assert.equal(await rows(p), had.length + 1, 'the score isn’t in the record book'); }
 await p.context().close();
 
+// The ending counts the days, the miles and the rivers, and what became of somebody remembers what happened to them, also after a reload.
+p = await another(); await begin(p, 77, 'banker'); await outfit(p); await p.evaluate(() => { const { g, G } = axle; g.party.forEach((q, k) => { q.alive = k === 1; }); g.pend = []; G.push(g, 'honey', {}); G.answer(g, 0); g.party.forEach(q => { q.alive = true; }); });
+for (const [rivers, odo, says] of [[14, 2016, '163 days, 2,016 miles and 14 rivers'], [1, 1, '163 days, 1 mile and 1 river'], [0, 1850, '163 days and 1,850 miles']]) { await p.evaluate(([rivers, odo]) => { axle.g.odo = odo; axle.g.stats.rivers = rivers; }, [rivers, odo]); await finish(true, 163); assert.ok((await p.textContent('#panel')).includes(`, after ${says}. It looks`), says); }
+await p.evaluate(() => axle.save()); await p.reload(); await goOn(p); assert.equal(await p.locator('#panel p', { hasText: 'bees' }).textContent(), 'Burl still doesn’t keep bees.');
+await p.context().close();
+
 // The record book has the trail number on each crossing of yours, and below the scores the ones that nobody finished, the last
 // first. A tap on any of them sets out across that country again, with the same warning as any new crossing.
 p = await another({ record: [{ n: 'Ottoline', score: 6000, to: 'Thjamhavn', alive: 5, days: 150, seed: 77, shape: 'continent' }, MINE(5000)], lost: [{ n: 'Nobody' }, null, 7] });

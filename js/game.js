@@ -202,7 +202,9 @@ function bodies(g, still) {
   }
 }
 export function pickW(g, w) { let t = 0; for (const x of w) t += x[1]; let r = rnd(g) * t; for (const x of w) if ((r -= x[1]) < 0) return x[0]; return w[0][0]; }
-export function sicken(g, p, ail) { p.ail = ail; p.left = AILMENTS[ail].days; p.dosed = p.known = false; p.bad = .75 + rnd(g) ** 3 * 4; }
+export function sicken(g, p, ail) { p.ail = ail; p.left = AILMENTS[ail].days; p.dosed = p.known = false; p.bad = .75 + rnd(g) ** 3 * 4; recall(p, ail); if (howBad(g, p) > 1) recall(p, 'close', AILMENTS[ail].of); }
+// What somebody has been through, kept with them for the end (see became). Nothing on the way depends on it.
+export function recall(p, what, v = ((p.past && p.past[what]) || 0) + 1) { (p.past || (p.past = {}))[what] = v; }
 // How it will go for somebody who is ill if the wagon keeps going: 0, they'll be all right, 1, it will be hard on them, or
 // 2, it will probably kill them. It is what the illness will take in the days it has left, against the health they have.
 export function howBad(g, p) { const takes = AILMENTS[p.ail].hurt * p.bad * p.left * (g.job === 'doctor' ? .5 : 1) * (p.dosed ? .6 : 1) / Math.max(1, p.hp); return takes < .55 ? 0 : takes < 1.05 ? 1 : 2; }
@@ -476,6 +478,38 @@ const COST = {
 export function cost(g) {
   const by = k => g.graves.filter(q => q.why && q.why[0] === k), [k] = Object.keys(COST).filter(k => by(k).length).sort((a, b) => by(b).length - by(a).length);
   return k ? COST[k](by(k), g) : '';
+}
+// What became of everybody who arrived. Somebody with something to remember has a line about it, the rarest first, and no two of
+// them the same one. Everybody else has one of the ten.
+const FATES = ['opened a wheelwright’s, and never sold a bad axle.', 'took up farming, and complained about it for forty years.', 'became mayor, by one vote.', 'wrote a book about the crossing. Everyone in it is braver.', 'built a house with no wheels on it whatsoever.', 'kept the oxen.', 'went back for the piano.', 'ran the ferry, and charged a fair price for it.', 'never went anywhere again, happily.', 'taught school, and began every year with the bear.'];
+const LATER = {
+  stung: () => ' still doesn’t keep bees.',
+  stairs: () => ', who fell down the stairs in the ruins, built a house with only one floor.',
+  jumped: () => ', who had to jump from the wagon, walked beside every one after that.',
+  bear: () => ', who was knocked flat by a bear, told the story for years. The bear grew.',
+  heatstroke: () => ', who had heatstroke, went into the ice business.',
+  frostbite: () => ', who had frostbite, opened a shop that sold stoves, and kept them all lit.',
+  walked: ([n, part]) => `, who walked ${days(n)} for a ${part}, kept three more in the barn.`,
+  thinair: () => ', who had altitude sickness, settled at sea level, and had it measured.',
+  twice: ([n, what]) => `, who had ${what} ${n > 2 ? `${COUNT[n] || n} times` : 'twice'}, opened a well.`,
+  nocake: () => ' still says the birthday was fine.',
+  cake: () => ', who had a birthday on the trail, never had a better cake, or a worse one.',
+  snakebite: () => ', who was bitten by a snake, kept the shortest grass in town.',
+  often: n => `, who was ill ${COUNT[n] || n} times on the way, became a doctor, to save time.`,
+  leg: () => ', who broke a leg on the way, ran for sheriff and won.',
+  arm: () => ', who broke an arm on the way, took up the fiddle to show it worked.',
+  argued: ([who, on]) => ` settled next door to ${who}. They still argue about ${on}.`,
+  exhaustion: () => ', who collapsed on the way, slept until noon ever after.',
+  close: what => `, who nearly died of ${what}, never missed a birthday after that.`,
+  close2: () => ', who wasn’t expected to live, had nineteen grandchildren.',
+};
+export function became(g) {
+  const a = alive(g), said = new Set();
+  return a.map((p, k) => {
+    const past = { ...p.past }, n = Object.keys(AILMENTS).reduce((t, k) => t + (AILMENTS[k].a ? 0 : past[k] || 0), 0), well = ['cholera', 'typhoid', 'dysentery'].find(k => past[k] > 1);
+    if (n > 3) past.often = n; if (well) past.twice = [past[well], well]; if (past.close) past.close2 = 1; if (past.argued && !a.some(q => q.name === past.argued[0])) delete past.argued;
+    const what = Object.keys(LATER).find(k => past[k] && !said.has(k)); said.add(what); return [p.name, what ? LATER[what](past[what]) : ` ${FATES[(hash3(g.seed, g.day, 2) + k * 3) % FATES.length]}`];
+  });
 }
 // What a trail is called: its number, and the day it was everybody's, if it was.
 // The number the trail was asked for by. A number with no trail in it takes the next one that has, and that one, typed, can be
