@@ -68,7 +68,7 @@ function elsewhere() {
 }
 function wentOn() {
   if (!g || busy) return; const s = saved(), same = s && s.seed === g.seed && s.job === g.job && s.party.every((p, k) => g.party[k] && p.name === g.party[k].name);
-  pause(); onClose = null; closeSheet(); g = null; mode = 'elsewhere'; chrome();
+  pause(); onClose = null; closeSheet(); g = null; camped = { days: 0, news: '' }; mode = 'elsewhere'; chrome();
   show(h('h2', {}, 'Another window'), h('p', {}, !s ? 'This crossing was finished or given up in another window.' : !same ? 'Another crossing was begun in another window, and it has taken this one’s place.' : s.over ? 'This crossing went on in another window, and it has ended there.' : `This crossing went on in another window. It has reached ${G.dateOf(s).text} there.`),
     h('div.opts', {}, s && btn(s.over ? 'See how it ended' : `Go on from ${G.dateOf(s).text}`, resume, { go: 1 }), btn('Title page', title, { go: !s })));
 }
@@ -113,7 +113,7 @@ const seedOf = day => { const [y, m, d] = day.split('-').map(Number); return has
 const foot = () => h('footer.jd-foot', {}, h('a', { href: 'https://junkdrawer.works/' }, 'Part of junkdrawer.works'), ' · ', h('a', { href: 'https://junkdrawer.works/privacy.html' }, 'Privacy'));
 let drawnOn = ''; // the day the title page was drawn: left open overnight, it is drawn again when it's looked at. Empty until it has been drawn once
 function title(said) {
-  pause(); mode = 'title'; g = null; view = titleView(); dressed = ''; dress(view); chrome();
+  pause(); mode = 'title'; g = null; camped = { days: 0, news: '' }; view = titleView(); dressed = ''; dress(view); chrome();
   const again = drawnOn, old = saved(), left = old && old.party.filter(p => p.alive).length, day = drawnOn = today(), done = book().filter(r => r.daily === day).sort((a, b) => b.score - a.score)[0];
   show(
     typeof said === 'string' && h('p', {}, said), cut && h('p', {}, 'That link was cut short, so the trail in it is lost. Ask for it again.'),

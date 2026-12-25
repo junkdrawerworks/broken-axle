@@ -764,6 +764,8 @@ await p.evaluate(() => { const { g } = axle; g.marks.push({ n: 'Moss', e: 'Told 
 await p.evaluate(() => { const { g } = axle; Object.assign(g.marks[g.marks.length - 1], { n: 'Moss', e: 'He had a good hat. We kept it.' }); g.pend = [{ id: 'grave', d: { m: g.marks.length - 1 } }]; axle.place(); }); assert.match((await heard()).join('|'), /\S On the board: Moss\. He had a good hat\. We kept it\.$/);
 await begin(p, 77, 'banker'); await outfit(p); await p.evaluate(() => { const { g, G } = axle; G.setOut(g, G.waysOn(g.at, g.been)[0].to); }); await quiet(p); await p.evaluate(() => { Object.assign(axle.g.party[2], { ail: 'arm', left: 2, bad: 0, hp: 90 }); axle.place(); });
 await press(/^Rest$/, p); await press('3 days', p); await heard(); await rested(p); assert.deepEqual(await heard(), [`3 days in camp. Clem is well again. On the way to ${from}, 107 miles to go.`], 'a rest');
+// A rest left in the middle goes on when the crossing does, and only the days since then are told at the end of it.
+await quiet(p); await press(/^Rest$/, p); const slept = await day(p); await press('3 days', p); await p.waitForFunction(d => axle.g.day > d, slept); await p.click('#b-menu'); await press('Leave it here', p); assert.equal(await mode(p), 'title'); const yet = JSON.parse(await keptBy(p, 'save')).rest.left; await goOn(p); await rested(p); assert.equal(await day(p), slept + 3); assert.ok((await heard()).at(-1).startsWith(`${yet} ${yet > 1 ? 'days' : 'day'} in camp. `), 'days from before the crossing was left were told again');
 await p.context().close();
 // Medicine can be given at a stop, from the same sheet as on the trail, and the stop shows it when that closes.
 p = await another();
