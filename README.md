@@ -21,7 +21,8 @@
 - **Keep them alive.** Set the pace and the meals, rest when they're worn down, hunt when the food runs low, trade at a stop when the money does, and decide what to do about the bear.
 - **Cross the rivers.** Ford, float (you steer), pay for a ferry, look for a better place or wait. Rain and spring melt raise them, dry days bring them back down, and a long frost freezes them.
 - **Or let the party do it.** A switch in the Menu has whoever is healthiest hunt and steer for you. They bring back less than you could.
-- **Leave word.** Graves stay beside the trail, with whatever you wrote on the board. Cross the same country again and they're still there. Send somebody the trail and they're there for them too. A way that passes one says so. At the end you can read the whole journal, and on a trail somebody sent you, see how you did against them.
+- **Leave word.** Graves stay beside the trail, with whatever you wrote on the board. Cross the same country again and they're still there. A way that passes one says so. At the end you can read the whole journal.
+- **Race a friend.** Send somebody the trail and they set out with the same luck as you did, past the graves you left. A stop you both make says when your wagon came through, and at the end the map shows both ways. The link itself carries it all: the trail and its luck, your boards, your score, your first traveler's name, the date you set out, and each stop you made with the day you reached it.
 - **Today's trail** is the same country, with the same luck, for everyone that day. A trail number brings any country back.
 - No account and no server. The crossing under way, the record book and the boards stay in your browser. It works offline and installs to a phone's home screen.
 
@@ -33,7 +34,7 @@ It's a static site: plain HTML, CSS and JavaScript, with no build step.
 
 ```sh
 npx serve .                   # or any static file server, then open the printed address
-npm test                      # 80 crossings by the rules alone, the rules the game explains, crossings saved by older versions, the hunt and the raft, then the real page and the one-file build in Chromium (needs Playwright)
+npm test                      # 80 crossings by the rules alone, the rules the game explains, the hunt and the raft, then the real page and the one-file build in Chromium (needs Playwright)
 node tools/screenshots.mjs    # redraws docs/*.png and og.png
 node tools/make-icons.mjs     # redraws the PNG icons from the SVGs
 npm run build                 # one self-contained file in dist/, for hosts that take a single page
@@ -52,5 +53,5 @@ To put it online with GitHub Pages: **Settings → Pages → Build and deploymen
 - `js/main.js`: the screens, the save and the links. `js/edge-guard.js`: on the map and the raft, keeps a drag that starts at the edge of a phone's screen from going Back.
 - `fonts/`: League Gothic and Zilla Slab (SIL Open Font License), served from here so nothing loads from elsewhere.
 - `sw.js`: keeps a copy for using offline, and opens from it when the connection isn't answering. `FILES` in it is a fingerprint of the files it keeps: change one and `npm test` says what to set it to, so a release never leaves the copy half old.
-- `test/`: what `npm test` runs. `rules.mjs` plays whole crossings with `bot.mjs` making the choices, `promises.mjs` holds the rules the game explains to what happens, `old-saves.mjs` opens older crossings, `minigames.mjs` hunts and floats, and `e2e.mjs` plays the real page.
+- `test/`: what `npm test` runs. `rules.mjs` plays whole crossings with `bot.mjs` making the choices, `promises.mjs` holds the rules the game explains to what happens, `minigames.mjs` hunts and floats, and `e2e.mjs` plays the real page.
 - `tools/`: draws the README pictures and the icons. `scripts/build.mjs`: makes the single file.

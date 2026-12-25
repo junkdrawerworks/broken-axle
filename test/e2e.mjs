@@ -246,7 +246,7 @@ const another = async (kept = {}, opts = {}, init = null) => {
 };
 const onScreen = p => p.textContent('#panel'), keptBy = (p, k) => p.evaluate(k => localStorage[k] ?? null, KEPT[k]);
 const goOn = async p => { await press(/Go on from|See how it ended/, p); await p.waitForFunction(() => axle.g); };
-const SAVES = JSON.parse(await readFile(join(root, 'test/old-saves.json'), 'utf8'));
+const begin = (p, seed, job, o = {}) => p.evaluate(async ([seed, job, o]) => { axle.begin({ seed, job, month: 4, names: ['Ada', 'Burl', 'Clem', 'Dot', 'Ezra'], ...o }); await soon(() => axle.mode === 'shop'); }, [seed, job, o]);
 
 // A page that can't start says so on its first screen. With JavaScript off, that it needs it, and nothing about loading.
 const height = 844, byHand = async (opts = {}) => { clean(); return (await watched({ viewport: { width: 390, height }, isMobile: true, hasTouch: true, serviceWorkers: 'block', ...opts })).newPage(); }, STUCK = 'If this stays here, the game didn’t load. Reload the page to try again.';
@@ -269,13 +269,14 @@ await press('Record book', p);
 assert.match(await p.textContent('#sheet'), /Cornelius Ape/);
 assert.deepEqual([await keptBy(p, 'save'), await keptBy(p, 'record'), await keptBy(p, 'graves')], ['{}', '{}', '[]'], 'opening the page wrote over what was kept');
 await p.context().close();
-// A crossing saved with an event this version doesn't know goes on without it.
-p = await another({ save: { ...SAVES['waiting-honey'], pend: [{ id: 'an event with another name', d: {} }] } });
+// A crossing with something waiting that the game doesn't know goes on without it.
+p = await another(); await begin(p, 77, 'banker'); const whole = JSON.parse(await keptBy(p, 'save')); await p.context().close();
+p = await another({ save: { ...whole, pend: [{ id: 'an event with another name', d: {} }] } });
 await goOn(p);
-assert.equal(await p.evaluate(() => axle.mode), 'trail', 'a crossing with an unknown event waiting did not open');
+assert.equal(await p.evaluate(() => axle.mode), 'stop', 'a crossing with an unknown event waiting did not open');
 await p.context().close();
 // One that can't be opened at all is kept, and the title page says so.
-p = await another({ save: { ...SAVES['at-a-stop'], at: 99999 } });
+p = await another({ save: { ...whole, at: 99999 } });
 await press('Go on from', p);
 await p.waitForSelector('text=wouldn’t open');
 assert.equal(JSON.parse(await keptBy(p, 'save')).at, 99999, 'a crossing that would not open was thrown away');
@@ -284,7 +285,6 @@ await p.context().close();
 
 // The outfitter on trail 225528 used to be out of tongues, and asking for the usual there made the money $NaN for good.
 p = await another();
-const begin = (p, seed, job, o = {}) => p.evaluate(async ([seed, job, o]) => { axle.begin({ seed, job, month: 4, names: ['Ada', 'Burl', 'Clem', 'Dot', 'Ezra'], ...o }); await soon(() => axle.mode === 'shop'); }, [seed, job, o]);
 await begin(p, 225528, 'farmer');
 await press('Pack me the usual', p);
 assert.match(await p.textContent('.purse .big'), /^\$[1-9]\d*(\.\d\d)?$/, 'the usual left no money to count');
@@ -905,16 +905,46 @@ for (const [what, init] of [['blocked', () => Object.defineProperty(window, 'loc
 p = await another();
 await p.goto(base + '#t=' + Buffer.from(JSON.stringify({ s: 77, h: 'inland', g: [], r: [7179, 4, 163] })).toString('base64url')); await p.reload();
 await press('Cross the same trail', p); await press('Farmer', p); await press('To the outfitter', p); await p.waitForSelector('text=The outfitter');
-const finish = (there, day, more = {}) => p.evaluate(([there, day, more]) => { const { g, G, T } = axle; Object.assign(g, { day, leg: null, pend: [], at: T.trail.end, over: null }); G.end(g, there); if (g.over.score) Object.assign(g.over.score, more); axle.place(); }, [there, day, more]);
+const finish = (there, day, more = {}, q = p) => q.evaluate(([there, day, more]) => { const { g, G, T } = axle; Object.assign(g, { day, leg: null, pend: [], at: T.trail.end, over: null }); G.end(g, there); if (g.over.score) Object.assign(g.over.score, more); axle.place(); }, [there, day, more]);
 const SENDER = 'Whoever sent you the link to this trail crossed it in 163 days with 4 of 5 left, and scored 7,179. ', LOST = 'Whoever sent you the link to this trail got 95 days along it, and no farther. ', versus = async () => (await onScreen(p)).match(/Whoever.*?\. .*?\./)?.[0];
 await finish(true, 147, { total: 3202 }); assert.equal(await versus(), `${SENDER}You were 16 days quicker and 3,977 points behind.`);
 await p.reload(); await goOn(p); assert.equal(await versus(), `${SENDER}You were 16 days quicker and 3,977 points behind.`, 'a reload forgot who sent the trail');
 for (const [sent, there, day, total, says] of [[[7179, 4, 163], true, 164, 7180, `${SENDER}You were 1 day slower and 1 point ahead.`], [[7179, 4, 163], true, 163, 7179, `${SENDER}You took just as long and scored just the same.`], [[7179, 4, 163], true, 163, 7000, `${SENDER}You took just as long and were 179 points behind.`], [[7179, 4, 163], true, 160, 7179, `${SENDER}You were 3 days quicker and scored just the same.`], [[7179, 4, 163], false, 95, 0, `${SENDER}You got 95 days along it.`],
   [[0, 0, 95], true, 170, 900, `${LOST}You got all the way.`], [[0, 0, 95], false, 107, 0, `${LOST}You lasted 12 days longer.`], [[0, 0, 95], false, 94, 0, `${LOST}You lasted 1 day less.`], [[0, 0, 95], false, 95, 0, `${LOST}You lasted just as long.`]]) {
-  await p.evaluate(sent => { axle.g.sent = sent; }, sent); await finish(there, day, { total }); assert.equal(await versus(), says); }
+  await p.evaluate(how => { axle.g.sent = { by: '', how, way: null }; }, sent); await finish(there, day, { total }); assert.equal(await versus(), says); }
 await finish(true, 147); await press('Cross this country again', p); await press('Banker', p); await press('To the outfitter', p); await p.waitForFunction(() => axle.g && axle.mode === 'shop');
 await finish(true, 150); assert.match(await versus(), /^Whoever sent you the link/, 'crossing it again forgot who sent it');
 await press('Title page', p); await begin(p, 77, 'banker'); for (const there of [true, false]) { await finish(there, 150); assert.equal(await versus(), undefined, 'a trail nobody sent said that somebody did'); }
+await p.context().close();
+
+// Racing the wagon that sent the trail. The link says who they were and which stops they made on which day, so a stop you both
+// make says when they came through, and at the end their way is on the map, under yours. You set out with the luck they had.
+// Goes west by the game's own days, always by way `pick`, to the sea or until so many stops are behind them.
+const goWest = (q, pick, until = 99) => q.evaluate(([pick, until]) => { const { g, G, T } = axle; axle.pause(); while (!g.over && (g.leg || g.been.length < until)) { if (g.pend.length) { const e = g.pend.shift(); if (e.id === 'river') G.crossed(g, e.d.k); continue; } Object.assign(g, { oxen: 8, food: 1500, halt: 0, rest: null }); g.party.forEach(q => { q.hp = 90; q.ail = null; }); if (g.leg) G.tick(g); else G.setOut(g, G.waysOn(g.at, g.been).at(pick).to); } g.pend = []; axle.save(); axle.place(); }, [pick, until]);
+const noClipboard = () => { for (const k of ['clipboard', 'share']) Object.defineProperty(navigator, k, { value: undefined }); }, linkFrom = async q => { await press('Send somebody this trail', q); const l = await q.inputValue('#sheet input'); await press('Close', q); return l; }, inLink = l => JSON.parse(Buffer.from(l.split('#t=')[1], 'base64url')), toLink = o => '#t=' + Buffer.from(JSON.stringify(o)).toString('base64url');
+const follow = async (hash, trade = 'Farmer') => { const q = await another({}, {}, () => { for (const k of ['clipboard', 'share']) Object.defineProperty(navigator, k, { value: undefined }); const C = CanvasRenderingContext2D.prototype, { beginPath, lineTo, stroke } = C; let n = 0; window.inked = 0; C.beginPath = function () { n = 1; return beginPath.call(this); }; C.lineTo = function (...a) { n++; return lineTo.apply(this, a); }; C.stroke = function (...a) { if (this.strokeStyle === '#3a3128' && this.lineWidth.toFixed(1) === '4.8') window.inked = n; return stroke.apply(this, a); }; }); await q.goto(base + '?sent' + hash); await q.waitForFunction(() => window.axle); const said = await onScreen(q); await press('Cross the same trail', q); await press(trade, q); await press('To the outfitter', q); await q.waitForFunction(() => axle.g && axle.mode === 'shop'); return [q, said]; };
+const onMap = async q => { await q.evaluate(() => { window.inked = 0; }); await q.click('#b-map'); const at = [await q.evaluate(() => inked), await q.locator('#sheet').innerText(), await q.locator('#sheet canvas').getAttribute('aria-label')]; await press('Close', q); return at; };
+p = await another({}, {}, noClipboard); await begin(p, 77, 'banker', { shape: 'inland', names: ['Moss', 'Burl', 'Clem', 'Dot', 'Ezra'] }); const luck = await p.evaluate(() => axle.g.rs); await goWest(p, 0);
+{ assert.match(await p.locator('#panel button', { hasText: 'Send somebody' }).textContent(), /They race Moss’s wagon$/); const l = await linkFrom(p), o = inLink(l), theirs = await p.evaluate(() => [axle.g.path.length, axle.g.been.slice(1).concat(axle.g.at), axle.g.day]); assert.ok(l.length < 480, `the link is ${l.length} characters`); assert.deepEqual([o.f, o.o, o.w.map(q => q[0]), o.w.at(-1)[1]], ['Moss', 90, theirs[1], theirs[2]]);
+  let [q, said] = await follow(l.slice(l.indexOf('#'))); assert.match(said, /^Moss crossed this trail in \d+ days with 5 of 5 left, and scored [\d,]+\.Cross the same trailWith the same luck/); assert.equal(await q.evaluate(() => axle.g.rs), luck, 'the two set out with different luck');
+  await q.evaluate(() => { axle.g.doy -= 10; }); await goWest(q, 0, 1); let line = await q.textContent('#panel p.line'); assert.match(line, /^Moss’s wagon won’t get here until April \d+\. You’re \S+ days ahead\.$/); await q.waitForFunction(t => document.querySelector('#live').textContent.includes(t), line);
+  await q.evaluate(() => { axle.g.doy += 30; axle.save(); }); await q.reload(); await goOn(q); assert.match(await q.textContent('#panel p.line'), /^Moss’s wagon came through here on April \d+, \S+ days ahead of you\.$/, 'a reload forgot the race'); await fits('a stop with a race on', q);
+  let [ink, words, label] = await onMap(q); assert.equal(ink, 0, 'their way was on the map before the end'); assert.doesNotMatch(words + label, /Moss/);
+  await goWest(q, -1, 2); assert.equal(await q.evaluate(() => { const { g } = axle; return g.sent.way.some(([k]) => k === g.at); }), await q.locator('#panel p.line').count() > 0, 'the line is at a stop they didn’t make, or isn’t at one they did');
+  await goWest(q, -1); [ink, words, label] = await onMap(q); assert.equal(ink, theirs[0], 'their way isn’t on the map, or not all of it'); assert.match(words, /Your way is in red\. Moss’s is in dark ink\./); assert.match(label, /Moss’s wagon came through .* and Redmoor\./); assert.match(await onScreen(q), /Moss, who sent you this trail, crossed it in \d+ days with 5 of 5 left, and scored [\d,]+\. You were/);
+  // Crossed again, it is the same race with the same luck. Sent on, it is your own wagon that they race.
+  assert.equal(inLink(await linkFrom(q)).l, o.l); await press('Cross this country again', q); await press('Banker', q); await press('To the outfitter', q); await q.waitForFunction(() => axle.g && axle.mode === 'shop'); assert.deepEqual(await q.evaluate(() => [axle.g.rs, axle.g.sent.by]), [luck, 'Moss']); await q.context().close();
+  // What a link says of somebody can be anything. A name is one line of text, no longer than a name, and a way that isn't one is no way: no line on the map, and nothing at a stop.
+  [q] = await follow(toLink({ ...o, w: [[9999, 3], ...o.w] })); assert.equal(await q.evaluate(way => { const { g, G } = axle; return way.map(([k]) => G.met({ ...g, at: k })).join(''); }, o.w), ''); await finish(true, 150, {}, q); [ink, words] = await onMap(q); assert.equal(ink, 0); assert.doesNotMatch(words, /dark ink/);
+  for (const [what, more, by = 'Moss', way = false] of [['a name that tries to be HTML', { f: '<img src=x onerror=alert(1)>' }, '<img src=x onerr', true], ['a long one on several lines', { f: `  Mo\u202e\n\n\tss ${'x'.repeat(5000)}` }, 'Mo ss xxxxxxxxxx', true], ['no name', { f: { a: 1 } }, '', true], ['stops the wrong way round', { w: o.w.map(([, d], k) => [o.w.at(-1 - k)[0], d]) }], ['days that run backward', { w: o.w.map(([k], n) => [k, 100 - n]) }], ['a day after the last', { w: o.w.map(([k], n) => [k, 9000 + n]) }], ['a way that stops short of the sea', { w: o.w.slice(0, 3) }], ['far too many stops', { w: Array.from({ length: 5000 }, () => o.w[0]) }], ['a way of another kind', { w: { length: 1 }, e: 'x' }], ['no date', { o: 'May' }]]) {
+    await q.evaluate(hash => { axle.title(); location.hash = hash; }, toLink({ ...o, ...more })); await q.waitForSelector('text=Cross the same trail'); assert.ok((await onScreen(q)).startsWith(`${by || 'Somebody'} crossed this trail in `), what); await fits(what, q); assert.equal(await q.locator('#panel img').count(), 0);
+    await press('Cross the same trail', q); await press('Farmer', q); await press('To the outfitter', q); await q.waitForFunction(() => axle.g && axle.mode === 'shop'); assert.deepEqual(await q.evaluate(() => [axle.g.sent.by, !!axle.g.sent.way]), [by, way], what);
+    if (way) { await goWest(q, 0, 1); assert.ok((await q.textContent('#panel p.line')).startsWith(`${by || 'Somebody'}’s wagon `), what); await fits(what, q); assert.equal(await q.locator('#panel img').count(), 0); } }
+  await q.context().close(); }
+// If your own way can't be drawn again from its stops, the link goes without it. And one that was lost goes as far as it got.
+await p.evaluate(() => { axle.g.path.splice(40, 1); axle.ending(); }); { const o = inLink(await linkFrom(p)); assert.deepEqual([o.f, o.w, o.o, o.e], ['Moss', undefined, undefined, undefined], 'a way that would be drawn wrong was sent'); }
+await begin(p, 77, 'banker', { shape: 'inland' }); await goWest(p, 0, 2); await p.evaluate(() => { const { g, G } = axle; G.setOut(g, G.waysOn(g.at, g.been)[0].to); g.leg.over = G.legOf(g).crossings.map(r => r.k); while (g.leg.k < 6) { g.pend = []; g.oxen = 8; G.tick(g); } g.party.forEach(q => G.die(g, q, 'cholera')); g.graves.forEach(q => { q.done = 1; }); g.pend = []; G.end(g, false); axle.place(); });
+{ const o = inLink(await linkFrom(p)), got = await p.evaluate(() => [axle.g.path.length, axle.g.leg.to, axle.g.leg.k]); assert.deepEqual([o.w.length, o.e], [2, got.slice(1)]); const [q, said] = await follow(toLink(o)); assert.match(said, /^Ada got \d+ days along this trail, and no farther\. They left 5 graves beside it\./); await finish(false, 40, {}, q); assert.equal((await onMap(q))[0], got[0]); await q.context().close(); }
 await p.context().close();
 
 // The ending says where the score comes in the record book and who is just ahead of it, or that it isn't in what the book shows.

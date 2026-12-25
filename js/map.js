@@ -47,9 +47,9 @@ const line = (c, cells, v, upTo = cells.length) => { c.beginPath(); for (let k =
 // ways, or of the way they came. Where they are and where the ways lead always have their names. When one of those has nowhere
 // clear to go, or two numbers touch, a number moves along its way to make room.
 const under = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
-function letter(w, h, named, ways, g, { X, Y, ends, whole, left, covered }) {
+function letter(w, h, named, ways, g, { X, Y, ends, whole, left, covered, theirs }) {
   const p = g.path[g.path.length - 1], here = [X(p) - 10, Y(p) - 10, X(p) + 10, Y(p) + 10], placed = g.over ? [] : [here]; // the mark is drawn over everything, and their own stop's name goes close beside it
-  const dots = (cells, skip = 0) => cells.filter((_, q) => q % 2 && q < cells.length - skip).map(i => [X(i) - 2, Y(i) - 2, X(i) + 2, Y(i) + 2]), lines = ways.flatMap(l => dots(l.cells, 2)), came = whole ? dots(g.path) : [], dotted = named.filter(q => q.big).map(({ x, y }) => [x - 5, y - 5, x + 5, y + 5]);
+  const dots = (cells, skip = 0) => cells.filter((_, q) => q % 2 && q < cells.length - skip).map(i => [X(i) - 2, Y(i) - 2, X(i) + 2, Y(i) + 2]), lines = ways.flatMap(l => dots(l.cells, 2)), came = whole ? dots(g.path.concat(theirs)) : [], dotted = named.filter(q => q.big).map(({ x, y }) => [x - 5, y - 5, x + 5, y + 5]);
   const lay = along => {
     const pins = ways.map((l, k) => { const i = l.cells[Math.min(l.cells.length - 1, Math.round(l.cells.length * along[k]))]; return [X(i), Y(i)]; }), names = [];
     const numbers = pins.map(([x, y]) => [x - 12, y - 12, x + 12, y + 12]), boxes = [...covered, ...placed, ...left.map(m => [X(m.c) - 6, Y(m.c) - 11, X(m.c) + 6, Y(m.c) + 2]), ...numbers];
@@ -68,8 +68,9 @@ function letter(w, h, named, ways, g, { X, Y, ends, whole, left, covered }) {
   return best;
 }
 
-// ways: the legs on offer, numbered; sel: the one picked; covered: where the page has something over the map.
-export function drawMap(c, w, h, v, g, { ways = [], sel = -1, whole = false, covered = [] } = {}) {
+// ways: the legs on offer, numbered; sel: the one picked; covered: where the page has something over the map; theirs: the way
+// the wagon came that is being raced, for the end.
+export function drawMap(c, w, h, v, g, { ways = [], sel = -1, whole = false, covered = [], theirs = [] } = {}) {
   tint(); known(g); const DP = c.getTransform().a || 1;
   if (!art || art.width !== Math.round(w * DP) || art.height !== Math.round(h * DP)) art = canvas(Math.round(w * DP), Math.round(h * DP));
   const a = art.getContext('2d'); a.setTransform(1, 0, 0, 1, 0, 0); a.globalCompositeOperation = 'source-over'; a.clearRect(0, 0, art.width, art.height); a.setTransform(DP, 0, 0, DP, 0, 0);
@@ -78,7 +79,8 @@ export function drawMap(c, w, h, v, g, { ways = [], sel = -1, whole = false, cov
   c.strokeStyle = 'rgba(58,49,40,.1)'; c.lineWidth = 1; c.beginPath(); const q = 30 * v.s; for (let x = ((v.ox % q) + q) % q; x < w; x += q) { c.moveTo(x, 0); c.lineTo(x, h); } for (let y = ((v.oy % q) + q) % q; y < h; y += q) { c.moveTo(0, y); c.lineTo(w, y); } c.stroke();
   c.drawImage(art, 0, 0, w, h);
   c.lineCap = c.lineJoin = 'round';
-  const been = g.path; if (been.length > 1) { line(c, been, v); c.strokeStyle = PAPER; c.lineWidth = 5; c.stroke(); c.strokeStyle = RED; c.lineWidth = 2.6; c.stroke(); }
+  // The way that was taken, over the way of the wagon that was raced. Where both went the same way, yours runs down the middle of theirs.
+  for (const [cells, color, wide] of [[theirs, PAPER, 7.4], [g.path, PAPER, 5], [theirs, INK, 4.8], [g.path, RED, 2.6]]) if (cells.length > 1) { line(c, cells, v); c.strokeStyle = color; c.lineWidth = wide; c.stroke(); }
   const X = i => v.ox + (xOf(i) + .5) * v.s, Y = i => v.oy + (yOf(i) + .5) * v.s;
   ways.forEach((l, k) => { line(c, l.cells, v); c.setLineDash([]); c.strokeStyle = PAPER; c.lineWidth = sel === k ? 7 : 5; c.stroke(); c.setLineDash([7, 6]); c.strokeStyle = sel === k ? RED : INK; c.lineWidth = sel === k ? 3.4 : 2; c.stroke(); c.setLineDash([]); });
   if (g.leg) { line(c, g.leg.cells.slice(g.leg.k), v); c.setLineDash([5, 6]); c.strokeStyle = INK; c.lineWidth = 2; c.stroke(); c.setLineDash([]); }
@@ -92,7 +94,7 @@ export function drawMap(c, w, h, v, g, { ways = [], sel = -1, whole = false, cov
     c.fillStyle = PAPER; c.beginPath(); c.arc(x, y, r + 1.8, 0, 7); c.fill(); c.fillStyle = k === trail.end ? RED : INK; c.beginPath(); if (s.kind === 'landmark') { c.moveTo(x, y - r - 1); c.lineTo(x + r + 1, y + r); c.lineTo(x - r - 1, y + r); } else c.arc(x, y, r, 0, 7); c.fill();
   }
   const font = big => `${big ? 600 : 400} ${big ? 15 : 13}px "Zilla Slab", serif`, named = show.filter(q => q.big || v.s >= 2.1); for (const q of named) { c.font = font(q.big); q.tw = c.measureText(q.s.name).width; }
-  const { names, pins } = letter(w, h, named, ways, g, { X, Y, ends, whole, left, covered });
+  const { names, pins } = letter(w, h, named, ways, g, { X, Y, ends, whole, left, covered, theirs });
   for (const { s, k, big, x, y } of names) { c.font = font(big); c.strokeStyle = PAPER; c.lineWidth = 3.5; c.strokeText(s.name, x, y); c.fillStyle = k === trail.end ? RED : INK; c.fillText(s.name, x, y); }
   for (const m of left) { const x = X(m.c), y = Y(m.c); c.fillStyle = PAPER; c.fillRect(x - 6, y - 11, 12, 13); c.fillStyle = m.mine || g.graves.includes(m) ? RED : INK; c.beginPath(); c.moveTo(x - 4, y); c.lineTo(x - 4, y - 6); c.arc(x, y - 6, 4, Math.PI, 0); c.lineTo(x + 4, y); c.closePath(); c.fill(); }
   pins.forEach(([x, y], k) => { c.fillStyle = sel === k ? RED : INK; c.beginPath(); c.arc(x, y, 11, 0, 7); c.fill(); c.fillStyle = PAPER; c.font = '600 15px "Zilla Slab", serif'; c.textAlign = 'center'; c.fillText(k + 1, x, y + 5); c.textAlign = 'left'; });

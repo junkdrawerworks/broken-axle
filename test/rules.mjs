@@ -330,7 +330,23 @@ const warned = (id, o, what, n, name) => !COST[what] || (n < 0) === ['days', 'il
 { const { arrivals } = await import('../js/poster.js'), after = dead => { const g = G.newGame({ ...T.findTrail(5, 'continent'), names, job: 'banker' }); for (const k of dead) G.die(g, g.party[k], 'cholera'); G.end(g, dead.length < 5); return arrivals(g); };
   assert.equal(after([]), 'Ada, Burl, Clementine, Dot and Ezra all arrived.'); assert.equal(after([1]), 'Ada, Clementine, Dot and Ezra arrived. Burl did not.'); assert.equal(after([0, 1, 2, 4]), 'Dot arrived. Ada, Burl, Clementine and Ezra did not.'); assert.equal(after([0, 1, 2, 3, 4]), 'Ada, Burl, Clementine, Dot and Ezra set out. Nobody arrived.'); }
 
-// Today's trail deals everybody the same luck: the same choices come out the same.
-const f = T.findTrail(5, 'continent'), day = () => { const g = play(G.newGame({ ...f, names, job: 'doctor', month: 4, daily: '2026-12-24' })); return [g.day, g.over.there, g.over.score.total, g.log.length]; };
-assert.deepEqual(day(), day());
+// A party on a way that isn't there any more is back at the stop it left, with a crossing to go on with.
+{ const g = G.packUsual(G.newGame({ ...T.findTrail(5, 'continent'), names, job: 'banker' })), at = g.at; G.setOut(g, G.waysOn(at, [])[0].to); G.push(g, 'river', { k: 3 }); G.sicken(g, g.party[1], 'fever'); G.push(g, 'sick', { who: 'Burl', ail: 'fever' }); g.leg.to = at; G.mend(g);
+  assert.deepEqual([g.leg, g.at, g.halt, g.pend.map(p => p.id)], [null, at, 0, ['sick']]); assert.ok(play(g, 'careless').over, 'a crossing put back at a stop never ended'); }
+
+// Today's trail deals everybody the same luck, and so does a trail that was sent: the same choices come out the same. A number that
+// is typed is dealt new luck each time.
+{ const f = T.findTrail(5, 'continent'), day = more => { const g = play(G.newGame({ ...f, names, job: 'doctor', month: 4, ...more })); return JSON.stringify([g.log, g.over]); }, typed = () => G.newGame({ ...f, names, job: 'doctor' });
+  assert.equal(day({ daily: '2026-12-24' }), day({ daily: '2026-12-24' })); const mine = typed(), start = G.newGame({ ...f, names: ['Moss', 'Junia'], job: 'farmer', luck: mine.luck }); assert.equal(start.rs, mine.rs, 'a trail that was sent starts with other luck'); assert.equal(day({ luck: mine.luck }), day({ luck: mine.luck }));
+  assert.ok(new Set(Array.from({ length: 20 }, () => typed().rs)).size > 15, 'a trail number deals the same luck each time'); }
+
+// The way a wagon came can be drawn again, to the cell, from the stops it made and how far past the last of them it got, so a link
+// needs no more than that. What isn't a way in this country isn't drawn, and nor is a way to the sea by somebody who never arrived.
+{ let there = 0, lost = 0, met = 0; for (let n = 0; n < 24; n++) { const f = T.findTrail(37906 + (n >> 2) * 6151, 'continent'), g = G.newGame({ ...f, names, job: jobs[n % 5], luck: n }); play(g, n % 2 ? 'careless' : 'sensible'); const at = JSON.stringify([g.seed, n]), { way, on } = G.ownWay(g), sent = { by: 'Moss', how: [900, g.over.there ? 3 : 0, g.day], out: 90, way, on };
+    g.over.there ? there++ : lost++; assert.ok(way, `${at}: a crossing that can’t be drawn from its stops`); assert.deepEqual(way.map(q => q[0]), [...g.been.slice(1), g.at].filter(k => k !== T.trail.start)); for (const [k, d] of way) assert.ok(g.log.some(e => e[0] === d && e[1] === `Reached ${T.stops[k].name}.`), at); assert.deepEqual(G.theirWay(sent), g.path);
+    for (const [what, more] of [['another ending', { how: [900, g.over.there ? 0 : 3, g.day] }], ['the stops the wrong way round', way.length > 1 && { way: way.toReversed() }], ['a stop that isn’t there', { way: [[9999, 1], ...way] }], ['a stop past the sea', { on: [way[0]?.[0] ?? 0, 9999] }]]) if (more) assert.ok(!G.theirWay({ ...sent, ...more }), `${at}: ${what} was drawn`);
+    // Where they both came through, it says when: by the date, whenever each of them left.
+    for (const [k, d] of way.slice(0, 2)) for (const [off, says] of [[6, `came through here on ${G.dateOf({ doy: 90 }, d).text}, six days ahead of you.`], [1, `came through here on ${G.dateOf({ doy: 90 }, d).text}, a day ahead of you.`], [0, 'came through here today too. You’re even.'], [-12, `won’t get here until ${G.dateOf({ doy: 90 }, d).text}. You’re 12 days ahead.`]]) { met++; assert.equal(G.met({ sent, at: k, doy: 60, day: d + 30 + off }), `Moss’s wagon ${says}`); }
+    assert.equal(G.met({ sent, at: T.trail.start, doy: 90, day: 0 }), ''); assert.equal(G.met({ sent: { ...sent, way: null }, at: way[0]?.[0], doy: 90, day: 9 }), ''); assert.equal(G.met({ sent: null, at: 1 }), ''); }
+  assert.ok(there > 8 && lost > 4 && met > 100, `${there} arrived, ${lost} lost, ${met} met`); }
 console.log(`rules: ${crossings} crossings, ${arrived.sensible} of 40 careful ones arrived and ${arrived.careless} of 40 careless ones; ${answered} answers say what they changed`);

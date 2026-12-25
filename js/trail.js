@@ -169,6 +169,14 @@ export function waysOn(k, been = []) {
   cache.set(key, res); return res;
 }
 
+// The way a wagon came, drawn again from the stops it made, in order, and for one that never got to the next of them, which
+// that was and how far along the way it stood. Nothing, if there is no such way.
+export function retrace(made, on) {
+  let at = trail.start; const been = [], path = [stopCell(at)];
+  const go = (to, k) => { const l = at !== trail.end && waysOn(at, been).find(l => l.to === to); if (!l || k >= l.cells.length) return false; path.push(...l.cells.slice(1, k === undefined ? k : k + 1)); been.push(at); at = to; return true; };
+  return made.every(to => go(to)) && (!on || go(...on)) ? path : null;
+}
+
 // What a leg crosses, in the order it comes: rivers, high ground, borders and long stretches of one kind of land.
 export function describe(l) {
   const { cells } = l, at = [0]; for (let k = 1; k < cells.length; k++) at.push(at[k - 1] + Math.hypot(xOf(cells[k]) - xOf(cells[k - 1]), yOf(cells[k]) - yOf(cells[k - 1])) * MI);

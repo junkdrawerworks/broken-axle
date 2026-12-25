@@ -1,7 +1,7 @@
 // The crossing itself: days, food, health, weather, rivers. No page in here, so test/rules.mjs can play it to the end
 // again and again. Everything it keeps is in one plain object, g, which is also the save.
 import { D, B, world, clamp, hash3, elevM, precip, realmMid, makeName, H } from './world.js';
-import { trail, stops, stopCell, waysOn, speedAt, milesLeft, xOf, yOf, GOING } from './trail.js';
+import { trail, stops, stopCell, waysOn, speedAt, milesLeft, retrace, xOf, yOf, GOING } from './trail.js';
 import { EVENTS } from './events.js';
 
 export const TRADES = {
@@ -48,13 +48,15 @@ export const fresh = (g, what, ways) => ways[nth(g, what) % ways.length];
 const LEFT = [['Josiah Tunk', 'He said it was only a stream.'], ['Philippa Rudge', 'She told everyone it was edible.'], ['Old Marsh', 'The ox is fine.'], ['Wilhelmina Catt', 'Never did find the other boot.'], ['Amos Threlkeld', 'Took the cutoff.'], ['Name unknown', 'He had a good hat. We kept it.'], ['Dorothea Vine', 'She was right about the bridge.'], ['Barnaby Stope', '“One more mile.”'], ['Peg Larkin', 'Mended four axles. Not the fifth.'], ['Tobias Quill', 'Dysentery, as he always said it would be.'], ['Hester Boom', 'Could not be told about bears.'], ['Ephraim Gudge', 'He packed the piano himself.']];
 function boards(seed) { const n = trail.cells.length, k0 = hash3(seed, 5, 5) % LEFT.length; return [.12, .31, .5, .67, .86].map((f, k) => { const [name, e] = LEFT[(k0 + k * 5) % LEFT.length]; return { n: name, e, c: trail.cells[Math.floor(n * (f + (hash3(seed, k, 6) % 100) / 1400))] }; }); }
 
-export function newGame({ seed, shape, number = seed, names, job, month = 4, daily = null, marks = [], sent = null }) {
-  const doy = [0, 0, 0, 59, 90, 120, 151, 181][month] || 90;
+export function newGame({ seed, shape, number = seed, names, job, month = 4, daily = null, luck = null, marks = [], sent = null }) {
+  // The luck they set out with is the same for everybody on Today's trail, and for both of you on a trail that was sent. It is a
+  // new one each time for a number that was typed.
+  const doy = [0, 0, 0, 59, 90, 120, 151, 181][month] || 90, dealt = daily ? 7 : luck ?? ((Math.random() * 1e9) | 0);
   return {
-    v: 1, seed, shape, number, daily, sent, job, day: 0, doy, rs: hash3(seed, daily ? 7 : (Math.random() * 1e9) | 0, 3) | 0,
+    v: 1, seed, shape, number, daily, sent, job, day: 0, doy, luck: dealt, rs: hash3(seed, dealt, 3) | 0,
     party: names.map(n => ({ name: n, hp: 100, ail: null, left: 0, alive: true })),
     money: TRADES[job].money, oxen: 0, food: 0, clothes: 0, bullets: 0, wheels: 0, axles: 0, tongues: 0, medicine: 0,
-    ox: 100, pace: 0, rations: 0, at: trail.start, been: [], leg: null, halt: 0, camped: 0, rest: null, help: false, odo: 0,
+    ox: 100, pace: 0, rations: 0, at: trail.start, been: [], reached: [], leg: null, halt: 0, camped: 0, rest: null, help: false, odo: 0,
     sky: { t: 12, kind: 'clear' }, drift: 0, wet: .35, cold: 0, snow: 0, tired: 0,
     path: [stopCell(trail.start)], maps: job === 'surveyor' ? 'all' : [], pend: [], log: [], graves: [], marks: marks.concat(boards(seed)).map(m => ({ ...m })), lastHunt: -99, stats: { hunted: 0, rivers: 0, shots: 0, wrecks: 0 }, over: null,
   };
@@ -375,7 +377,7 @@ export function setOut(g, to) {
 }
 function arrive(g) {
   const to = g.leg.to, last = stopCell(to); if (g.path[g.path.length - 1] !== last) g.path.push(last); // a hair's breadth short counts as there, before the wagon is on the last cell of the way
-  g.been.push(g.at); g.at = to; g.leg = null; g.halt = 0; g.seenStop = false;
+  g.been.push(g.at); g.reached.push([to, g.day]); g.at = to; g.leg = null; g.halt = 0; g.seenStop = false;
   say(g, `Reached ${stops[to].name}.`);
   if (to === trail.end) end(g, true); else push(g, 'arrive', {});
 }
@@ -466,6 +468,25 @@ export function breakCamp(g) { const r = g.rest, p = r && r.left > 0 && alive(g)
 const moot = (g, p) => p.id === 'sick' && !g.party.some(q => q.name === p.d.who && q.alive);
 export function camp(g, days) { for (let i = 0; i < days && !g.pend.length && !g.over; i++) tick(g, { rest: true }); }
 export function dose(g, p) { if (g.medicine < 1 || !p.ail || p.dosed) return false; g.medicine--; p.dosed = true; p.left = Math.ceil(p.left * .7); p.hp = Math.min(100, p.hp + 5); return true; }
+
+// ------------------------------------------------------------------ the wagon of whoever sent the trail
+// A trail somebody sent you comes with their own crossing of it, in g.sent: the name of their first traveler (by), their score, how
+// many of the five were left and the days it took (how), the day of the year they left (out), the stops they made after the
+// first, each with the day they reached it (way) and, if they were lost between two, the next one and how far along they were (on).
+// Where the two of you came through the same stop, this says when they did. It goes by the date, which is on the sign.
+export const wagonOf = by => `${by || 'Somebody'}’s wagon`;
+export function met(g) {
+  const { by, out, way } = g.sent || {}, stop = way && way.find(([k]) => k === g.at); if (!stop) return '';
+  const n = g.doy + g.day - out - stop[1], date = dateOf({ doy: out }, stop[1]).text;
+  return `${wagonOf(by)} ${n > 0 ? `came through here on ${date}, ${days(n)} ahead of you.` : n ? `won’t get here until ${date}. You’re ${days(-n)} ahead.` : 'came through here today too. You’re even.'}`;
+}
+// Their way on the map of the country it is in, or nothing if it can't be drawn. What a link says of it may not be so.
+export const theirWay = sent => { const path = sent && sent.way && retrace(sent.way.map(([k]) => k), sent.on); return path && (path[path.length - 1] === stopCell(trail.end)) === (sent.how[1] > 0) ? path : null; };
+// What a link says of your own: only when it can be drawn again from that to the cell, since a wrong line is worse than none.
+export function ownWay(g) {
+  const on = g.leg ? [g.leg.to, g.leg.k] : undefined, path = retrace(g.reached.map(([k]) => k), on);
+  return path && path.length === g.path.length && path.every((c, k) => c === g.path[k]) ? { way: g.reached, on } : {};
+}
 
 // ------------------------------------------------------------------ the end
 export function end(g, there) { g.over = { there, day: g.day, date: dateOf(g).text }; g.pend = g.pend.filter(p => p.id === 'death'); if (there) g.over.score = score(g); }
