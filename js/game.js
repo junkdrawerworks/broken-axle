@@ -374,7 +374,8 @@ export function setOut(g, to) {
   say(g, `Left ${stops[g.at].name} for ${stops[to].name}, ${Math.round(l.miles)} miles.`);
 }
 function arrive(g) {
-  const to = g.leg.to; g.been.push(g.at); g.at = to; g.leg = null; g.halt = 0; g.seenStop = false;
+  const to = g.leg.to, last = stopCell(to); if (g.path[g.path.length - 1] !== last) g.path.push(last); // a hair's breadth short counts as there, before the wagon is on the last cell of the way
+  g.been.push(g.at); g.at = to; g.leg = null; g.halt = 0; g.seenStop = false;
   say(g, `Reached ${stops[to].name}.`);
   if (to === trail.end) end(g, true); else push(g, 'arrive', {});
 }

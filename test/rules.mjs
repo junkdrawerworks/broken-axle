@@ -315,6 +315,10 @@ const warned = (id, o, what, n, name) => !COST[what] || (n < 0) === ['days', 'il
     assert.equal(was, T.trail.miles); }
   const g = G.newGame({ ...T.findTrail(286401, T.shapeOf(286401)), names, job: 'farmer' }), at = []; for (const to of ['Redwick', 'Marford']) { const l = G.waysOn(g.at, g.been).find(l => T.stops[l.to].name === to); g.path.push(...l.cells.slice(1)); g.been.push(g.at); g.at = l.to; at.push(Math.round(G.west(g))); } assert.deepEqual(at, [65, 139]); }
 
+// The path goes all the way to each stop they reach, also when the day ends a hair's breadth short of it, which counts as there.
+{ const g = G.packUsual(G.newGame({ ...T.findTrail(77, 'inland'), names, job: 'banker' })), l = G.waysOn(g.at, g.been)[0]; G.setOut(g, l.to); g.path.push(...l.cells.slice(1, -1)); Object.assign(g.leg, { gone: l.miles - .005, k: l.cells.length - 2, over: l.crossings.map(r => r.k), paid: l.borders.map(b => b.k) }); g.oxen = 0; G.tick(g);
+  assert.equal(g.at, l.to); assert.deepEqual(g.path, l.cells, 'the path stops short of the stop they reached'); }
+
 // The score lists only what counts for something, one of a thing by its own name, and adds up.
 {
   const g = G.newGame({ ...T.findTrail(5, 'continent'), names, job: 'doctor', month: 4 }); Object.assign(g, { day: 100, oxen: 1, wheels: 1, axles: 0, tongues: 0, clothes: 1, bullets: 49, food: 24, money: 5 }); g.party.forEach((p, k) => { p.hp = k ? 100 : 5; });
