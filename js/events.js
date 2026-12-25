@@ -109,11 +109,11 @@ export const EVENTS = {
       // camp already, it is only offered when it is longer, and nobody is going anywhere.
       const g = c.g, p = g.party.find(p => p.name === d.who), left = g.rest ? g.rest.left : 0, long = p.ail && howBad(g, p) > 1 && restingUp(g, p), n = d => cap(days(d));
       return [g.medicine > 0 && p.ail && !p.dosed && { label: 'Give medicine', sound: 'better', hint: `${howBad(g, p) ? 'The best cure' : 'It may not be needed'}. ${g.medicine} ${g.medicine > 1 ? 'boxes' : 'box'} left`, go: () => { dose(g, p); return `${p.name} took the medicine, and pulled a face${howBad(g, p) < 2 ? ', which seemed like a good sign' : ''}.`; } }, 
-        long ? left < p.left && { label: 'Rest until it’s over', hint: `${n(p.left)}${long.fed < p.left ? `, and ${long.fed ? `food for ${COUNT[long.fed] || long.fed}` : 'no food'}` : ''}. ${d.who} will probably ${long.lives ? 'live' : 'die even so'}`, go: () => { makeCamp(g, p.left, p.name); return { play: 'camp', said: 'You made camp, to rest until it’s over.' }; } }
+        long ? left < p.left && { label: 'Rest until it’s over', hint: `${n(p.left)}${long.fed < p.left ? long.fed ? `, but only ${long.fed === 1 ? 'one day’s' : `${COUNT[long.fed] || long.fed} days’`} food` : ', and no food' : ''}. ${d.who} will probably ${long.lives ? 'live' : 'die even so'}`, go: () => { makeCamp(g, p.left, p.name); return { play: 'camp', said: 'You made camp, to rest until it’s over.' }; } }
           : left < 3 && { label: 'Rest three days', hint: `${d.who} weakens more slowly`, go: () => { const n = stay(g, 3); return n ? `You rested ${days(n)}.` : 'You made camp for three days.'; } },
         left ? { label: 'Stay in camp', hint: `${left === 1 ? 'One more day' : `${cap(COUNT[left] || String(left))} more days`} of rest`, go: () => '' } : { label: 'Keep going', hint: `No time lost. Hardest on ${d.who}`, go: () => '' }];
     } },
-  hungry: { title: 'Out of food', text: () => 'The flour barrel is empty, and so is the other barrel, which you were calling the good barrel. Healthy people last about two weeks like this. Hunt, or get to a town.', opts: () => [go] },
+  hungry: { title: 'Out of food', text: (c, d) => `The flour barrel is empty, and so is the other barrel, which you were calling the good barrel. ${d.cut ? 'You had to break camp. ' : ''}Healthy people last about two weeks like this. Hunt, or get to a town.`, opts: () => [go] },
   death: { title: (c, d) => d.who, text: (c, d) => `${d.who} has ${fate(d.cause)}.`, opts: () => [{ label: 'Bury them' }] },
   arrive: { title: c => stops[c.g.at].name, text: () => '', opts: () => [{ label: 'Look around' }] },
 

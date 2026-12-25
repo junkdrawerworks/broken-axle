@@ -151,7 +151,7 @@ function eat(g) {
   const need = dailyFood(g);
   g.starved = g.food < need * .5 ? (g.starved || 0) + 1 : 0;
   g.food = Math.max(0, g.food - need);
-  if (g.starved === 1) { push(g, 'hungry'); breakCamp(g); } // there's nothing left to rest on
+  if (g.starved === 1) { const cut = !!g.rest && g.rest.left > 1; push(g, 'hungry', cut ? { cut } : {}); if (cut) breakCamp(g); } // there's nothing left to rest on
 }
 function oxen(g, still) {
   const c = here(g), b = D.biome[c]; const grass = [0, 0, -4, -4, -.6, .1, .5, 2, 1, .8, -2.6, 1, .8, .2, -1.6, .4][b];
@@ -434,11 +434,12 @@ export function pass(g, n) {
 const later = pend => pend.map(p => p.id === 'river' ? { ...p, d: { ...p.d, said: '' } } : p); // the river will have moved since anyone measured it
 // A rest that is seen out a day at a time (see tick), and can be cut short. It is all in g.rest: the days left of it, and what
 // was waiting when it began, put aside until it is over. Whatever there is to ask about people is asked first, and what breaks
-// into the rest is answered before it goes on. Breaking camp leaves nothing of it, and nothing owed.
+// into the rest is answered before it goes on. Breaking camp leaves nothing of it, and nothing owed. The journal said what a
+// long rest was for, so it says when one is broken before then.
 export const ASK = ['sick', 'hungry', 'death'];
 // A rest until somebody's illness is over (who) is over as well if they die, unless somebody else is as badly ill.
 export function makeCamp(g, n, who = '') { if (g.rest) { if (n > g.rest.left) Object.assign(g.rest, { left: n, who }); return; } g.rest = { left: n, who, aside: later(g.pend.filter(p => !ASK.includes(p.id))) }; g.pend = g.pend.filter(p => ASK.includes(p.id)); }
-export function breakCamp(g) { const r = g.rest; g.rest = null; if (r && !g.over) g.pend.push(...r.aside.filter(p => !moot(g, p))); }
+export function breakCamp(g) { const r = g.rest, p = r && r.left > 0 && alive(g).find(p => p.name === r.who && p.ail); g.rest = null; if (p) say(g, `You broke camp early, with ${p.name} still ${AILMENTS[p.ail].a ? 'hurt' : 'ill'}.`); if (r && !g.over) g.pend.push(...r.aside.filter(p => !moot(g, p))); }
 // Nobody needs asking about somebody who has died.
 const moot = (g, p) => p.id === 'sick' && !g.party.some(q => q.name === p.d.who && q.alive);
 export function camp(g, days) { for (let i = 0; i < days && !g.pend.length && !g.over; i++) tick(g, { rest: true }); }
