@@ -12,11 +12,15 @@ import { poster } from './poster.js';
 import { guardEdges } from './edge-guard.js';
 
 const $ = s => document.querySelector(s), panel = $('#panel'), scene = $('#scene'), chart = $('#chart'), sheet = $('#sheet');
-const SITE = 'https://broken-axle.junkdrawer.works/', SAVE = 'broken-axle.v1', BOOK = 'broken-axle.record', LOST = 'broken-axle.lost', GRAVES = 'broken-axle.graves', PREFS = 'broken-axle.prefs';
+const SITE = 'https://broken-axle.junkdrawer.works/', SAVE = 'broken-axle.v1', TODAY = 'broken-axle.today.', BOOK = 'broken-axle.record', LOST = 'broken-axle.lost', GRAVES = 'broken-axle.graves', PREFS = 'broken-axle.prefs';
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, keep = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; /* private window, or full: the game plays on unsaved */ } };
 // What's kept, when it is what the game keeps there. Anything else counts as nothing, and stays as it is until something new is saved over it.
 const isMap = o => !!o && typeof o === 'object' && !Array.isArray(o);
-const saved = () => { const s = load(SAVE, null); return isMap(s) && Array.isArray(s.party) && s.party.length && Array.isArray(s.pend) && Number.isInteger(s.seed) && Number.isFinite(s.day + s.doy) ? s : null; };
+const saved = (key = SAVE) => { const s = load(key, null); return isMap(s) && Array.isArray(s.party) && s.party.length && Array.isArray(s.pend) && Number.isInteger(s.seed) && Number.isFinite(s.day + s.doy) ? s : null; };
+// Today's trail has a place of its own, one for each day, so it and any other crossing can both be under way. One from an earlier day stays
+// until it is finished or given up. Here they are, the latest first.
+const placeOf = daily => daily ? TODAY + daily : SAVE;
+const dailies = () => { let keys = []; try { keys = Object.keys(localStorage); } catch { /* storage blocked */ } return keys.filter(k => k.startsWith(TODAY)).sort().reverse().map(k => { const s = saved(k); return s && isDay(s.daily) && k === placeOf(s.daily) && s; }).filter(Boolean); };
 const crossings = (k, by) => { const b = load(k, []); return Array.isArray(b) ? b.filter(r => isMap(r) && Number.isFinite(r[by])) : []; }, book = () => crossings(BOOK, 'score'), lost = () => crossings(LOST, 'miles'); // the ones that arrived, and the ones nobody finished
 const boards = () => { const o = load(GRAVES, {}); return isMap(o) ? o : {}; }, boardsAt = (key, all = boards()) => Array.isArray(all[key]) ? all[key].filter(isMap) : [];
 // The boards in each country: yours, and those that came with a trail somebody sent you, marked `sent`, so that they are
@@ -54,25 +58,26 @@ const dollars = v => '$' + v.toFixed(2).replace(/\d(?=\d{3}\.)/, '$&,').replace(
 
 let g = null, view = null, mode = 'title', running = false, timer = 0, prefs = load(PREFS, null), incoming = null, cut = false; if (!isMap(prefs)) prefs = { sound: true }; if (!Array.isArray(prefs.names) || prefs.names.length !== 5) delete prefs.names; setSound(prefs.sound);
 let kept = true; const UNKEPT = 'This browser isn’t keeping your crossing. It ends when you close the page.'; // storage blocked, or full
-// The crossing under way, or a finished one until it is left, so the page can close on the ending and open on it again.
+// The crossing that is open, or a finished one until it is left, so the page can close on the ending and open on it again. `at` is
+// the place it is kept in (see placeOf).
 // The record book is written with the save that has the ending in it, and only then, so no crossing is in it twice.
-const save = () => { if (!g || elsewhere()) return; if (g.over && !g.booked) { g.booked = 1; enter(); } kept = keep(SAVE, g); if (kept) mine = onDisk(); };
-const leave = () => { if (onDisk() === mine) keep(SAVE, null); g = null; view = titleView(); dress(view); }; // its last town and its sea go with it
+const save = () => { if (!g || elsewhere()) return; if (g.over && !g.booked) { g.booked = 1; enter(); } kept = keep(at, g); if (kept) mine = onDisk(); };
+const leave = () => { if (onDisk() === mine) keep(at, null); g = null; view = titleView(); dress(view); }; // its last town and its sea go with it
 // The same crossing can be open in two windows, and the one left behind mustn't write over the other. `mine` is what this
 // page last read or wrote. Anything else there came from another window: nothing is written, and the screen says so.
-let mine = null; const onDisk = () => { try { return localStorage.getItem(SAVE); } catch { return mine; } };
+let at = SAVE, mine = null; const onDisk = () => { try { return localStorage.getItem(at); } catch { return mine; } }, openAt = key => { at = key; mine = onDisk(); };
 function elsewhere() {
   if (onDisk() === mine) return false;
   if (!(g.over && g.booked)) setTimeout(wentOn); // whatever is calling finishes first. An ending is left to be read.
   return true;
 }
 function wentOn() {
-  if (!g || busy) return; const s = saved(), same = s && s.seed === g.seed && s.job === g.job && s.party.every((p, k) => g.party[k] && p.name === g.party[k].name);
+  if (!g || busy) return; const key = at, s = saved(key), same = s && s.seed === g.seed && s.job === g.job && s.party.every((p, k) => g.party[k] && p.name === g.party[k].name);
   pause(); onClose = null; closeSheet(); g = null; camped = { days: 0, news: '' }; mode = 'elsewhere'; chrome();
   show(h('h2', {}, 'Another window'), h('p', {}, !s ? 'This crossing was finished or given up in another window.' : !same ? 'Another crossing was begun in another window, and it has taken this one’s place.' : s.over ? 'This crossing went on in another window, and it has ended there.' : `This crossing went on in another window. It has reached ${G.dateOf(s).text} there.`),
-    h('div.opts', {}, s && btn(s.over ? 'See how it ended' : `Go on from ${G.dateOf(s).text}`, resume, { go: 1 }), btn('Title page', title, { go: !s })));
+    h('div.opts', {}, s && btn(s.over ? 'See how it ended' : `Go on from ${G.dateOf(s).text}`, () => resume(key), { go: 1 }), btn('Title page', title, { go: !s })));
 }
-addEventListener('storage', e => { if (e.key !== SAVE && e.key !== null) return; if (g) elsewhere(); else if (mode === 'title' && sheet.hidden) title(); });
+addEventListener('storage', e => { if (e.key !== null && e.key !== SAVE && !e.key.startsWith(TODAY)) return; if (g) elsewhere(); else if (mode === 'title' && sheet.hidden) title(); });
 
 // ------------------------------------------------------------------ the picture
 const sizeOf = el => ({ w: el.clientWidth, h: el.clientHeight });
@@ -110,25 +115,29 @@ function chrome() { $('#name').hidden = mode !== 'title' && mode !== 'setup'; $(
 // ------------------------------------------------------------------ title
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const seedOf = day => { const [y, m, d] = day.split('-').map(Number); return hash3(y, m * 40 + d, 1866) % 90000 + 1000; };
+const isDay = d => { const [y, m, n] = typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d) ? d.split('-').map(Number) : [], t = new Date(y, m - 1, n); return t.getMonth() === m - 1 && t.getDate() === n; };
+const trailFor = d => { const [y, m, n] = d.split('-').map(Number); return d === today() ? 'today’s trail' : `the trail for ${G.MONTHS[m - 1]} ${n}${y === new Date().getFullYear() ? '' : `, ${y}`}`; };
 const foot = () => h('footer.jd-foot', {}, h('a', { href: 'https://junkdrawer.works/' }, 'Part of junkdrawer.works'), ' · ', h('a', { href: 'https://junkdrawer.works/privacy.html' }, 'Privacy'));
 let drawnOn = ''; // the day the title page was drawn: left open overnight, it is drawn again when it's looked at. Empty until it has been drawn once
 function title(said) {
   pause(); mode = 'title'; g = null; camped = { days: 0, news: '' }; view = titleView(); dressed = ''; dress(view); chrome();
-  const again = drawnOn, old = saved(), left = old && old.party.filter(p => p.alive).length, day = drawnOn = today(), done = book().filter(r => r.daily === day).sort((a, b) => b.score - a.score)[0];
+  const again = drawnOn, old = saved(), alive = s => s.party.filter(p => p.alive).length, arrived = s => `${alive(s) ? `${alive(s)} of ${s.party.length}` : 'Nobody'} arrived, day ${s.day}`, left = s => `${plural(alive(s), 'traveler')} left`, day = drawnOn = today(), done = book().filter(r => r.daily === day).sort((a, b) => b.score - a.score)[0];
+  const daily = s => btn(s.over ? `See how ${trailFor(s.daily)} ended` : `Go on with ${trailFor(s.daily)}, day ${s.day}`, () => resume(placeOf(s.daily)), { go: first === s, hint: s.over ? arrived(s) : left(s) }), begun = dailies(), now = begun.find(s => s.daily === day), first = !incoming && (old || now || begun[0]);
   show(
     typeof said === 'string' && h('p', {}, said), cut && h('p', {}, 'That link was cut short, so the trail in it is lost. Ask for it again.'),
     incoming && h('div', {}, h('p', {}, `${incoming.by || 'Somebody'} ${!incoming.sent ? 'sent you a trail.' : `${crossedIt(incoming.sent.how)}.${incoming.g.length ? ` They left ${plural(incoming.g.length, 'grave')} beside it.` : ''}`}`), h('div.opts', {}, btn('Cross the same trail', () => setup({ seed: incoming.s, shape: incoming.h, number: incoming.n, daily: incoming.d, luck: incoming.l, marks: incoming.g, sent: incoming.sent }), { go: 1, hint: (incoming.d || incoming.l !== undefined) && 'With the same luck' }))),
     !incoming && h('p', {}, 'Five people, one wagon, and 2,000 miles of country that isn’t on any map. It’s never the same country twice.'),
     h('div.opts', {},
-      old && btn(old.over ? 'See how it ended' : `Go on from ${G.dateOf(old).text}`, resume, { go: !incoming, hint: old.over ? `${left ? `${left} of ${old.party.length}` : 'Nobody'} arrived, day ${old.day}` : `${plural(left, 'traveler')} left, day ${old.day}` }),
-      btn('Set out across new country', () => setup({}), { go: !old && !incoming }),
-      btn('Today’s trail', () => { const d = today(); setup({ seed: seedOf(d), daily: d }); }, { hint: done ? `Your best: ${fmtInt(done.score)}` : 'The same country for everyone' })),
+      old && btn(old.over ? 'See how it ended' : `Go on from ${G.dateOf(old).text}`, () => resume(), { go: first === old, hint: old.over ? arrived(old) : `${left(old)}, day ${old.day}` }),
+      btn('Set out across new country', () => setup({}), { go: !first && !incoming }),
+      now ? daily(now) : btn('Today’s trail', () => { const d = today(); setup({ seed: seedOf(d), daily: d }); }, { hint: done ? `Your best: ${fmtInt(done.score)}` : 'The same country for everyone' }),
+      begun.filter(s => s !== now).map(daily)),
     h('div.row.fit', { style: 'margin-top:8px' }, h('button', { onclick: record }, 'Record book'), h('button', { onclick: how }, 'How it works'), soundButton()), foot()); if (again) focusOn($('#name')); else tell(''); // as it opens, the page is read from the top
 }
 // How a crossing went, from what a link says of it.
 const crossedIt = ([score, left, days], it = 'this trail') => left ? `crossed ${it} in ${plural(days, 'day')} with ${left} of 5 left, and scored ${fmtInt(score)}` : `got ${plural(days, 'day')} along ${it}, and no farther`;
-function resume() {
-  const s = saved(); if (!s) return title(); mine = onDisk();
+function resume(key = SAVE) {
+  const s = saved(key); if (!s) return title(); openAt(key);
   growing(() => {
     try { if (T.findTrail(s.seed, s.shape).seed !== s.seed) throw new Error('not the country this crossing is in'); g = G.mend(s); view = freshView(G.here(g)); view.scroll = -hash3(g.day, 3) % 5000; g.help = !!prefs.help; place(); }
     catch (e) { console.warn(e); title(`Your crossing from ${G.dateOf(s).text} wouldn’t open. It’s still kept, so try again another day.`); }
@@ -149,13 +158,14 @@ function who(o) {
   for (const x of ins) for (const k of ['autocorrect', 'spellcheck']) x.setAttribute(k, k === 'spellcheck' ? 'false' : 'off'); // no phone should make Dot into Dog
   const seg = h('div.seg', {}, [[3, 'March'], [4, 'April'], [5, 'May'], [6, 'June'], [7, 'July']].map(([m, n]) => h('button', { 'aria-pressed': String(m === month), onclick: e => { month = m; for (const b of seg.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); say.textContent = SAY[m]; tell(SAY[m]); } }, n)));
   const SAY = { 3: 'Cold and muddy at first, with time to spare before winter.', 4: 'When most people go. High rivers, good grass after.', 5: 'Rivers are dropping. You’ll want to keep moving.', 6: 'Easy going until autumn catches up with you.', 7: 'You’ll meet winter somewhere, probably on a hill.' }, say = h('p.dim', { style: 'margin-top:6px' }, SAY[4]);
-  // Only one crossing is kept, so this one would end it. What would be lost is said first, before there's anything to fill in.
-  const under = saved(), lost = under && !under.over && `${under.party[0].name}’s party ${under.day ? `is on day ${under.day}, with ${UPTO5[under.party.filter(p => p.alive).length]} left` : 'hasn’t left yet'}. Going to the outfitter ends that crossing.`;
+  // Only one crossing is kept in each place, so this one would end the one that is there. What would be lost is said first, before there's
+  // anything to fill in, and again if it's another by then: one can be begun in another window.
+  const atStake = () => { const under = saved(placeOf(o.daily)); return under && !under.over ? `${under.party[0].name}’s party ${under.day ? `is on day ${under.day}, with ${UPTO5[under.party.filter(p => p.alive).length]} left` : 'hasn’t left yet'}. Going to the outfitter ends that crossing.` : ''; }, lost = h('p', { hidden: !atStake() }, atStake());
   const num = h('input', { type: 'number', min: 1, max: 9999999, inputMode: 'numeric', enterKeyHint: 'go', placeholder: 'Any', 'aria-label': 'Trail number', onkeydown: e => { if (e.key === 'Enter') set(); }, oninput: () => { bad.textContent = ''; } }), bad = h('p.why', { role: 'alert' });
   // A number means the same trail for everybody, so one that isn't a trail's is asked for again, not made into another.
   const asked = () => (!num.value && !num.validity.badInput ? 0 : /^\d+$/.test(num.value) && +num.value >= 1 && +num.value <= 9999999 ? +num.value : -1);
-  const set = () => { if (asked() < 0) { bad.textContent = 'A trail number is a whole number from 1 to 9,999,999.'; num.focus(); return; } const seen = new Set(), names = ins.map((x, i) => { let n = x.value.trim() || prev[i] || NAMES[i]; while (seen.has(n)) n += ' II'.slice(0, 3); seen.add(n); return n; }); prefs.names = names; keep(PREFS, prefs); begin({ ...o, names, month, seed: o.seed || asked() || (Math.random() * 900000 | 0) + 1000 }); };
-  show(h('h2', {}, 'Who’s going?'), lost && h('p', {}, lost), h('div.names', {}, ins, h('button', { onclick: () => { const n = five(); n.forEach((n, i) => { ins[i].value = n; }); tell(`${G.list(n)}.`); } }, 'Other names')), h('p.dim.small', { style: 'margin-top:6px' }, 'The first name goes in the record book.'), h('h3', {}, 'When will you leave?'), seg, say,
+  const set = () => { if (asked() < 0) { bad.textContent = 'A trail number is a whole number from 1 to 9,999,999.'; num.focus(); return; } const now = atStake(); if (now && now !== lost.textContent) { lost.textContent = now; lost.hidden = false; lost.scrollIntoView({ block: 'nearest' }); tell(now); return; } const seen = new Set(), names = ins.map((x, i) => { let n = x.value.trim() || prev[i] || NAMES[i]; while (seen.has(n)) n += ' II'.slice(0, 3); seen.add(n); return n; }); prefs.names = names; keep(PREFS, prefs); begin({ ...o, names, month, seed: o.seed || asked() || (Math.random() * 900000 | 0) + 1000 }); };
+  show(h('h2', {}, 'Who’s going?'), lost, h('div.names', {}, ins, h('button', { onclick: () => { const n = five(); n.forEach((n, i) => { ins[i].value = n; }); tell(`${G.list(n)}.`); } }, 'Other names')), h('p.dim.small', { style: 'margin-top:6px' }, 'The first name goes in the record book.'), h('h3', {}, 'When will you leave?'), seg, say,
     !o.seed && h('div', {}, h('h3', {}, 'Trail number'), num, bad, h('p.dim.small', { style: 'margin-top:6px' }, 'Leave it empty for new country, or type a number to cross one again.')),
     acts(h('button.link', { onclick: () => setup(o) }, 'Back'), h('div.opts', {}, btn('To the outfitter', set, { go: 1 }))));
 }
@@ -164,7 +174,7 @@ function begin(o) {
     const t = T.findTrail(o.seed, o.shape || T.shapeOf(o.seed)), key = t.seed + t.shape, old = boardsAt(key), came = (o.marks || []).map(m => ({ n: m[0], c: m[1], e: m[2], sent: 1 })).filter(m => !old.some(q => sameBoard(q, m)));
     const sent = !o.sent || G.theirWay(o.sent) ? o.sent : { ...o.sent, way: null, on: undefined }; // a way that isn't one in this country is no way at all
     keepBoards(key, came); g = G.newGame({ ...o, ...t, sent, number: o.number || o.seed, marks: came.concat(old.map(m => m.sent ? m : { ...m, mine: 1 })) }); incoming = null; cut = false; try { if (location.hash) history.replaceState(null, '', location.pathname + location.search); } catch { /* framed */ }
-    view = freshView(G.here(g)); g.help = !!prefs.help; sfx.start(); mine = onDisk(); save(); shop();
+    view = freshView(G.here(g)); g.help = !!prefs.help; sfx.start(); openAt(placeOf(g.daily)); save(); shop();
   });
 }
 
@@ -503,7 +513,7 @@ function readLink() {
     // there is such a way is seen once the country has been grown (see begin).
     const by = typeof o.f === 'string' ? Array.from(o.f.replace(/[\p{C}\s]+/gu, ' ').trim()).slice(0, 16).join('').trim() : '', two = q => Array.isArray(q) && q.length === 2 && q.every(n => whole(n, 0, 9999));
     const way = r && whole(o.o, 0, 364) && Array.isArray(o.w) && o.w.length <= 60 && o.w.every((q, k) => two(q) && q[1] <= r[2] && (!k || q[1] >= o.w[k - 1][1])) ? o.w : null, on = way && two(o.e) ? o.e : undefined;
-    incoming = { s: o.s, h: ['continent', 'inland', 'twin'].includes(o.h) ? o.h : 'continent', n: whole(o.n, Math.max(1, o.s - 11), o.s) ? o.n : undefined, d: /^\d{4}-\d\d-\d\d$/.test(o.d) ? o.d : null, l: whole(o.l, 0, 1e9) ? o.l : undefined, g: boards, by, sent: r && { by, how: r, out: o.o, way, on } };
+    incoming = { s: o.s, h: ['continent', 'inland', 'twin'].includes(o.h) ? o.h : 'continent', n: whole(o.n, Math.max(1, o.s - 11), o.s) ? o.n : undefined, d: isDay(o.d) && seedOf(o.d) === (o.n ?? o.s) && T.shapeOf(seedOf(o.d)) === o.h ? o.d : null, l: whole(o.l, 0, 1e9) ? o.l : undefined, g: boards, by, sent: r && { by, how: r, out: o.o, way, on } };
   } catch { cut = true; }
 }
 addEventListener('hashchange', () => { readLink(); if ((incoming || cut) && (mode === 'title' || !g)) title(); });

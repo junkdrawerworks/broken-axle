@@ -23,8 +23,8 @@
 - **Or let the party do it.** A switch in the Menu has whoever is healthiest hunt and steer for you. They bring back less than you could.
 - **Leave word.** Graves stay beside the trail, with whatever you wrote on the board. Cross the same country again and they're still there. A way that passes one says so. At the end you can read the whole journal.
 - **Race a friend.** Send somebody the trail and they set out with the same luck as you did, past the graves you left. A stop you both make says when your wagon came through, and at the end the map shows both ways. The link itself carries it all: the trail and its luck, your boards, your score, your first traveler's name, the date you set out, and each stop you made with the day you reached it.
-- **Today's trail** is the same country, with the same luck, for everyone that day. A trail number brings any country back.
-- No account and no server. The crossing under way, the record book and the boards stay in your browser. It works offline and installs to a phone's home screen.
+- **Today's trail** is the same country, with the same luck, for everyone that day. It's kept apart from your other crossing, so you can have both under way, and yesterday's waits until you finish it or give it up. A trail number brings any country back.
+- No account and no server. The crossings under way, the record book and the boards stay in your browser. It works offline and installs to a phone's home screen.
 
 Keys: 1 to 5 pick an answer, Space stops and starts, M opens the map, where the arrow keys move it, + and − zoom and 0 goes back to how it opened. Hunting, the arrow keys move a ring, Space shoots at it and Escape heads back. On the raft, the arrow keys steer.
 

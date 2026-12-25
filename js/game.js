@@ -63,7 +63,7 @@ export function newGame({ seed, shape, number = seed, names, job, month = 4, dai
 }
 
 // ------------------------------------------------------------------ where and when
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], LEN = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], LEN = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 export function dateOf(g, day = g.day) { let d = (g.doy + day) % 365, m = 0; while (d >= LEN[m]) d -= LEN[m++]; return { d: d + 1, m, text: `${MONTHS[m]} ${d + 1}`, month: MONTHS[m] }; }
 export const alive = g => g.party.filter(p => p.alive);
 export const here = g => g.leg ? g.leg.cells[g.leg.k] : stopCell(g.at);
