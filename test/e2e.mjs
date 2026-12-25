@@ -361,6 +361,11 @@ p = await another(); await begin(p, 77, 'banker'); await outfit(p);
   for (const oxen of [5, 8, 12]) assert.equal((await at(oxen))[0], four, `${oxen} oxen`); assert.equal((await at(3))[0], says(n * 4 / 3, ' with three oxen')); assert.equal((await at(2))[0], says(n * 2, ' with two oxen')); assert.equal((await at(1))[0], says(n * 4, ' with one ox'));
   await fits('a way with one ox', p); const days = Math.ceil(n * 1.5); assert.equal((await at(4, days * 15))[1], `Food for ${days} days`); assert.equal((await at(2, days * 15))[1], `Only food for ${days} days`); }
 await p.context().close();
+// Money has its comma wherever it shows, as every other number does, and its cents when there are any.
+p = await another(); await begin(p, 77, 'banker'); await outfit(p);
+for (const [money, all, whole] of [[1600, '$1,600', '$1,600'], [1059.5, '$1,059.50', '$1,059'], [884, '$884', '$884'], [7.25, '$7.25', '$7']]) { await p.evaluate(m => { axle.g.money = m; axle.place(); }, money); assert.ok((await p.textContent('#panel .stores')).endsWith(` · ${whole}`)); assert.equal(await p.locator('#panel button', { hasText: 'Outfitter' }).locator('small').textContent(), `${whole} left`);
+  await press('Wagon', p); assert.ok((await p.textContent('#sheet')).includes(`Money${all}The journal`)); await press('Close', p); await press('Outfitter', p); assert.equal(await p.textContent('.purse .big'), all); }
+await p.context().close();
 // Two days that a result has told are counted off on the trail, not waited out as two more, and the page can close partway.
 p = await another(); await onTheTrail(p); await p.evaluate(() => { axle.g.pend = [{ id: 'oxlame', d: {} }]; axle.place(); }); await p.waitForTimeout(300); await press('Rest it two days', p); assert.match(await onScreen(p), /After two days of grass it walked fine/);
 { const last = () => p.textContent('#panel .last'), day = () => p.evaluate(() => { axle.G.tick(axle.g); axle.save(); axle.place(); }), again = async () => { await p.reload(); await goOn(p); };
