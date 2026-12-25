@@ -356,6 +356,30 @@ export function buy(g, w, n = 1) {
   return n;
 }
 export function unbuy(g, w, had) { const p = priceOf(g, w); if (!p || g[w] - LOT[w] < had) return false; g[w] -= LOT[w]; g.money = Math.round((g.money + lotPrice(w, p)) * 100) / 100; return true; }
+// ------------------------------------------------------------------ trading with whoever is there
+// A day's asking around at a stop brings one person, who gives food for one thing of yours, or one thing for some of your
+// food, and sooner something you are short of than not. They only ask for what can be spared: not an ox out of a team of six,
+// or anybody's only clothes, or the last two weeks' food. What they give is worth about a quarter less than what they get,
+// at a shop's prices, and the day has to be eaten through as well, so it's no way to live. Nobody trades in bullets, which
+// cost next to nothing and are worth several pounds of meat each.
+const PEOPLE = [['A carter', 'He'], ['A schoolteacher', 'She'], ['A drover', 'He'], ['A widow with two wagons', 'She'], ['A trapper', 'He'], ['A midwife', 'She'], ['A tinker', 'He'], ['A cook', 'She']];
+const inFood = k => PRICES[k] / LOT[k] / PRICES.food; // what one of something is worth, in pounds of food
+export function spare(g) {
+  const n = alive(g).length, food = Math.min(150, g.food - dailyFood(g) * 14), over = { oxen: 6, clothes: n, medicine: 0, wheels: 0, axles: 0, tongues: 0 };
+  return { food: food < 50 ? 0 : food, things: Object.keys(over).filter(k => g[k] > over[k]) };
+}
+export function anOffer(g) {
+  const n = alive(g).length, { food, things } = spare(g), rate = .65 + rnd(g) * .2, all = [], short = (k, a, b, c) => g[k] < a ? c : g[k] < b ? 1 : .3, hungry = short('food', dailyFood(g) * 25, dailyFood(g) * 50, 6);
+  const need = { oxen: g.oxen < 4 ? 6 : g.oxen < 6 ? 1 : 0, clothes: short('clothes', n, n * 2, 3), medicine: short('medicine', 1, 3, 2), wheels: short('wheels', 1, 2, 1.5), axles: short('axles', 1, 2, 1.5), tongues: short('tongues', 1, 2, 1.5) };
+  for (const k in need) {
+    const gives = Math.floor(inFood(k) * rate / 5) * 5, wants = Math.ceil(inFood(k) / rate / 5) * 5;
+    if (things.includes(k) && g.food + gives <= FOOD_MAX) all.push([{ want: k, n: 1, give: 'food', m: gives }, hungry]); if (need[k] && wants <= food) all.push([{ want: 'food', n: wants, give: k, m: 1 }, need[k]]);
+  }
+  if (!all.length) return null; const [who, they] = one(g, PEOPLE); return { ...pickW(g, all), who, they };
+}
+// The day, and then whoever it brought, once anybody who died in it has been buried.
+export function askAround(g) { pass(g, 1); if (g.over) return; const k = g.pend.findIndex(p => p.id !== 'death'); g.pend.splice(k < 0 ? g.pend.length : k, 0, { id: 'trade', d: anOffer(g) || {} }); }
+
 // What the outfitter packs for each trade when asked for the usual.
 const [RICH, FAIR, THIN, POOR] = [[8, 1500, 10, 160, 2, 2, 1, 5], [6, 1100, 8, 100, 1, 1, 1, 4], [6, 1000, 7, 80, 1, 1, 0, 2], [4, 800, 5, 60, 0, 1, 0, 1]];
 const USUAL = { banker: RICH, wheelwright: FAIR, doctor: FAIR, surveyor: THIN, farmer: POOR };

@@ -117,6 +117,12 @@ export const EVENTS = {
   death: { title: (c, d) => d.who, text: (c, d) => `${d.who} has ${fate(d.cause)}.`, opts: () => [{ label: 'Bury them' }] },
   arrive: { title: c => stops[c.g.at].name, text: () => '', opts: () => [{ label: 'Look around' }] },
 
+  // ---------------------------------------------------------------- somebody to trade with, when it was asked for
+  trade: { title: (c, d) => d.who ? 'A trade' : 'No trade', text: (c, d) => !d.who ? 'You asked around all day. Nobody wanted anything you could spare, and several of them said why.' : `You asked around all day. ${d.who} wants ${d.want === 'food' ? `${d.n} lb of your food` : c.g[d.want] > 1 ? `one of your ${GOOD[d.want][1]}` : `your only ${GOOD[d.want][0]}`}. ${d.they}’ll give you ${amount(d.give, d.m)} for it.`,
+    opts: (c, d) => { const g = c.g; return !d.who ? [go] : [
+      { label: 'Trade', sound: 'coin', off: g[d.want] < d.n, hint: `You’d have ${amount(d.want, Math.max(0, Math.round(g[d.want] - d.n)))} and ${amount(d.give, Math.round(g[d.give] + d.m))}`, go: () => { lose(g, d.want, d.n); gain(g, d.give, d.m); return `You traded ${amount(d.want, d.n)} for ${amount(d.give, d.m)}. ${['You each went off sure of having robbed the other.', 'It was a fair trade, so nobody was happy.', 'You shook hands, and then you both counted everything again.'][(d.n + d.m) % 3]}`; } },
+      { label: 'No thanks', go: () => '' }]; } },
+
   // ---------------------------------------------------------------- the river
   river: { title: (c, d) => cap(riverHere(c.g, d.k).name.replace(/^the /, '')),
     text: (c, d) => { const r = riverNow(c.g, riverHere(c.g, d.k)); return d.said || (r.ice ? `It’s frozen from bank to bank, ${r.width} feet of it. Something under the ice says “tock”, now and then.` : `${r.width} feet across and ${r.depth.toFixed(1)} feet deep at the middle, ${level(r)}.${howDeep(r.depth) > 2 ? ' There’s a whole tree going by.' : howDeep(r.depth) ? ' You can’t see the bottom.' : ' You can see the stones on the bottom.'}`); },
@@ -136,6 +142,9 @@ export const EVENTS = {
       ];
     } },
 };
+// So much of something to trade: an ox, two sets of clothes, 40 lb of food.
+const GOOD = { oxen: ['ox', 'oxen'], clothes: ['set of clothes', 'sets of clothes'], medicine: ['box of medicine', 'boxes of medicine'], wheels: ['spare wheel', 'spare wheels'], axles: ['spare axle', 'spare axles'], tongues: ['spare tongue', 'spare tongues'] };
+const amount = (k, n) => k === 'food' ? `${n.toLocaleString('en-US')} lb of food` : n === 1 ? `${k === 'oxen' ? 'an' : 'a'} ${GOOD[k][0]}` : `${COUNT[n] || n} ${GOOD[k][1]}`;
 const level = r => r.high ? 'running high' : 'about as low as it gets';
 // Puts the wagon on the cell its miles say, after a jump along the leg.
 function jump(g) { const l = legOf(g), L = g.leg; while (L.k < l.cells.length - 1 && l.at[L.k + 1] <= L.gone) { L.k++; g.path.push(l.cells[L.k]); } for (const r of l.crossings) if (r.at <= L.gone && !L.over.includes(r.k)) L.over.push(r.k); }
