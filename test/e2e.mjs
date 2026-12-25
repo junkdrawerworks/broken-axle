@@ -236,7 +236,7 @@ await page.waitForSelector('text=Set out across');
 assert.match(await page.textContent('#panel'), /That link was cut short/);
 
 // The checks from here to the next heading each have a page of their own, in a browser that has kept only what is given.
-const KEPT = { save: 'broken-axle.v1', record: 'broken-axle.record', graves: 'broken-axle.graves' };
+const KEPT = { save: 'broken-axle.v1', record: 'broken-axle.record', lost: 'broken-axle.lost', graves: 'broken-axle.graves' };
 const another = async (kept = {}, opts = {}, init = null) => {
   clean(); const c = await watched({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', ...opts }), p = await c.newPage();
   if (Object.keys(kept).length) { await p.goto(base + 'icon.svg'); await p.evaluate(k => { for (const [key, v] of k) localStorage[key] = v; }, Object.entries(kept).map(([k, v]) => [KEPT[k], typeof v === 'string' ? v : JSON.stringify(v)])); }
@@ -916,6 +916,23 @@ for (const [had, total, says, daily = null] of [[[], 7651, APE], [[], 5000, 'Thi
   [[MINE(100, { daily: '2026-12-24' })], 8000, `${APE} Your best on this trail.`, '2026-12-24'], [[MINE(8001, { daily: '2026-12-24' })], 8000, 'Second in the record book, behind another of yours.', '2026-12-24']]) {
   await p.evaluate(([k, had, daily]) => { localStorage[k] = JSON.stringify(had); Object.assign(axle.g, { daily, booked: 0 }); }, [KEPT.record, had, daily]); await finish(true, 150, { total });
   assert.equal(await p.textContent('.score .dim'), says); assert.equal(await rows(p), had.length + 1, 'the score isn’t in the record book'); }
+await p.context().close();
+
+// The record book has the trail number on each crossing of yours, and below the scores the ones that nobody finished, the last
+// first. A tap on any of them sets out across that country again, with the same warning as any new crossing.
+p = await another({ record: [{ n: 'Ottoline', score: 6000, to: 'Thjamhavn', alive: 5, days: 150, seed: 77, shape: 'continent' }, MINE(5000)], lost: [{ n: 'Nobody' }, null, 7] });
+const inBook = async () => { await p.evaluate(() => axle.title()); await press('Record book', p); return p.locator('#sheet tr').allTextContents(); }, country = () => p.evaluate(() => { const { g, G, T } = axle; return [g.seed, g.shape, G.numberOf(g), T.trail.miles]; });
+{ let on = await inBook(); assert.deepEqual(on.slice(1, 4), ['OttolineThjamhavn, 5 of 5, 150 days, trail 776,000', 'Prudence Voss5,920', 'AdaThjamhavn, 5 of 5, 150 days5,000']); assert.equal(on.length, 7, 'a row that can’t be read is in the book'); assert.match(await p.textContent('#sheet .in'), /1,200$/, 'there is something below the scores with nothing lost'); await press('Close', p);
+  await begin(p, 901, 'banker', { shape: 'twin', number: 4021377 }); await outfit(p); const there = await country(), far = await p.evaluate(() => { const { g, G } = axle; G.setOut(g, G.waysOn(g.at, g.been)[0].to); while (g.leg && G.west(g) < 60) { g.pend = []; g.oxen = 6; G.tick(g, {}); } g.pend = []; g.party.forEach(q => { q.hp = 90; }); axle.pause(); axle.save(); return Math.round(G.west(g)); });
+  assert.equal(await keptBy(p, 'lost').then(b => JSON.parse(b).length), 3, 'a crossing under way is already lost');
+  // Giving one up isn't losing it, and until then the book gives the same warning.
+  await inBook(); await press('Ottoline', p); assert.match(await onScreen(p), /What did you do before this/i); await press('Farmer', p); assert.match(await onScreen(p), /Ada’s party is on day \d+, with five left\. Going to the outfitter ends that crossing\./); assert.equal(await p.locator('input[aria-label="Trail number"]').count(), 0);
+  await p.evaluate(() => axle.title()); await goOn(p); await p.evaluate(() => { const { g, G } = axle; axle.pause(); g.party.forEach(q => G.die(g, q, 'typhoid')); g.graves.forEach(q => { q.done = 1; }); g.pend = []; G.end(g, false); axle.save(); axle.place(); }); assert.match(await onScreen(p), /Nobody got there/i);
+  await p.reload(); await goOn(p); on = await inBook(); assert.deepEqual(on.slice(7), [`AdaNobody arrived, ${far} miles, trail 4021377`], 'a lost crossing is missing, or there twice'); assert.equal(on.length, 8); assert.equal(await rows(p), 2, 'a lost crossing has a score'); await fits('the record book', p);
+  await press(`Nobody arrived, ${far}`, p); await press('Banker', p); assert.doesNotMatch(await onScreen(p), /ends that crossing/); await press('To the outfitter', p); await p.waitForFunction(() => axle.g && axle.mode === 'shop'); assert.deepEqual(await country(), there, 'the book went to another country');
+  // It keeps the last ten.
+  for (let k = 0; k < 11; k++) await p.evaluate(k => { const { g, G } = axle; Object.assign(g, { over: null, booked: 0, number: 100 + k }); G.end(g, false); axle.save(); }, k);
+  on = await inBook(); assert.deepEqual(on.slice(7).map(t => +t.match(/\d+$/)[0]), [110, 109, 108, 107, 106, 105, 104, 103, 102, 101]); }
 await p.context().close();
 
 // A way that passes a grave you were sent, or one of your own, says so until it has been found, and a way that doesn't is

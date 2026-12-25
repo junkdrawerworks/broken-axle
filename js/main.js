@@ -12,12 +12,12 @@ import { poster } from './poster.js';
 import { guardEdges } from './edge-guard.js';
 
 const $ = s => document.querySelector(s), panel = $('#panel'), scene = $('#scene'), chart = $('#chart'), sheet = $('#sheet');
-const SITE = 'https://broken-axle.junkdrawer.works/', SAVE = 'broken-axle.v1', BOOK = 'broken-axle.record', GRAVES = 'broken-axle.graves', PREFS = 'broken-axle.prefs';
+const SITE = 'https://broken-axle.junkdrawer.works/', SAVE = 'broken-axle.v1', BOOK = 'broken-axle.record', LOST = 'broken-axle.lost', GRAVES = 'broken-axle.graves', PREFS = 'broken-axle.prefs';
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, keep = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; /* private window, or full: the game plays on unsaved */ } };
 // What's kept, when it is what the game keeps there. Anything else counts as nothing, and stays as it is until something new is saved over it.
 const isMap = o => !!o && typeof o === 'object' && !Array.isArray(o);
 const saved = () => { const s = load(SAVE, null); return isMap(s) && Array.isArray(s.party) && s.party.length && Array.isArray(s.pend) && Number.isInteger(s.seed) && Number.isFinite(s.day + s.doy) ? s : null; };
-const book = () => { const b = load(BOOK, []); return Array.isArray(b) ? b.filter(r => isMap(r) && Number.isFinite(r.score)) : []; };
+const crossings = (k, by) => { const b = load(k, []); return Array.isArray(b) ? b.filter(r => isMap(r) && Number.isFinite(r[by])) : []; }, book = () => crossings(BOOK, 'score'), lost = () => crossings(LOST, 'miles'); // the ones that arrived, and the ones nobody finished
 const boards = () => { const o = load(GRAVES, {}); return isMap(o) ? o : {}; }, boardsAt = (key, all = boards()) => Array.isArray(all[key]) ? all[key].filter(isMap) : [];
 // The boards in each country: yours, and those that came with a trail somebody sent you, marked `sent`, so that they are
 // there however you come back to it. There is room for 12 in a country and for 40 countries. When that runs out the ones you
@@ -426,7 +426,7 @@ function how() {
 // ------------------------------------------------------------------ the end
 const FAME = [['Cornelius Ape', 7650], ['Prudence Voss', 5920], ['The Harbottle Sisters', 4800], ['Ned Cutler', 3400], ['A Mr. Pell', 1200]];
 const SHOWN = 14, NTH = 'First Second Third Fourth Fifth Sixth Seventh Eighth Ninth Tenth Eleventh Twelfth Thirteenth Fourteenth'.split(' ');
-const standing = () => book().map(r => [r.n, r.score, `${r.to}, ${r.alive} of 5, ${plural(r.days, 'day')}`, 1]).concat(FAME).sort((a, b) => b[1] - a[1]);
+const standing = () => book().map(r => [r.n, r.score, `${r.to}, ${r.alive} of 5, ${plural(r.days, 'day')}`, r]).concat(FAME).sort((a, b) => b[1] - a[1]);
 // Where a score comes in the record book, and who is just ahead.
 function placing(score) {
   const rows = standing(), k = rows.filter(r => r[1] > score).length, by = rows[k - 1], best = g.daily && book().filter(r => r.daily === g.daily);
@@ -441,9 +441,20 @@ function against([score, left, days]) {
   if (!left) return `${they} You got all the way.`;
   return `${they} You ${d ? `were ${by(d, 'quicker', 'slower', 'day')}` : 'took just as long'} and ${p ? `${d ? '' : 'were '}${by(p, 'behind', 'ahead', 'point')}` : 'scored just the same'}.`;
 }
-function record() { const rows = standing().slice(0, SHOWN); openSheet('Record book', h('div.in', {}, h('table', {}, rows.map(r => h('tr', {}, h('td', {}, h(r[3] ? 'b' : 'span', {}, r[0]), r[2] ? h('div.dim.small', {}, r[2]) : ''), h('td', {}, fmtInt(r[1]))))))); }
+// Each crossing of yours has its trail number, and a tap on it sets out across that country again, as the end screen does.
+function record() {
+  const rows = standing().slice(0, SHOWN), gone = lost(), again = r => { closeSheet(); setup({ seed: r.seed, shape: r.shape, number: G.numberOf(r), daily: r.daily === today() ? r.daily : undefined }); };
+  const yours = (r, how) => r.seed > 0 ? h('button.again', { onclick: () => again(r) }, h('b', {}, r.n), h('span.dim.small', {}, `${how}, `, h('u', {}, `trail ${G.numberOf(r)}`))) : [h('b', {}, r.n), h('div.dim.small', {}, how)];
+  openSheet('Record book', h('div.in', {}, (gone.length > 0 || rows.some(r => r[3])) && h('p.dim', {}, 'Tap a crossing of yours to set out across that country again.'),
+    h('table', {}, rows.map(([n, score, how, r]) => h('tr', {}, h('td', {}, r ? yours(r, how) : n), h('td', {}, fmtInt(score))))),
+    gone.length > 0 && [h('h3', {}, 'Lost crossings'), h('table', {}, gone.map(r => h('tr', {}, h('td', {}, yours(r, `Nobody arrived, ${plural(r.miles, 'mile')}`)))))]));
+}
 const FATES = ['opened a wheelwright’s, and never sold a bad axle.', 'took up farming, and complained about it for forty years.', 'became mayor, by one vote.', 'wrote a book about the crossing. Everyone in it is braver.', 'built a house with no wheels on it whatsoever.', 'kept the oxen.', 'went back for the piano.', 'ran the ferry, and charged a fair price for it.', 'never went anywhere again, happily.', 'taught school, and began every year with the bear.'];
-function enter() { if (!g.over.there) return; const b = book(); b.push({ n: g.party[0].name, score: g.over.score.total, to: T.stops[T.trail.end].name, alive: G.alive(g).length, days: g.day, seed: g.seed, shape: g.shape, daily: g.daily }); b.sort((x, y) => y.score - x.score); keep(BOOK, b.slice(0, 40)); }
+// A crossing that is over goes in the record book: by its score if anybody arrived, and among the last ten that were lost if not.
+function enter() {
+  const row = { n: g.party[0].name, days: g.day, seed: g.seed, shape: g.shape, number: G.numberOf(g), daily: g.daily }; if (!g.over.there) return keep(LOST, [{ ...row, miles: Math.round(G.west(g)) }, ...lost()].slice(0, 10));
+  keep(BOOK, [...book(), { ...row, score: g.over.score.total, to: T.stops[T.trail.end].name, alive: G.alive(g).length }].sort((x, y) => y.score - x.score).slice(0, 40));
+}
 function ending() {
   pause(); mode = 'end'; chrome(); save(); const o = g.over, start = T.stops[T.trail.start].name, to = T.stops[T.trail.end].name, a = G.alive(g), west = Math.round(G.west(g));
   if (o.there) sfx.arrive();
