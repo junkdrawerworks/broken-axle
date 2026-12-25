@@ -245,6 +245,7 @@ export function die(g, p, cause) {
   p.cause = cause || (p.ail ? AILMENTS[p.ail].of : g.starved ? 'hunger' : g.sky.t < -2 ? 'the cold' : 'exhaustion');
   g.graves.push({ n: p.name, c: here(g), day: g.day, cause: p.cause, e: '' });
   say(g, diedOf(p.name, p.cause)); g.pend = g.pend.filter(e => !moot(g, e)); push(g, 'death', { who: p.name, cause: p.cause });
+  if (g.rest && g.rest.who === p.name && !alive(g).some(q => q.ail && howBad(g, q) > 1)) breakCamp(g);
 }
 export function hurt(g, n, all = true) { for (const p of all ? alive(g) : [one(g, alive(g))]) { p.hp = Math.max(1, p.hp - n); } }
 export function lose(g, what, n) { const k = Math.min(g[what], Math.round(n)); g[what] = Math.max(0, g[what] - k); return Math.round(k); }
@@ -419,7 +420,7 @@ export function mend(g) {
 // Days in camp because of an answer. On the trail they go by as the wagon would have (see tick). At a stop, or with a
 // river still to cross, they go by now, with whatever else is waiting put aside until they have. Gives back how many did.
 export function stay(g, n) {
-  if (g.rest) { g.rest.left = Math.max(g.rest.left, n); return 0; } // in camp already
+  if (g.rest) { makeCamp(g, n); return 0; } // in camp already
   if (g.leg && !g.pend.some(p => p.id === 'river')) { g.halt += n; return 0; }
   return pass(g, n);
 }
@@ -435,7 +436,8 @@ const later = pend => pend.map(p => p.id === 'river' ? { ...p, d: { ...p.d, said
 // was waiting when it began, put aside until it is over. Whatever there is to ask about people is asked first, and what breaks
 // into the rest is answered before it goes on. Breaking camp leaves nothing of it, and nothing owed.
 export const ASK = ['sick', 'hungry', 'death'];
-export function makeCamp(g, n) { if (g.rest) { g.rest.left = Math.max(g.rest.left, n); return; } g.rest = { left: n, aside: later(g.pend.filter(p => !ASK.includes(p.id))) }; g.pend = g.pend.filter(p => ASK.includes(p.id)); }
+// A rest until somebody's illness is over (who) is over as well if they die, unless somebody else is as badly ill.
+export function makeCamp(g, n, who = '') { if (g.rest) { if (n > g.rest.left) Object.assign(g.rest, { left: n, who }); return; } g.rest = { left: n, who, aside: later(g.pend.filter(p => !ASK.includes(p.id))) }; g.pend = g.pend.filter(p => ASK.includes(p.id)); }
 export function breakCamp(g) { const r = g.rest; g.rest = null; if (r && !g.over) g.pend.push(...r.aside.filter(p => !moot(g, p))); }
 // Nobody needs asking about somebody who has died.
 const moot = (g, p) => p.id === 'sick' && !g.party.some(q => q.name === p.d.who && q.alive);
