@@ -1,7 +1,7 @@
 // What a stop looks like, what people there say, and what there is to find. The advice is true: it is read off the road ahead.
-import { D, B, GOODS, BIOME_NAME, makeName, realmDisplay, clamp, hash3, fmtInt, world } from './world.js';
-import { stops, trail, waysOn, xOf, yOf } from './trail.js';
-import { rnd, one, chance, between, gain, hurt, lose, alive, riverNow, howDeep, usual, dateOf, sicken, push, snap, tell } from './game.js';
+import { D, B, GOODS, realmDisplay, hash3, fmtInt, world } from './world.js';
+import { stops, trail, waysOn } from './trail.js';
+import { one, chance, gain, alive, riverNow, howDeep, usual, dateOf, sicken, push, snap, tell } from './game.js';
 import { POSTS } from './trail.js';
 
 export const FT = 3.2808;

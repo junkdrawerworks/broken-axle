@@ -1,6 +1,6 @@
 // Hunting: half a minute of animals crossing open ground. A shot takes a moment to get there, so aim ahead.
 import { B } from './world.js';
-import { inkFor, sky, land, ground, front, air, grain, plant, mix, mixCss, ease, CREAM } from './scene.js';
+import { inkFor, sky, land, ground, front, air, grain, plant, mixCss, CREAM } from './scene.js';
 
 // size, weight in lb, speed, hits it takes, and how it is built
 const BEASTS = {

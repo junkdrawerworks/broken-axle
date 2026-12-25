@@ -1,5 +1,5 @@
 // The page: screens in the panel under the picture, the picture itself, and the save.
-import { W, H, D, B, clamp, fmtInt, hash3, L_LAND, world } from './world.js';
+import { W, H, B, clamp, fmtInt, hash3, world } from './world.js';
 import * as T from './trail.js';
 import * as G from './game.js';
 import * as Q from './towns.js';

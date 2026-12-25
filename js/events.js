@@ -1,7 +1,7 @@
 // What happens on the way. Each event: w(c) how likely it is here (0 for not here), start(c) what it settles before it is
 // shown (names, amounts), text, and opts, each with go() doing the thing and saying what came of it.
-import { B, D, GOODS, makeName, realmDisplay, fertility } from './world.js';
-import { rnd, chance, between, one, alive, lose, gain, hurt, die, sicken, push, say, wreck, list, riverNow, riverHere, howDeep, crossed, AILMENTS, howBad, outlook, PARTS, pass, stay, dose, fate, COUNT, dateOf, legOf, pickW, days } from './game.js';
+import { B, D, GOODS, makeName, realmDisplay } from './world.js';
+import { rnd, chance, between, one, alive, lose, gain, hurt, sicken, push, say, wreck, list, riverNow, riverHere, howDeep, crossed, AILMENTS, howBad, outlook, PARTS, pass, stay, dose, fate, COUNT, legOf, days } from './game.js';
 import { stops, trail } from './trail.js';
 
 const local = c => makeName(c.tongue, () => rnd(c.g), { bare: true });

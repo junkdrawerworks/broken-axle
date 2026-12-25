@@ -48,6 +48,8 @@ To put it online with GitHub Pages: **Settings → Pages → Build and deploymen
 - `js/towns.js`: what places are like and what people there say.
 - `js/scene.js`: the picture. `js/map.js`: the map. `js/poster.js`: the poster at the end.
 - `js/hunt.js`, `js/raft.js`, `js/sound.js`: hunting, floating the wagon, and the noises, which are all made in the browser.
-- `js/main.js`: the screens, the save and the links.
+- `js/main.js`: the screens, the save and the links. `js/edge-guard.js`: on the map and the raft, keeps a drag that starts at the edge of a phone's screen from going Back.
 - `fonts/`: League Gothic and Zilla Slab (SIL Open Font License), served from here so nothing loads from elsewhere.
 - `sw.js`: keeps a copy for using offline, and opens from it when the connection isn't answering. `FILES` in it is a fingerprint of the files it keeps: change one and `npm test` says what to set it to, so a release never leaves the copy half old.
+- `test/`: what `npm test` runs. `rules.mjs` plays whole crossings with `bot.mjs` making the choices, `promises.mjs` holds the rules the game explains to what happens, `old-saves.mjs` opens older crossings, `minigames.mjs` hunts and floats, and `e2e.mjs` plays the real page.
+- `tools/`: draws the README pictures and the icons. `scripts/build.mjs`: makes the single file.

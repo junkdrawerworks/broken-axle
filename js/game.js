@@ -1,7 +1,7 @@
-// The crossing itself: days, food, health, weather, rivers. No page in here, so test/sim.test.mjs can play it to the end
-// thousands of times. Everything it keeps is in one plain object, g, which is also the save.
-import { D, B, GOODS, world, clamp, hash3, elevM, precip, realmMid, makeName, W, H } from './world.js';
-import { trail, stops, stopCell, waysOn, speedAt, milesLeft, xOf, yOf, GOING, STREAM } from './trail.js';
+// The crossing itself: days, food, health, weather, rivers. No page in here, so test/rules.mjs can play it to the end
+// again and again. Everything it keeps is in one plain object, g, which is also the save.
+import { D, B, world, clamp, hash3, elevM, precip, realmMid, makeName, H } from './world.js';
+import { trail, stops, stopCell, waysOn, speedAt, milesLeft, xOf, yOf, GOING } from './trail.js';
 import { EVENTS } from './events.js';
 
 export const TRADES = {

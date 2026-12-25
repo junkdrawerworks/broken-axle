@@ -130,7 +130,6 @@ export const shapeOf = seed => hash3(seed, 11, 5) % 5 === 0 ? 'inland' : 'contin
 
 export const stopCell = k => stops[k].i;
 export const milesLeft = i => { const p = home.to(i); return p ? milesOf(p) : 0; };
-export const wayHome = i => (home.to(i) || []).slice().reverse();
 
 // The ways on from stop k: up to three legs to nearby stops that bring the far shore closer.
 export function waysOn(k, been = []) {
@@ -201,4 +200,3 @@ export function speedAt(c, prev = c) {
   const climb = Math.abs(elevM(c) - elevM(prev));
   return 18.5 * GOING[D.biome[c]] * (roadCell[c] ? 1.18 : 1) / (1 + climb / 900) / (elevM(c) > 1500 ? 1.15 : 1);
 }
-export const onRoad = c => !!roadCell[c];

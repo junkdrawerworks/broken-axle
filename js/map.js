@@ -1,5 +1,5 @@
 // The map, drawn as you go: blank paper until somebody has been there, or told you.
-import { W, H, N, D, B, L_SEA, L_LAND, world, clamp, RIVER_T } from './world.js';
+import { W, H, D, L_SEA, L_LAND, world, clamp } from './world.js';
 import { stops, trail, xOf, yOf } from './trail.js';
 
 const PAPER = '#f0e4c6', INK = '#3a3128', RED = '#b8402a', K = 3;
