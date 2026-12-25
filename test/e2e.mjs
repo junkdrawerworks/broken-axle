@@ -386,6 +386,14 @@ assert.match(await onScreen(p), /^Burl has drowned in the River Silverton/); awa
 await press('Wagon', p); assert.match(await p.textContent('#sheet'), /Burl drowned in the River Silverton\. “He could swim”/); await press('Close', p);
 await p.evaluate(() => { const { g, G } = axle; g.party.forEach(q => G.die(g, q, 'cholera')); g.graves.forEach(q => { q.done = 1; }); g.pend = []; G.end(g, false); axle.ending(); }); assert.match(await onScreen(p), /Burl, \w+ \d+, drowned in the River Silverton\. “He could swim”.*Ada, \w+ \d+, died of cholera\./s);
 await p.context().close();
+// Both endings say in one line what cost them, once, after the names of those who died. When everybody arrives there is nothing to say.
+p = await another(); await nearlyThere(p); await p.evaluate(() => { const { g, G } = axle; G.sicken(g, g.party[1], 'cholera'); G.push(g, 'sick', { who: 'Burl', ail: 'cholera' }); axle.pause(); axle.place(); }); await p.waitForTimeout(300); await press('Keep going', p);
+await p.evaluate(() => { axle.pause(); Object.assign(axle.g.party[1], { bad: 9, hp: 1 }); axle.place(); }); await roll(p); await p.waitForSelector('text=Burl has died of cholera'); await p.waitForTimeout(700); await press('Bury them', p);
+{ const COST = 'There were four boxes of medicine in the wagon when Burl died.', lines = () => p.locator('#panel p').allTextContents(); let on = await lines(); assert.equal(on[on.indexOf('Left beside the trail: Burl.') + 1], COST); assert.equal(on.filter(t => t.includes('medicine')).length, 1); await fits('an end that says what cost them', p);
+  await p.reload(); await goOn(p); assert.ok((await lines()).includes(COST), 'a reload forgot what cost them');
+  await p.evaluate(() => { const { g, G } = axle; g.over = null; g.party.forEach(q => G.die(g, q, 'typhoid')); g.graves.forEach(q => { q.done = 1; }); g.pend = []; G.end(g, false); axle.ending(); }); on = await lines(); assert.match(on[on.indexOf(COST) - 1], /^Ezra, .* died of typhoid\.$/); assert.match(on[0], /^The wagon stands/);
+  await p.evaluate(() => { const { g, G } = axle; Object.assign(g, { over: null, graves: [] }); g.party.forEach(q => { q.alive = true; q.hp = 80; }); G.end(g, true); axle.ending(); }); assert.doesNotMatch((await lines()).join(' '), /medicine|ran out|Left beside/); }
+await p.context().close();
 // Sixty letters on a board with no space in them, which is as long as one can be, wrap wherever they are shown: in the grass,
 // in the journal on the trail and at the end, and on both endings.
 for (const width of [390, 320]) {

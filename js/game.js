@@ -156,7 +156,7 @@ function eat(g) {
   const need = dailyFood(g);
   g.starved = g.food < need * .5 ? (g.starved || 0) + 1 : 0;
   g.food = Math.max(0, g.food - need);
-  if (g.starved === 1) { const cut = !!g.rest && g.rest.left > 1; push(g, 'hungry', cut ? { cut } : {}); if (cut) breakCamp(g); } // there's nothing left to rest on
+  if (g.starved === 1) { g.dry = [g.day, Math.max(0, Math.round(trail.miles - west(g)))]; const cut = !!g.rest && g.rest.left > 1; push(g, 'hungry', cut ? { cut } : {}); if (cut) breakCamp(g); } // there's nothing left to rest on
 }
 function oxen(g, still) {
   const c = here(g), b = D.biome[c]; const grass = [0, 0, -4, -4, -.6, .1, .5, 2, 1, .8, -2.6, 1, .8, .2, -1.6, .4][b];
@@ -202,7 +202,7 @@ function bodies(g, still) {
   }
 }
 export function pickW(g, w) { let t = 0; for (const x of w) t += x[1]; let r = rnd(g) * t; for (const x of w) if ((r -= x[1]) < 0) return x[0]; return w[0][0]; }
-export function sicken(g, p, ail) { p.ail = ail; p.left = AILMENTS[ail].days; p.dosed = false; p.bad = .75 + rnd(g) ** 3 * 4; }
+export function sicken(g, p, ail) { p.ail = ail; p.left = AILMENTS[ail].days; p.dosed = p.known = false; p.bad = .75 + rnd(g) ** 3 * 4; }
 // How it will go for somebody who is ill if the wagon keeps going: 0, they'll be all right, 1, it will be hard on them, or
 // 2, it will probably kill them. It is what the illness will take in the days it has left, against the health they have.
 export function howBad(g, p) { const takes = AILMENTS[p.ail].hurt * p.bad * p.left * (g.job === 'doctor' ? .5 : 1) * (p.dosed ? .6 : 1) / Math.max(1, p.hp); return takes < .55 ? 0 : takes < 1.05 ? 1 : 2; }
@@ -245,12 +245,22 @@ export function steered(g, k, depth) { const { name } = ablest(g), odds = clamp(
 // How somebody died, to put after their name: died of cholera, or drowned in the river that was the cause.
 export const fate = cause => /^drowning/.test(cause) ? cause.replace('drowning', 'drowned') : `died of ${cause}`;
 export const diedOf = (name, cause) => `${name} ${fate(cause)}.`; // how the journal says it
-export function die(g, p, cause) {
+export function die(g, p, cause, why) {
   if (!p.alive) return; p.alive = false; p.hp = 0; p.died = g.day;
   p.cause = cause || (p.ail ? AILMENTS[p.ail].of : g.starved ? 'hunger' : g.sky.t < -2 ? 'the cold' : 'exhaustion');
-  g.graves.push({ n: p.name, c: here(g), day: g.day, cause: p.cause, e: '' });
+  g.graves.push({ n: p.name, c: here(g), day: g.day, cause: p.cause, e: '', why: why || costing(g, p) });
   say(g, diedOf(p.name, p.cause)); g.pend = g.pend.filter(e => !moot(g, e)); push(g, 'death', { who: p.name, cause: p.cause });
   if (g.rest && g.rest.who === p.name && !alive(g).some(q => q.ail && howBad(g, q) > 1)) breakCamp(g);
+}
+// What cost somebody their life, as things stood that day: what it was, and how much of it. Only what the game is sure of, and
+// what it had shown them beforehand, so an illness counts once they have been asked about it. Otherwise nothing.
+function costing(g, p) {
+  const were = alive(g).length + 1, ill = p.ail && p.cause === AILMENTS[p.ail].of && !p.dosed && p.known, worn = strain(g, { still: !g.lastMoved, starved: false }).base < WEAKENING;
+  if (p.cause === 'hunger') return g.dry && ['food', ...g.dry];
+  if (ill && g.medicine >= 1) return ['medicine', g.medicine];
+  if ((p.cause === 'the cold' || p.cause === 'frostbite') && g.clothes <= were) return ['clothes', g.clothes, were];
+  if (p.cause === 'exhaustion' && worn) return ['pace', g.pace, g.rations];
+  return ill ? ['none'] : null;
 }
 export function hurt(g, n, all = true) { for (const p of all ? alive(g) : [one(g, alive(g))]) { p.hp = Math.max(1, p.hp - n); } }
 export function lose(g, what, n) { const k = Math.min(g[what], Math.round(n)); g[what] = Math.max(0, g[what] - k); return Math.round(k); }
@@ -276,6 +286,7 @@ export function answers(g) { const p = g.pend[0]; if (!p) return null; const e =
 export function answer(g, k) {
   const p = g.pend[0], c = ctx(g), a = answers(g), o = a.opts[k], was = snap(g); g.pend.shift();
   let res = o.go ? o.go(c, p.d) : ''; if (g.halt > was.halt) g.camped = g.halt;
+  for (const q of g.party) if (q.ail && !g.pend.some(e => e.id === 'sick' && e.d.who === q.name)) q.known = true; // whoever is ill, and isn't still to be asked about, has been
   if (typeof res === 'object' && res) { if (res.said) say(g, res.said, a.title); return res; } // { play: 'raft' }, a game first, or { play: 'camp' }, a rest to be seen out
   if (res || !g.pend.some(q => q.id === p.id)) tell(g, was, a.title, res); // unless the same thing is about to be asked again
   if (!alive(g).length) end(g, false);
@@ -338,15 +349,15 @@ function drop(g, r, was) { if (!DRY.includes(g.sky.kind)) return; const fell = g
 export const howDeep = depth => [2.6, 3.2, 4.5, 6].filter(ft => +depth.toFixed(1) >= ft).length;
 export const riverHere = (g, k) => legOf(g).crossings.find(c => c.k === k);
 export function crossed(g, k) { g.leg.over.push(k); g.stats.rivers++; }
-// A crossing that went wrong: how bad runs from 0 to 1.
-export function wreck(g, how, name) {
+// A crossing that went wrong: how bad runs from 0 to 1. `why` is what cost whoever drowns, if something did (see costing).
+export function wreck(g, how, name, why) {
   const lost = []; g.stats.wrecks++;
   const f = lose(g, 'food', g.food * how * (.4 + rnd(g) * .4)); if (f) lost.push(`${f} lb of food`);
   for (const [w, s, m] of [['clothes', 'set of clothes', 'sets of clothes'], ['wheels', 'wheel', 'wheels'], ['axles', 'axle', 'axles'], ['medicine', 'box of medicine', 'boxes of medicine']]) if (g[w] && chance(g, how * .75)) { const n = lose(g, w, 1 + rnd(g) * g[w] * how); if (n) lost.push(`${n} ${n > 1 ? m : s}`); }
   if (g.bullets && chance(g, how)) { const n = lose(g, 'bullets', g.bullets * how * .6); if (n) lost.push(n > 1 ? `${n} bullets` : '1 bullet'); }
   if (g.oxen > 1 && chance(g, how * .8)) { const n = lose(g, 'oxen', 1 + (how > .6 ? 1 : 0)); if (n) lost.push(n > 1 ? `${n} oxen` : 'an ox'); }
   let t = lost.length ? `The river took ${list(lost)}.` : 'Everything got wet, and nothing was lost.';
-  if (chance(g, (how - .35) * .55)) { const p = one(g, alive(g)); die(g, p, `drowning in ${name}`); t += ` ${p.name} drowned.`; }
+  if (chance(g, (how - .35) * .55)) { const p = one(g, alive(g)); die(g, p, `drowning in ${name}`, why); t += ` ${p.name} drowned.`; }
   return t;
 }
 export const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
@@ -452,6 +463,20 @@ export function dose(g, p) { if (g.medicine < 1 || !p.ail || p.dosed) return fal
 
 // ------------------------------------------------------------------ the end
 export function end(g, there) { g.over = { there, day: g.day, date: dateOf(g).text }; g.pend = g.pend.filter(p => p.id === 'death'); if (there) g.over.score = score(g); }
+// The one plain line about what cost them, for the end: whatever cost the most people, and of two that cost as many, the first
+// here. Nothing if nobody died, or the game isn't sure.
+const COST = {
+  medicine: q => { const { n, why: [, boxes] } = q.reduce((a, b) => b.why[1] > a.why[1] ? b : a); return `There ${boxes > 1 ? `were ${COUNT[boxes] || boxes} boxes` : 'was a box'} of medicine in the wagon when ${n} died.`; },
+  food: ([{ why: [, day, miles] }], g) => `The food ran out on ${dateOf(g, day).text}, ${miles === 1 ? '1 mile' : `${miles.toLocaleString('en-US')} miles`} short.`,
+  river: ([{ n, why: [, name, depth] }]) => `${name[0].toUpperCase() + name.slice(1)} was ${depth.toFixed(1)} feet deep when you drove in, and ${n} drowned.`,
+  clothes: ([{ n, cause, why: [, sets, were] }]) => `${!sets ? 'There were no warm clothes in the wagon' : sets < were ? `There ${sets > 1 ? `were ${COUNT[sets]} sets` : 'was one set'} of clothes for ${COUNT[were]} people` : 'Nobody had a change of clothes'} when ${n} ${fate(cause)}.`,
+  pace: ([{ n, why: [, pace, meals] }]) => { const eat = meals && `${RATIONS[meals][0].toLowerCase().replace(' ', '-')} meals`; return `You were ${pace ? `going at a ${PACES[pace][0].toLowerCase()} pace${eat ? ` on ${eat}` : ''}` : `living on ${eat}`} when ${n} died.`; },
+  none: q => `There was no medicine in the wagon when ${list(q.map(q => q.n))} died.`,
+};
+export function cost(g) {
+  const by = k => g.graves.filter(q => q.why && q.why[0] === k), [k] = Object.keys(COST).filter(k => by(k).length).sort((a, b) => by(b).length - by(a).length);
+  return k ? COST[k](by(k), g) : '';
+}
 // What a trail is called: its number, and the day it was everybody's, if it was.
 // The number the trail was asked for by. A number with no trail in it takes the next one that has, and that one, typed, can be
 // a country of another shape, so it's the first that brings this country back.
