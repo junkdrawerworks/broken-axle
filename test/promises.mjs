@@ -35,6 +35,11 @@ promise('the sick lose half as much health with a doctor', () => {
 promise('clothes keep out the cold', () => {
   const [none, five, ten] = [0, 5, 10].map(clothes => day({ ...everyone(), doy: JANUARY, clothes }).health); assert.ok(none < five - .1 && five < ten - .1, `a day in January adds ${none.toFixed(2)} to their health with no clothes, ${five.toFixed(2)} with five sets and ${ten.toFixed(2)} with ten`);
 });
+promise('clothes are the answer to a hard winter', () => {
+  // A day on the road in snow at ten below, for five people with one set of clothes each and with two. One set each and they are
+  // finished in about two weeks, and two is a winter they feel and get through.
+  const [one, two] = [5, 10].map(clothes => -G.strain(under('banker', { clothes, sky: { t: -10, kind: 'snow' } })).d); assert.ok(one > 6 && one < 9, `it takes ${one.toFixed(1)} a day from people with one set of clothes each`); assert.ok(two > .3 && two < 1, `it takes ${two.toFixed(1)} a day from people with two`);
+});
 promise('four oxen pull at full speed, and fewer are slower', () => {
   const [one, two, three, four, twelve] = [1, 2, 3, 4, 12].map(oxen => day({ oxen }).miles); assert.equal(four, twelve, 'more than four are faster');
   // As the ways west say: three take a third as long again, two twice as long and one four times.

@@ -160,14 +160,14 @@ function oxen(g, still) {
 // What a day adds to everyone's health, or takes, before luck and illness: d in all, and base from the pace and the meals
 // alone. And what is taking it, the worst first (why): the pace and the meals, against the easiest there are, having no
 // food at all, the cold and the heat. bodies() goes by it, and so does the page, to say what is wearing people down.
-const MEALS = [.5, -.6, -1.7], MILES = [0, -1.2, -2.7], WEAKENING = -.5; // a day that takes more than that is wearing them down
+const MEALS = [.5, -.6, -1.7], MILES = [0, -1.2, -2.7], COLD = 3.2, WEAKENING = -.5; // a day that takes more than that is wearing them down
 export function strain(g, { still = false, starved = g.food < dailyFood(g) * .5 } = {}) {
   const n = alive(g).length, sets = n ? g.clothes / n : 0, t = g.sky.t, wet = ['rain', 'storm', 'snow', 'blizzard'].includes(g.sky.kind);
   let d = .22 + MEALS[g.rations] - (starved ? HUNGER : 0) + (still ? 2.6 : MILES[g.pace]); const base = d;
-  const chill = Math.max(0, (7 - t) / 9) * (wet ? 1.35 : 1) * clamp(1.75 - sets * .8, .15, 1.75); d -= chill * 1.7;
+  const chill = Math.max(0, (7 - t) / 9) * (wet ? 1.35 : 1) * clamp(1.75 - sets * .8, .15, 1.75); d -= chill * COLD;
   if (t > 32) d -= (t - 32) * .28;
   if (g.sky.kind === 'storm' || g.sky.kind === 'blizzard') d -= .8;
-  const why = [[still ? 0 : -MILES[g.pace], `${PACES[g.pace][0]} pace`], starved ? [HUNGER, 'no food'] : [MEALS[0] - MEALS[g.rations], `${RATIONS[g.rations][0].replace(' ', '-')} meals`], [chill * 1.7, sets < 1 ? 'too few clothes' : 'the cold'], [(t - 32) * .28, 'the heat']];
+  const why = [[still ? 0 : -MILES[g.pace], `${PACES[g.pace][0]} pace`], starved ? [HUNGER, 'no food'] : [MEALS[0] - MEALS[g.rations], `${RATIONS[g.rations][0].replace(' ', '-')} meals`], [chill * COLD, sets < 1 ? 'too few clothes' : 'the cold'], [(t - 32) * .28, 'the heat']];
   return { d, base, chill, why: why.filter(w => w[0] > .25).sort((a, b) => b[0] - a[0]).map(w => w[1].toLowerCase()) };
 }
 // What is wearing people down, two things at most, or nothing when they are holding steady or in camp.
