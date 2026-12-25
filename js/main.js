@@ -139,7 +139,7 @@ const NAMES = ['Ada', 'Burl', 'Clementine', 'Dot', 'Ezra', 'Fern', 'Gus', 'Hatti
 const five = () => { const a = NAMES.slice(), o = []; while (o.length < 5) o.push(a.splice(Math.random() * a.length | 0, 1)[0]); return o; };
 function setup(o) {
   mode = 'setup'; chrome(); const back = h('button.link', { onclick: title }, 'Back');
-  show(h('h2', {}, 'What did you do before this?'), h('p.dim', {}, 'The less money you start with, the more the crossing is worth.'), h('div.opts.two', {}, Object.entries(G.TRADES).map(([k, t]) => btn(t.label, () => who({ ...o, job: k }), { hint: `${t.blurb} Score ×${t.times}.` }))), back);
+  show(h('h2', {}, 'What did you do before this?'), h('p.dim', {}, 'Less money makes the crossing harder, and worth more. First time? Be a banker.'), h('div.opts.two', {}, Object.entries(G.TRADES).map(([k, t]) => btn(t.label, () => who({ ...o, job: k }), { hint: `${t.blurb} Score ×${t.times}.` }))), back);
 }
 function who(o) {
   // Tapping a name selects it, so typing puts another in its place, and Enter goes to the next one.

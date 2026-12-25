@@ -77,6 +77,7 @@ const fits = async (what, p) => assert.equal(await wide(p), false, `${what} scro
 
 // Setting out: a trade, five names, a month, the outfitter.
 await press('Set out across');
+assert.match(await page.textContent('#panel'), /First time\? Be a banker\./, 'nothing says which trade to begin with');
 await press('Banker');
 await page.fill('#panel input[type=text]', 'Ottoline');
 await page.fill('#panel input[type=number]', '77');
