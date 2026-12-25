@@ -125,7 +125,7 @@ function title(said) {
   const daily = s => btn(s.over ? `See how ${trailFor(s.daily)} ended` : `Go on with ${trailFor(s.daily)}, day ${s.day}`, () => resume(placeOf(s.daily)), { go: first === s, hint: s.over ? arrived(s) : left(s) }), begun = dailies(), now = begun.find(s => s.daily === day), first = !incoming && (old || now || begun[0]);
   show(
     typeof said === 'string' && h('p', {}, said), cut && h('p', {}, 'That link was cut short, so the trail in it is lost. Ask for it again.'),
-    incoming && h('div', {}, h('p', {}, `${incoming.by || 'Somebody'} ${!incoming.sent ? 'sent you a trail.' : `${crossedIt(incoming.sent.how)}.${incoming.g.length ? ` They left ${plural(incoming.g.length, 'grave')} beside it.` : ''}`}`), h('div.opts', {}, btn('Cross the same trail', () => setup({ seed: incoming.s, shape: incoming.h, number: incoming.n, daily: incoming.d, luck: incoming.l, marks: incoming.g, sent: incoming.sent }), { go: 1, hint: (incoming.d || incoming.l !== undefined) && 'With the same luck' }))),
+    incoming && h('div', {}, h('p', {}, `${incoming.by && incoming.sent ? G.wagonOf(incoming.by) : incoming.by || 'Somebody'} ${!incoming.sent ? 'sent you a trail.' : `${crossedIt(incoming.sent.how)}.${incoming.g.length ? ` They left ${plural(incoming.g.length, 'grave')} beside it.` : ''}`}`), h('div.opts', {}, btn('Cross the same trail', () => setup({ seed: incoming.s, shape: incoming.h, number: incoming.n, daily: incoming.d, luck: incoming.l, marks: incoming.g, sent: incoming.sent }), { go: 1, hint: (incoming.d || incoming.l !== undefined) && 'With the luck they had' }))),
     !incoming && h('p', {}, 'Five people, one wagon, and 2,000 miles of country that isn’t on any map. It’s never the same country twice.'),
     h('div.opts', {},
       old && btn(old.over ? 'See how it ended' : `Go on from ${G.dateOf(old).text}`, () => resume(), { go: first === old, hint: old.over ? arrived(old) : `${left(old)}, day ${old.day}` }),
@@ -134,7 +134,7 @@ function title(said) {
       begun.filter(s => s !== now).map(daily)),
     h('div.row.fit', { style: 'margin-top:8px' }, h('button', { onclick: record }, 'Record book'), h('button', { onclick: how }, 'How it works'), soundButton()), foot()); if (again) focusOn($('#name')); else tell(''); // as it opens, the page is read from the top
 }
-// How a crossing went, from what a link says of it.
+// How a crossing went, from what a link says of it. It was their wagon that got there: the traveler it is called after may be in one of the graves.
 const crossedIt = ([score, left, days], it = 'this trail') => left ? `crossed ${it} in ${plural(days, 'day')} with ${left} of 5 left, and scored ${fmtInt(score)}` : `got ${plural(days, 'day')} along ${it}, and no farther`;
 function resume(key = SAVE) {
   const s = saved(key); if (!s) return title(); openAt(key);
@@ -450,7 +450,7 @@ function placing(score) {
 // and the days it took them. It may be months since the link was opened, so it says that there was one.
 function against({ by: who, how: [score, left, days] }) {
   const o = g.over, d = g.day - days, p = o.there ? o.score.total - score : 0, by = (n, a, b, unit) => `${plural(Math.abs(n), unit)} ${n < 0 ? a : b}`;
-  const they = `${who ? `${who}, who sent you this trail,` : 'Whoever sent you the link to this trail'} ${crossedIt([score, left, days], 'it')}.`;
+  const they = `${who ? `${G.wagonOf(who)}, which sent you this trail,` : 'Whoever sent you the link to this trail'} ${crossedIt([score, left, days], 'it')}.`;
   if (!o.there) return `${they} You ${left ? `got ${plural(g.day, 'day')} along it` : `lasted ${d ? by(d, 'less', 'longer', 'day') : 'just as long'}`}.`;
   if (!left) return `${they} You got all the way.`;
   return `${they} You ${d ? `were ${by(d, 'quicker', 'slower', 'day')}` : 'took just as long'} and ${p ? `${d ? '' : 'were '}${by(p, 'behind', 'ahead', 'point')}` : 'scored just the same'}.`;
