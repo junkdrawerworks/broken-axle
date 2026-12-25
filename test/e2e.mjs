@@ -188,7 +188,8 @@ assert.equal(await page.isHidden('#hud'), true, 'the counter stayed up after the
 assert.equal(await page.evaluate(() => document.activeElement.textContent), 'The far bank', 'a result that came up by itself had the focus on its button, where the last key of the crossing would press it');
 
 // Somebody dies, is given a board, and it is there the next time this country is crossed.
-await page.evaluate(() => { axle.g.pend = []; axle.G.die(axle.g, axle.g.party[1], 'dysentery'); axle.pause(); axle.event(); });
+// The river may have drowned somebody else, and only one is meant to be missing at the end.
+await page.evaluate(() => { Object.assign(axle.g, { pend: [], graves: [] }); axle.g.party.forEach(p => { p.alive = true; }); axle.G.die(axle.g, axle.g.party[1], 'dysentery'); axle.pause(); axle.event(); });
 await page.fill('#panel input[type=text]', 'Said it was only a stream');
 await fits('the grave');
 await page.waitForTimeout(700); // the river's result came up by itself a moment ago, and takes no taps for 600 ms
