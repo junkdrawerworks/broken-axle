@@ -367,6 +367,11 @@ p = await another(); await begin(p, 77, 'banker'); await outfit(p);
 for (const [money, all, whole] of [[1600, '$1,600', '$1,600'], [1059.5, '$1,059.50', '$1,059'], [884, '$884', '$884'], [7.25, '$7.25', '$7']]) { await p.evaluate(m => { axle.g.money = m; axle.place(); }, money); assert.ok((await p.textContent('#panel .stores')).endsWith(` · ${whole}`)); assert.equal(await p.locator('#panel button', { hasText: 'Outfitter' }).locator('small').textContent(), `${whole} left`);
   await press('Wagon', p); assert.ok((await p.textContent('#sheet')).includes(`Money${all}The journal`)); await press('Close', p); await press('Outfitter', p); assert.equal(await p.textContent('.purse .big'), all); }
 await p.context().close();
+// With the sea in sight, what the trail says with it is from today, or it is only the sea.
+p = await another(); await nearlyThere(p);
+{ const last = (day, left = 1) => p.evaluate(([day, left]) => { const { g, G } = axle; Object.assign(g, { day: 40, log: [] }); g.leg.gone = g.leg.miles - left; G.say(g, 'You got across.', 'River Test'); g.log[0][0] = day; axle.place(); return document.querySelector('#panel .last').textContent; }, [day, left]);
+  assert.equal(await last(38), 'You can see the sea. '); assert.equal(await last(40), 'You can see the sea. River Test. You got across.'); assert.equal(await last(38, 40), 'River Test. You got across.', 'old news is still the last news while the sea is out of sight'); }
+await p.context().close();
 // Two days that a result has told are counted off on the trail, not waited out as two more, and the page can close partway.
 p = await another(); await onTheTrail(p); await p.evaluate(() => { axle.g.pend = [{ id: 'oxlame', d: {} }]; axle.place(); }); await p.waitForTimeout(300); await press('Rest it two days', p); assert.match(await onScreen(p), /After two days of grass it walked fine/);
 { const last = () => p.textContent('#panel .last'), day = () => p.evaluate(() => { axle.G.tick(axle.g); axle.save(); axle.place(); }), again = async () => { await p.reload(); await goOn(p); };
