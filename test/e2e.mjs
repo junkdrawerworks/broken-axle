@@ -126,7 +126,7 @@ await page.locator('.ways button').first().click();
 await fits('choosing a way');
 { // the days it usually takes, and the food there is for it
   const n = await page.evaluate(() => { const { g, G } = axle, l = G.waysOn(g.at, g.been)[0]; return [Math.round(l.days * 1.4), Math.floor(g.food / 15)]; });
-  assert.ok((await page.textContent('.ways button')).includes(`about ${n[0]} days`), 'the days on a way are not the ones it usually takes');
+  assert.ok((await page.textContent('.ways button')).includes(`About ${n[0]} days`), 'the days on a way are not the ones it usually takes');
   assert.ok((await page.locator('button', { hasText: 'Set out for' }).textContent()).endsWith(`Food for ${n[1]} days`)); }
 await press('Set out for');
 await page.waitForFunction(() => axle.g.day >= 2 || axle.g.pend.length);
@@ -413,10 +413,19 @@ await p.evaluate(() => { const { g, G, T } = axle; for (const to of ['Redwick', 
 assert.equal(await p.textContent('#panel .west'), '139 of 1,916 miles west'); assert.ok(Math.abs(parseFloat(await p.evaluate(() => document.querySelector('#panel .way i').style.width)) - 7.25) < .1, 'the bar is not as full as the count');
 await p.evaluate(() => { const { g, G } = axle; g.party.forEach(q => G.die(g, q, 'cholera')); g.graves.forEach(q => { q.done = 1; }); g.pend = []; G.end(g, false); axle.ending(); }); assert.match(await onScreen(p), /The wagon stands 139 miles west of Fernholt, 1,777 short of /);
 await p.context().close();
+// A way says how far there is still to go after it, and on getting there the map and the trail say the same, all the way to the sea.
+p = await another({}, { viewport: { width: 360, height: 640 } }); await begin(p, 286401, 'banker'); await outfit(p);
+for (let k = 0, end = false; !end; k++) {
+  await p.evaluate(() => axle.place()); await press(/^Choose/, p); const ways = await p.locator('.ways button').allTextContents(), n = k % ways.length, [, miles, to] = /(\d+) miles, then (?:([\d,]+) to go|you’re there)\. About \d+ days?, /.exec(ways[n]) || [];
+  assert.ok(miles, `a way doesn’t say how far it leaves them: ${ways[n]}`); await fits('a way with what it leaves', p); { const b = await p.locator('.acts button.go').boundingBox(); assert.ok(b.y > 0 && b.y + b.height <= 640, 'the ways push the button that sets out off the screen'); }
+  end = await p.evaluate(n => { const { g, G, T } = axle, l = G.waysOn(g.at, g.been)[n]; g.path.push(...l.cells.slice(1)); g.been.push(g.at); g.at = l.to; axle.place(); return g.at === T.trail.end; }, n);
+  assert.equal(to === undefined, end, `“${ways[n]}”`); await p.click('#b-map'); assert.match(await p.locator('#sheet canvas').getAttribute('aria-label'), new RegExp(`about ${to || 0} to go\\.$`), `the map disagrees with “${ways[n]}”`); await press('Close', p); if (end) break;
+  const [west, far] = await p.evaluate(() => { const { g, G } = axle, was = g.leg; G.setOut(g, G.waysOn(g.at, g.been)[0].to); axle.place(); const t = document.querySelector('#panel .west').textContent; g.leg = was; return t.match(/[\d,]+/g).map(n => +n.replace(',', '')); }); assert.equal(far - west, +to.replace(',', ''), `the trail disagrees with “${ways[n]}”`); }
+await p.context().close();
 // The days a way takes go by the oxen there are, and so does the warning about the food. From four up they all pull the same.
 p = await another(); await begin(p, 77, 'banker'); await outfit(p);
 { const at = (oxen, food = 1500) => p.evaluate(([oxen, food]) => { const { g } = axle; Object.assign(g, { oxen, food }); axle.place(); [...document.querySelectorAll('#panel button')].find(b => /Choose/.test(b.textContent)).click(); document.querySelector('.ways button').click(); return [document.querySelector('.ways button b').nextSibling.nextSibling.textContent, [...document.querySelectorAll('#panel button')].find(b => /^Set out/.test(b.textContent)).lastChild.textContent, axle.G.waysOn(g.at, g.been)[0].days * 1.4]; }, [oxen, food]);
-  const [four, , n] = await at(4), says = (d, team = '') => four.replace(/about \d+ days/, `about ${Math.round(d)} days${team}`); assert.equal(four, says(n)); assert.ok(n > 5);
+  const [four, , n] = await at(4), says = (d, team = '') => four.replace(/About \d+ days/, `About ${Math.round(d)} days${team}`); assert.equal(four, says(n)); assert.ok(n > 5);
   for (const oxen of [5, 8, 12]) assert.equal((await at(oxen))[0], four, `${oxen} oxen`); assert.equal((await at(3))[0], says(n * 4 / 3, ' with three oxen')); assert.equal((await at(2))[0], says(n * 2, ' with two oxen')); assert.equal((await at(1))[0], says(n * 4, ' with one ox'));
   await fits('a way with one ox', p); const days = Math.ceil(n * 1.5); assert.equal((await at(4, days * 15))[1], `Food for ${days} days`); assert.equal((await at(2, days * 15))[1], `Only food for ${days} days`); }
 await p.context().close();

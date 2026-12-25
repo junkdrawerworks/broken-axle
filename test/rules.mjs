@@ -308,9 +308,10 @@ const warned = (id, o, what, n, name) => !COST[what] || (n < 0) === ['days', 'il
   assert.deepEqual(Object.keys(seen).sort(), ['lost 1', 'lost 2', 'lost 3', 'oxlame 2', 'wheel 1', 'wheel 2', 'wheel 3', 'wheel 4']); assert.ok(whole > 90, `only ${whole} stays in camp were left in peace`); }
 
 // The count of miles west never falls, whatever ways are taken. It has moved by the first stop, and is the whole trail at the
-// far shore. On trail 286401 the first two stops used to count as nothing, 271 miles along.
+// far shore. What a way says it leaves is what there is to go at the end of it. On trail 286401 the first two stops used to
+// count as nothing, 271 miles along.
 { for (let n = 0; n < 30; n++) { const seed = 3000 + n * 7411, f = T.findTrail(seed, T.shapeOf(seed)), g = G.newGame({ ...f, names, job: 'banker' }); let was = G.west(g); assert.equal(was, 0);
-    for (let k = 0; g.at !== T.trail.end; k++) { const w = G.waysOn(g.at, g.been), l = w[(n + k) % w.length]; for (const c of l.cells.slice(1)) { g.path.push(c); const now = G.west(g); assert.ok(now >= was && now <= T.trail.miles, `trail ${seed}: ${was} miles west, and then ${now}`); was = now; } g.been.push(g.at); g.at = l.to; if (!k) assert.ok(was > 25, `trail ${seed}: ${was} miles west at ${T.stops[g.at].name}`); }
+    for (let k = 0; g.at !== T.trail.end; k++) { const w = G.waysOn(g.at, g.been), l = w[(n + k) % w.length], leaves = G.stillToGo(g, l.cells); for (const c of l.cells.slice(1)) { g.path.push(c); const now = G.west(g); assert.ok(now >= was && now <= T.trail.miles, `trail ${seed}: ${was} miles west, and then ${now}`); was = now; } g.been.push(g.at); g.at = l.to; assert.equal(G.stillToGo(g), leaves, `trail ${seed}: a way leaves ${leaves} miles, and then there are ${G.stillToGo(g)}`); if (!k) assert.ok(was > 25, `trail ${seed}: ${was} miles west at ${T.stops[g.at].name}`); }
     assert.equal(was, T.trail.miles); }
   const g = G.newGame({ ...T.findTrail(286401, T.shapeOf(286401)), names, job: 'farmer' }), at = []; for (const to of ['Redwick', 'Marford']) { const l = G.waysOn(g.at, g.been).find(l => T.stops[l.to].name === to); g.path.push(...l.cells.slice(1)); g.been.push(g.at); g.at = l.to; at.push(Math.round(G.west(g))); } assert.deepEqual(at, [65, 139]); }
 

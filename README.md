@@ -7,7 +7,7 @@
 <p align="center">
   <img src="docs/phone-trail.png" alt="The wagon on the move, with how far to the next stop, how each of the five travelers is doing and what's in the wagon" width="200">
   &nbsp;
-  <img src="docs/phone-ways.png" alt="A mostly blank map with three numbered ways west, and what each one means: miles, days, rivers, height and borders" width="200">
+  <img src="docs/phone-ways.png" alt="A mostly blank map with three numbered ways west, and what each one means: miles, how far there is to go after it, days, rivers, height and borders" width="200">
   &nbsp;
   <img src="docs/phone-river.png" alt="A river three and a half feet deep, with the choice to ford it, float the wagon, look for a better place or wait" width="200">
   &nbsp;
