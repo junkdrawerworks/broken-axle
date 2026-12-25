@@ -62,9 +62,17 @@ const until = async (ok, what) => {
 };
 
 const browser = await pw.chromium.launch();
-// A browser of its own, where every page has that patience.
-const patient = async opts => {
+// Every page the tests open is watched, a second window too: for errors, for files it didn't get and for anything it asked
+// for off the site. None of that should have happened by the time the next one is opened, or at the end. A request may only
+// fail while the test itself has the connection down or stalled, or is serving the next release.
+const problems = [], clean = () => assert.deepEqual(problems, [], 'problems while using it');
+const watched = async opts => {
   const c = await browser.newContext(opts); c.setDefaultTimeout(PATIENCE);
+  c.on('weberror', e => problems.push(e.error().message));
+  c.on('console', m => { if (m.type() === 'error') problems.push(m.text()); });
+  c.on('requestfailed', r => { if (net === 'up' && !release) problems.push(`failed, ${r.failure()?.errorText}: ${r.url()}`); });
+  c.on('response', r => { if (r.status() >= 400) problems.push(`${r.status()}: ${r.url()}`); });
+  c.on('request', r => { if (!r.url().startsWith(base)) problems.push('left the site: ' + r.url()); });
   // The same patience for a wait inside the page, which would otherwise go on for good.
   await c.addInitScript(ms => { window.soon = async ok => { for (const end = Date.now() + ms; !ok();) { if (Date.now() > end) throw new Error(`waited ${ms / 1000} s for ${ok}`); await new Promise(f => setTimeout(f, 5)); } }; }, PATIENCE);
   return c;
@@ -76,15 +84,11 @@ process.on('uncaughtException', async e => {
     const on = await Promise.race([p.evaluate(() => ({ mode: window.axle?.mode, sheet: document.querySelector('#sheet:not([hidden])')?.innerText, panel: document.querySelector('#panel')?.innerText })), new Promise(f => setTimeout(f, 3000))]).catch(() => null);
     console.error(`\nOn screen at ${p.url()}:`, on ? `axle.mode is ${on.mode}\n--- the panel\n${on.panel}\n--- ${on.sheet === undefined ? 'no sheet is open' : `the sheet over it\n${on.sheet}`}` : 'the page doesn’t answer');
   }
+  if (problems.length) console.error('\nProblems so far:', problems);
   process.exit(1);
 });
-const ctx = await patient({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true });
+const ctx = await watched({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true });
 const page = await ctx.newPage();
-const problems = [];
-page.on('pageerror', e => problems.push(e.message));
-page.on('console', m => { if (m.type() === 'error') problems.push(m.text()); });
-page.on('requestfailed', r => problems.push('failed: ' + r.url()));
-page.on('request', r => { if (!r.url().startsWith(base)) problems.push('left the site: ' + r.url()); });
 
 await page.goto(base);
 await page.evaluate(() => document.fonts.ready);
@@ -231,8 +235,7 @@ assert.match(await page.textContent('#panel'), /That link was cut short/);
 // The checks from here to the next heading each have a page of their own, in a browser that has kept only what is given.
 const KEPT = { save: 'broken-axle.v1', record: 'broken-axle.record', graves: 'broken-axle.graves' };
 const another = async (kept = {}, opts = {}, init = null) => {
-  const c = await patient({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', ...opts }), p = await c.newPage();
-  p.on('pageerror', e => problems.push(e.message));
+  clean(); const c = await watched({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', ...opts }), p = await c.newPage();
   if (Object.keys(kept).length) { await p.goto(base + 'icon.svg'); await p.evaluate(k => { for (const [key, v] of k) localStorage[key] = v; }, Object.entries(kept).map(([k, v]) => [KEPT[k], typeof v === 'string' ? v : JSON.stringify(v)])); }
   if (init) await p.addInitScript(init);
   await p.goto(base); await p.waitForFunction(() => window.axle);
@@ -775,7 +778,6 @@ await p.context().close();
 p = await another();
 await onTheTrail(p);
 const second = await p.context().newPage(), stillMine = () => keptBy(p, 'save').then(s => JSON.parse(s));
-second.on('pageerror', e => problems.push(e.message));
 const deaf = q => q.addInitScript(() => addEventListener('storage', e => e.stopImmediatePropagation(), true));
 await deaf(second);
 await second.goto(base); await goOn(second);
@@ -1016,7 +1018,7 @@ await ctx.setOffline(false);
 net = 'up';
 release = false;
 
-assert.deepEqual(problems.filter(p => !p.startsWith('failed:')), [], 'problems while using it');
+clean();
 await browser.close();
 server.close();
 
