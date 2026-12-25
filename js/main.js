@@ -68,7 +68,7 @@ function elsewhere() {
 }
 function wentOn() {
   if (!g || busy) return; const s = saved(), same = s && s.seed === g.seed && s.job === g.job && s.party.every((p, k) => g.party[k] && p.name === g.party[k].name);
-  pause(); onClose = null; closeSheet(); g = camping = null; mode = 'elsewhere'; chrome();
+  pause(); onClose = null; closeSheet(); g = null; mode = 'elsewhere'; chrome();
   show(h('h2', {}, 'Another window'), h('p', {}, !s ? 'This crossing was finished or given up in another window.' : !same ? 'Another crossing was begun in another window, and it has taken this one’s place.' : s.over ? 'This crossing went on in another window, and it has ended there.' : `This crossing went on in another window. It has reached ${G.dateOf(s).text} there.`),
     h('div.opts', {}, s && btn(s.over ? 'See how it ended' : `Go on from ${G.dateOf(s).text}`, resume, { go: 1 }), btn('Title page', title, { go: !s })));
 }
@@ -113,7 +113,7 @@ const seedOf = day => { const [y, m, d] = day.split('-').map(Number); return has
 const foot = () => h('footer.jd-foot', {}, h('a', { href: 'https://junkdrawer.works/' }, 'Part of junkdrawer.works'), ' · ', h('a', { href: 'https://junkdrawer.works/privacy.html' }, 'Privacy'));
 let drawnOn = ''; // the day the title page was drawn: left open overnight, it is drawn again when it's looked at. Empty until it has been drawn once
 function title(said) {
-  pause(); mode = 'title'; g = camping = null; view = titleView(); dressed = ''; dress(view); chrome();
+  pause(); mode = 'title'; g = null; view = titleView(); dressed = ''; dress(view); chrome();
   const again = drawnOn, old = saved(), left = old && old.party.filter(p => p.alive).length, day = drawnOn = today(), done = book().filter(r => r.daily === day).sort((a, b) => b.score - a.score)[0];
   show(
     typeof said === 'string' && h('p', {}, said), cut && h('p', {}, 'That link was cut short, so the trail in it is lost. Ask for it again.'),
@@ -171,8 +171,8 @@ function begin(o) {
 let quiet = 0; panel.addEventListener('click', e => { if (performance.now() < quiet) { e.stopPropagation(); e.preventDefault(); } }, true);
 const comeUp = () => { quiet = performance.now() + (g.pend[0] && g.pend[0].id === 'death' ? 600 : 350); place(); }, twice = () => performance.now() - shownAt < 260;
 function place() { // whichever screen the game is at
-  clearTimeout(timer); if (!g.pend.length) camping = null; if (g.over && !g.pend.some(p => p.id === 'death')) return ending(); // everyone gets a board before the end is told
-  if (g.pend.length) return event(); if (g.leg) return trailScreen(); return stopScreen();
+  clearTimeout(timer); if (g.over && !g.pend.some(p => p.id === 'death')) return ending(); // everyone gets a board before the end is told
+  if (g.pend.length) return event(); if (g.rest) return inCamp(); if (g.leg) return trailScreen(); return stopScreen();
 }
 function stopScreen() {
   pause(); mode = 'stop'; chrome(); const s = T.stops[g.at], sells = G.shop(g), start = G.atStart(g), look1 = s.kind === 'landmark' && !(g.looked || []).includes(g.at), worst = G.alive(g).filter(p => p.ail && !p.dosed).sort((a, b) => G.howBad(g, b) - G.howBad(g, a))[0];
@@ -284,11 +284,11 @@ function event() {
 const board = (n, e) => h('div.board', {}, h('b', {}, n), h('span', {}, e || 'No words'));
 async function choose(k, sound) {
   if (twice()) return;
-  const head = panel.querySelector('h2').textContent, was = g.day + g.halt, wrecks = g.stats.wrecks, ev = g.pend[0], t = G.answer(g, k); if (g.day + g.halt > was || g.starved) camping = null; if (t && t.play === 'raft') return float(t, head); save();
+  const head = panel.querySelector('h2').textContent, wrecks = g.stats.wrecks, ev = g.pend[0], t = G.answer(g, k); if (t && t.play === 'raft') return float(t, head); save();
   if (t) { const s = g.stats.wrecks > wrecks && ev.id === 'river' ? 'splash' : sound; if (s) sfx[s](); after = ev; return note(head, t, next, lastLine()); } next();
 }
-// A rest that was interrupted carries on, unless the answer was a rest of its own or there's no food left to rest on.
-const next = () => { after = null; save(); if (camping && !g.pend.length && !g.over) return inCamp(); if (g.pend.length || g.over || !g.leg) return place(); trailScreen(); play(); };
+// A rest that was broken into goes on when there's nothing more to answer.
+const next = () => { after = null; save(); if (g.pend.length || g.over || g.rest || !g.leg) return place(); trailScreen(); play(); };
 const lastLine = () => g.log[g.log.length - 1][3]; // what the last thing in the journal changed, for under it
 // `alone` is for one that comes up by itself while keys and taps are still meant for the hunt or the river: the focus is on the
 // heading then, and the first taps go by.
@@ -328,19 +328,19 @@ function huntScreen() {
   }, { go: 1, hint: plural(g.bullets, 'bullet') }), btn('Not today', back)));
 }
 function restScreen() {
-  mode = 'event'; chrome(); const back = () => g.leg ? trailScreen() : stopScreen();
-  show(h('h2', {}, 'How long will you rest?'), h('p', {}, 'The well get some health back, the sick lose less, and the oxen get stronger. The food goes down at the same rate.'), partyRow(), stores(), h('div.opts', {}, [1, 3, 6].map(n => btn(plural(n, 'day'), () => rest(n, back))), btn('Never mind', back)));
+  mode = 'event'; chrome();
+  show(h('h2', {}, 'How long will you rest?'), h('p', {}, 'The well get some health back, the sick lose less, and the oxen get stronger. The food goes down at the same rate.'), partyRow(), stores(), h('div.opts', {}, [1, 3, 6].map(n => btn(plural(n, 'day'), () => { G.makeCamp(g, n); save(); inCamp(); })), btn('Never mind', place)));
 }
-let camping = null; // a rest under way: the days left of it, and the screen to go back to
-function rest(n, back) { camping = { left: n, back, days: 0, news: '' }; inCamp(); }
 // The days in camp are told together at the end of them, or when something breaks in, and before whatever the next screen has to tell.
-function campOver(then) { const { days, news } = camping; Object.assign(camping, { days: 0, news: '' }); then(); if (days) tell(`${plural(days, 'day')} in camp. ${news}${words}`); }
-function breakCamp() { campOver(() => { const { back } = camping; camping = null; back(); }); }
+let camped = { days: 0, news: '' }; function campOver(then) { const { days, news } = camped; camped = { days: 0, news: '' }; then(); if (days) tell(`${plural(days, 'day')} in camp. ${news}${words}`); }
+// A rest under way: the days left of it are in the crossing (see makeCamp in game.js), so the page can close on it. Breaking
+// camp ends it with the day on the sign.
 function inCamp() {
-  if (!camping.left) return breakCamp(); mode = 'rest'; chrome(); const line = h('p', {}, ''), p = h('div', {}), fill = () => { line.textContent = camping.left ? `${plural(camping.left, 'more day')}.` : 'Time to go.'; p.replaceChildren(partyRow(), stores()); sign(); }; show(h('h2', {}, 'In camp'), line, p); fill();
+  mode = 'rest'; chrome(); const line = h('p', {}, ''), p = h('div', {}), up = btn('Break camp', () => { if (twice()) return; clearTimeout(timer); G.breakCamp(g); save(); campOver(place); });
+  const fill = () => { line.textContent = g.rest ? `${plural(g.rest.left, 'more day')}.` : 'Time to go.'; p.replaceChildren(partyRow(), stores()); sign(); }; show(h('h2', {}, 'In camp'), line, p, acts(h('div.opts', {}, up))); fill();
   const step = () => {
     if (mode !== 'rest') return; if (g.pend.length || g.over) return campOver(comeUp); // the days left are still there afterwards (see next)
-    if (!camping.left) return breakCamp(); const had = g.log[g.log.length - 1]; G.tick(g, { rest: true }); camping.left--; camping.days++; if (!g.pend.length && since(had)) camping.news += `${since(had)} `; save(); fill(); timer = setTimeout(step, 720);
+    if (!g.rest) return campOver(place); const had = g.log[g.log.length - 1]; G.tick(g); camped.days++; if (!g.pend.some(p => G.ASK.includes(p.id)) && since(had)) camped.news += `${since(had)} `; save(); fill(); timer = setTimeout(step, 720);
   }; timer = setTimeout(step, 700);
 }
 // The page behind an open sheet is out of reach, so Tab and a screen reader stay in the sheet.
@@ -470,7 +470,7 @@ addEventListener('keydown', e => {
   const on = e.target.closest?.('button'), press = e.key === ' ' || e.key === 'Enter';
   if ((press || /^[1-9]$/.test(e.key)) && !(on && on.closest('.step')) && (e.repeat || performance.now() - Math.max(shownAt, sheetAt) < 260)) { if (press && (on || mode === 'trail')) e.preventDefault(); return; }
   if (busy || !sheet.hidden || (e.key === ' ' && on && on !== parts.main)) return; // Space presses the button it's on
-  if (e.key === ' ' && mode === 'trail') { e.preventDefault(); stopOrGo(); } else if (e.key.toLowerCase() === 'm' && g && mode !== 'title') mapSheet(); else if (/^[1-9]$/.test(e.key) && ['event', 'ways', 'stop', 'title', 'setup'].includes(mode)) { const b = panel.querySelectorAll('.opts button')[+e.key - 1]; if (b && !b.disabled) b.click(); }
+  if (e.key === ' ' && mode === 'trail') { e.preventDefault(); stopOrGo(); } else if (e.key.toLowerCase() === 'm' && g && mode !== 'title') mapSheet(); else if (/^[1-9]$/.test(e.key) && ['event', 'ways', 'stop', 'title', 'setup', 'rest'].includes(mode)) { const b = panel.querySelectorAll('.opts button')[+e.key - 1]; if (b && !b.disabled) b.click(); }
 });
 function readLink() {
   const t = /[#&]t=([\w-]*)/.exec(location.hash), s = /[#&]seed=(\d+)/.exec(location.hash), sh = /shape=(continent|inland|twin)/.exec(location.hash), whole = (n, a, b) => Number.isInteger(n) && n >= a && n <= b; incoming = null; cut = false;

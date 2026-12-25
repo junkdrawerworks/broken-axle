@@ -49,7 +49,7 @@ export function newGame({ seed, shape, number = seed, names, job, month = 4, dai
     v: 1, seed, shape, number, daily, sent, job, day: 0, doy, rs: hash3(seed, daily ? 7 : (Math.random() * 1e9) | 0, 3) | 0,
     party: names.map(n => ({ name: n, hp: 100, ail: null, left: 0, alive: true })),
     money: TRADES[job].money, oxen: 0, food: 0, clothes: 0, bullets: 0, wheels: 0, axles: 0, tongues: 0, medicine: 0,
-    ox: 100, pace: 0, rations: 0, at: trail.start, been: [], leg: null, halt: 0, camped: 0, odo: 0,
+    ox: 100, pace: 0, rations: 0, at: trail.start, been: [], leg: null, halt: 0, camped: 0, rest: null, odo: 0,
     sky: { t: 12, kind: 'clear' }, drift: 0, wet: .35, cold: 0, snow: 0, tired: 0,
     path: [stopCell(trail.start)], maps: job === 'surveyor' ? 'all' : [], pend: [], log: [], graves: [], marks: marks.concat(boards(seed)).map(m => ({ ...m })), lastHunt: -99, stats: { hunted: 0, rivers: 0, shots: 0, wrecks: 0 }, over: null,
   };
@@ -96,8 +96,11 @@ export function push(g, id, d = {}) { g.pend.push({ id, d }); }
 
 // ------------------------------------------------------------------ the day
 // One day goes by: weather, miles, food, health, then whatever happens. What needs an answer waits in g.pend.
-export function tick(g, { rest = false } = {}) {
+export function tick(g, { rest = !!g.rest } = {}) {
   if (g.over || g.pend.length) return;
+  aDay(g, rest); if (g.rest && (--g.rest.left <= 0 || g.over)) breakCamp(g);
+}
+function aDay(g, rest) {
   g.day++;
   weather(g);
   const still = rest || g.halt > 0 || !g.leg; if (g.halt > 0 && !rest) g.halt--;
@@ -146,7 +149,7 @@ function eat(g) {
   const need = dailyFood(g);
   g.starved = g.food < need * .5 ? (g.starved || 0) + 1 : 0;
   g.food = Math.max(0, g.food - need);
-  if (g.starved === 1) push(g, 'hungry');
+  if (g.starved === 1) { push(g, 'hungry'); breakCamp(g); } // there's nothing left to rest on
 }
 function oxen(g, still) {
   const c = here(g), b = D.biome[c]; const grass = [0, 0, -4, -4, -.6, .1, .5, 2, 1, .8, -2.6, 1, .8, .2, -1.6, .4][b];
@@ -355,6 +358,7 @@ export function mend(g) {
 // Days in camp because of an answer. On the trail they go by as the wagon would have (see tick). At a stop, or with a
 // river still to cross, they go by now, with whatever else is waiting put aside until they have. Gives back how many did.
 export function stay(g, n) {
+  if (g.rest) { g.rest.left = Math.max(g.rest.left, n); return 0; } // in camp already
   if (g.leg && !g.pend.some(p => p.id === 'river')) { g.halt += n; return 0; }
   return pass(g, n);
 }
@@ -362,10 +366,16 @@ export function stay(g, n) {
 export const campDay = g => !g.halt ? '' : g.camped > 1 ? `In camp, day ${g.camped - g.halt + 1} of ${g.camped}. ` : 'In camp today. ';
 // Days that go by now, whatever else is waiting. It is put aside until they have. Gives back how many did.
 export function pass(g, n) {
-  const from = g.day, aside = g.pend.map(p => p.id === 'river' ? { ...p, d: { ...p.d, said: '' } } : p); // the river has moved since anyone measured it
-  g.pend = []; camp(g, n); if (!g.over) g.pend.push(...aside.filter(p => !moot(g, p)));
+  const from = g.day, aside = later(g.pend); g.pend = []; camp(g, n); if (!g.over) g.pend.push(...aside.filter(p => !moot(g, p)));
   return g.day - from;
 }
+const later = pend => pend.map(p => p.id === 'river' ? { ...p, d: { ...p.d, said: '' } } : p); // the river will have moved since anyone measured it
+// A rest that is seen out a day at a time (see tick), and can be cut short. It is all in g.rest: the days left of it, and what
+// was waiting when it began, put aside until it is over. Whatever there is to ask about people is asked first, and what breaks
+// into the rest is answered before it goes on. Breaking camp leaves nothing of it, and nothing owed.
+export const ASK = ['sick', 'hungry', 'death'];
+export function makeCamp(g, n) { if (g.rest) { g.rest.left = Math.max(g.rest.left, n); return; } g.rest = { left: n, aside: later(g.pend.filter(p => !ASK.includes(p.id))) }; g.pend = g.pend.filter(p => ASK.includes(p.id)); }
+export function breakCamp(g) { const r = g.rest; g.rest = null; if (r && !g.over) g.pend.push(...r.aside.filter(p => !moot(g, p))); }
 // Nobody needs asking about somebody who has died.
 const moot = (g, p) => p.id === 'sick' && !g.party.some(q => q.name === p.d.who && q.alive);
 export function camp(g, days) { for (let i = 0; i < days && !g.pend.length && !g.over; i++) tick(g, { rest: true }); }

@@ -104,7 +104,12 @@ export const EVENTS = {
 
   // ---------------------------------------------------------------- sickness, hunger, death
   sick: { title: (c, d) => d.who + (!ill(c, d) ? ' is better' : AILMENTS[d.ail].a ? ' is hurt' : ' is ill'),
-    text: (c, d) => { const p = ill(c, d); return !p ? `${d.who} was ill, and is well again.` : `${d.who} ${AILMENTS[p.ail].has}. ${outlook(c.g, p)}`; }, opts: (c, d) => { const g = c.g, p = g.party.find(p => p.name === d.who); return [g.medicine > 0 && p.ail && !p.dosed && { label: 'Give medicine', sound: 'better', hint: `${howBad(g, p) ? 'The best cure' : 'It may not be needed'}. ${g.medicine} ${g.medicine > 1 ? 'boxes' : 'box'} left`, go: () => { dose(g, p); return `${p.name} took the medicine, and pulled a face${howBad(g, p) < 2 ? ', which seemed like a good sign' : ''}.`; } }, { label: 'Rest three days', hint: `${d.who} weakens more slowly`, go: () => { const n = stay(g, 3); return n ? `You rested ${days(n)}.` : 'You made camp for three days.'; } }, { label: 'Keep going', hint: `No time lost. Hardest on ${d.who}`, go: () => '' }]; } },
+    text: (c, d) => { const p = ill(c, d); return !p ? `${d.who} was ill, and is well again.` : `${d.who} ${AILMENTS[p.ail].has}. ${outlook(c.g, p)}`; }, opts: (c, d) => {
+      const g = c.g, p = g.party.find(p => p.name === d.who), left = g.rest ? g.rest.left : 0; // in camp already, nobody keeps going, and three days are only offered when they are longer
+      return [g.medicine > 0 && p.ail && !p.dosed && { label: 'Give medicine', sound: 'better', hint: `${howBad(g, p) ? 'The best cure' : 'It may not be needed'}. ${g.medicine} ${g.medicine > 1 ? 'boxes' : 'box'} left`, go: () => { dose(g, p); return `${p.name} took the medicine, and pulled a face${howBad(g, p) < 2 ? ', which seemed like a good sign' : ''}.`; } },
+        left < 3 && { label: 'Rest three days', hint: `${d.who} weakens more slowly`, go: () => { const n = stay(g, 3); return n ? `You rested ${days(n)}.` : 'You made camp for three days.'; } },
+        left ? { label: 'Stay in camp', hint: `${left === 1 ? 'One more day' : `${cap(COUNT[left] || String(left))} more days`} of rest`, go: () => '' } : { label: 'Keep going', hint: `No time lost. Hardest on ${d.who}`, go: () => '' }];
+    } },
   hungry: { title: 'Out of food', text: () => 'The flour barrel is empty, and so is the other barrel, which you were calling the good barrel. Healthy people last about two weeks like this. Hunt, or get to a town.', opts: () => [go] },
   death: { title: (c, d) => d.who, text: (c, d) => `${d.who} has ${fate(d.cause)}.`, opts: () => [{ label: 'Bury them' }] },
   arrive: { title: c => stops[c.g.at].name, text: () => '', opts: () => [{ label: 'Look around' }] },

@@ -94,7 +94,7 @@ await page.goto(base);
 await page.evaluate(() => document.fonts.ready);
 
 const press = async (text, p = page) => p.locator('#panel button, #sheet button', { hasText: text }).first().click();
-const mode = () => page.evaluate(() => axle.mode);
+const mode = (p = page) => p.evaluate(() => axle.mode);
 const wide = (p = page) => p.evaluate(() => [document.documentElement, ...document.querySelectorAll('#panel, #sheet, #sheet .in')].some(e => e.scrollWidth > e.clientWidth + 1));
 const fits = async (what, p) => assert.equal(await wide(p), false, `${what} scrolls sideways on a phone`);
 
@@ -564,7 +564,7 @@ await p.waitForFunction(() => axle.g.day === 2);
 await p.evaluate(() => { const g = axle.g; Object.assign(g.party[2], { ail: 'arm', left: 9, bad: .75 }); axle.G.push(g, 'sick', { who: 'Clem', ail: 'arm' }); });
 await p.waitForSelector('text=Clem is hurt');
 await p.waitForTimeout(400);
-await press('Keep going', p);
+assert.match(await onScreen(p), /Four more days of rest/); await press('Stay in camp', p);
 await rested(p);
 assert.deepEqual([await day(p), await p.evaluate(() => axle.mode)], [6, 'stop'], 'a rest that was interrupted was forgotten');
 await quiet(p);
@@ -574,6 +574,10 @@ await press('Rest three days', p);
 assert.match(await onScreen(p), /You rested three days/);
 await press('Go on', p);
 assert.deepEqual([await day(p), await p.evaluate(() => axle.g.halt), await p.evaluate(() => axle.mode)], [9, 0, 'stop'], 'three days of rest at a stop were not taken there');
+// Camp can be broken early: the day on the sign is the last of it, and none of the others come back. The second tap of a
+// double tap on "6 days" doesn't break it.
+await quiet(p); await p.evaluate(() => axle.place()); await press('Rest here', p); await p.waitForTimeout(300); await p.evaluate(async () => { const tap = t => [...document.querySelectorAll('#panel button')].find(b => b.textContent.startsWith(t)).click(); tap('6 days'); tap('Break camp'); }); assert.equal(await mode(p), 'rest', 'a double tap broke camp');
+await p.waitForFunction(() => axle.g.day === 11); await press('Break camp', p); { const now = await day(p); assert.ok(now === 11 || now === 12); assert.deepEqual(await p.evaluate(() => [axle.mode, axle.g.rest, axle.g.halt]), ['stop', null, 0]); await p.waitForTimeout(1600); assert.equal(await day(p), now, 'the rest went on after camp was broken'); }
 await p.context().close();
 
 // On a small phone, and on one turned on its side, the button each screen is for is on the screen without scrolling, and
