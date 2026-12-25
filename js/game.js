@@ -472,7 +472,7 @@ const COST = {
   food: ([{ why: [, day, miles] }], g) => `The food ran out on ${dateOf(g, day).text}, ${miles === 1 ? '1 mile' : `${miles.toLocaleString('en-US')} miles`} short.`,
   river: ([{ n, why: [, name, depth] }]) => `${name[0].toUpperCase() + name.slice(1)} was ${depth.toFixed(1)} feet deep when you drove in, and ${n} drowned.`,
   clothes: ([{ n, cause, why: [, sets, were] }]) => `${!sets ? 'There were no warm clothes in the wagon' : sets < were ? `There ${sets > 1 ? `were ${COUNT[sets]} sets` : 'was one set'} of clothes for ${COUNT[were]} people` : 'Nobody had a change of clothes'} when ${n} ${fate(cause)}.`,
-  pace: ([{ n, why: [, pace, meals] }]) => { const eat = meals && `${RATIONS[meals][0].toLowerCase().replace(' ', '-')} meals`; return `You were ${pace ? `going at a ${PACES[pace][0].toLowerCase()} pace${eat ? ` on ${eat}` : ''}` : `living on ${eat}`} when ${n} died.`; },
+  pace: ([{ n, why: [, pace, meals] }]) => { const eat = meals && `${RATIONS[meals][0].toLowerCase().replace(' ', '-')} meals`; return `You were ${pace ? `going at a ${PACES[pace][0].toLowerCase()} pace${eat ? ` on ${eat}` : ''}` : `living on ${eat}`} when ${n} died of exhaustion.`; },
   none: q => `There was no medicine in the wagon when ${list(q.map(q => q.n))} died.`,
 };
 export function cost(g) {
@@ -480,34 +480,34 @@ export function cost(g) {
   return k ? COST[k](by(k), g) : '';
 }
 // What became of everybody who arrived. Somebody with something to remember has a line about it, the rarest first, and no two of
-// them the same one. Everybody else has one of the ten.
+// them the same one. Everybody else has one of the ten. A doctor who sets out is one already, so doesn't become one.
 const FATES = ['opened a wheelwright’s, and never sold a bad axle.', 'took up farming, and complained about it for forty years.', 'became mayor, by one vote.', 'wrote a book about the crossing. Everyone in it is braver.', 'built a house with no wheels on it whatsoever.', 'kept the oxen.', 'went back for the piano.', 'ran the ferry, and charged a fair price for it.', 'never went anywhere again, happily.', 'taught school, and began every year with the bear.'];
 const LATER = {
-  stung: () => ' still doesn’t keep bees.',
   stairs: () => ', who fell down the stairs in the ruins, built a house with only one floor.',
   jumped: () => ', who had to jump from the wagon, walked beside every one after that.',
-  bear: () => ', who was knocked flat by a bear, told the story for years. The bear grew.',
-  heatstroke: () => ', who had heatstroke, went into the ice business.',
-  frostbite: () => ', who had frostbite, opened a shop that sold stoves, and kept them all lit.',
-  walked: ([n, part]) => `, who walked ${days(n)} for a ${part}, kept three more in the barn.`,
   thinair: () => ', who had altitude sickness, settled at sea level, and had it measured.',
-  twice: ([n, what]) => `, who had ${what} ${n > 2 ? `${COUNT[n] || n} times` : 'twice'}, opened a well.`,
+  frostbite: () => ', who had frostbite, opened a shop that sold stoves, and kept them all lit.',
+  heatstroke: () => ', who had heatstroke, went into the ice business.',
   nocake: () => ' still says the birthday was fine.',
-  cake: () => ', who had a birthday on the trail, never had a better cake, or a worse one.',
-  snakebite: () => ', who was bitten by a snake, kept the shortest grass in town.',
   often: n => `, who was ill ${COUNT[n] || n} times on the way, became a doctor, to save time.`,
+  walked: ([n, part]) => `, who walked ${days(n)} for a ${part}, kept three more in the barn.`,
+  bear: () => ', who was knocked flat by a bear, told the story for years. The bear grew.',
   leg: () => ', who broke a leg on the way, ran for sheriff and won.',
+  twice: ([n, what]) => `, who had ${what} ${n > 2 ? `${COUNT[n] || n} times` : 'twice'}, opened a well.`,
+  snakebite: () => ', who was bitten by a snake, kept the shortest grass in town.',
   arm: () => ', who broke an arm on the way, took up the fiddle to show it worked.',
+  stung: () => ' still doesn’t keep bees.',
+  cake: () => ', who had a birthday on the trail, never had a better cake, or a worse one.',
   argued: ([who, on]) => ` settled next door to ${who}. They still argue about ${on}.`,
-  exhaustion: () => ', who collapsed on the way, slept until noon ever after.',
   close: what => `, who nearly died of ${what}, never missed a birthday after that.`,
   close2: () => ', who wasn’t expected to live, had nineteen grandchildren.',
+  exhaustion: () => ', who collapsed on the way, slept until noon ever after.',
 };
 export function became(g) {
   const a = alive(g), said = new Set();
   return a.map((p, k) => {
     const past = { ...p.past }, n = Object.keys(AILMENTS).reduce((t, k) => t + (AILMENTS[k].a ? 0 : past[k] || 0), 0), well = ['cholera', 'typhoid', 'dysentery'].find(k => past[k] > 1);
-    if (n > 3) past.often = n; if (well) past.twice = [past[well], well]; if (past.close) past.close2 = 1; if (past.argued && !a.some(q => q.name === past.argued[0])) delete past.argued;
+    if (n > 3 && (g.job !== 'doctor' || p !== g.party[0])) past.often = n; if (well) past.twice = [past[well], well]; if (past.close) past.close2 = 1; if (past.argued && !a.some(q => q.name === past.argued[0])) delete past.argued;
     const what = Object.keys(LATER).find(k => past[k] && !said.has(k)); said.add(what); return [p.name, what ? LATER[what](past[what]) : ` ${FATES[(hash3(g.seed, g.day, 2) + k * 3) % FATES.length]}`];
   });
 }
