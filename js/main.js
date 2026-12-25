@@ -212,7 +212,7 @@ function shop() {
 }
 function ways() {
   mode = 'ways'; chrome(); const w = G.waysOn(g.at, g.been); let sel = w.length === 1 ? 0 : -1; const list = h('div.opts.ways', {}), go = h('div.opts', {});
-  const paint = () => { const { w: cw, h: ch } = sizeOf(chart), c = context(chart), cells = w.flatMap(l => l.cells); drawMap(c, cw, ch, fit(cw, ch, cells, cw < 600 ? 46 : 70, 78), g, { ways: w, sel }); };
+  const paint = () => { const { w: cw, h: ch } = sizeOf(chart), c = context(chart), cells = w.flatMap(l => l.cells), o = chart.getBoundingClientRect(), covered = ['#sign', '#b-map', '#b-menu'].map(q => $(q).getBoundingClientRect()).map(r => [r.left - o.left, r.top - o.top, r.right - o.left, r.bottom - o.top]); drawMap(c, cw, ch, fit(cw, ch, cells, cw < 600 ? 46 : 70, 78), g, { ways: w, sel, covered }); };
   // The days a way usually takes, at the pace they're going: weather, shallow rivers and things that happen make it longer
   // than the ground alone, which is what l.days is (measured over 3,400 legs of careful play). Three oxen take a third as
   // long again as four, two twice as long and one four times.

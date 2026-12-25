@@ -42,8 +42,34 @@ export function fit(w, h, cells, pad = 26, top = pad) {
 }
 const line = (c, cells, v, upTo = cells.length) => { c.beginPath(); for (let k = 0; k < upTo; k++) { const a = Math.max(0, k - 1), b = Math.min(cells.length - 1, k + 1), x = (xOf(cells[a]) + xOf(cells[k]) * 2 + xOf(cells[b])) / 4 + .5, y = (yOf(cells[a]) + yOf(cells[k]) * 2 + yOf(cells[b])) / 4 + .5; k ? c.lineTo(v.ox + x * v.s, v.oy + y * v.s) : c.moveTo(v.ox + x * v.s, v.oy + y * v.s); } };
 
-// ways: the legs on offer, numbered; sel: the one picked.
-export function drawMap(c, w, h, v, g, { ways = [], sel = -1, whole = false } = {}) {
+// Where the names go, and the number on each way. A name takes the first of its places that fits the paper and is clear of the
+// page's buttons, the mark for where they are, the boards, the numbers and the names before it, and as clear as it can be of the
+// ways, or of the way they came. Where they are and where the ways lead always have their names. When one of those has nowhere
+// clear to go, or two numbers touch, a number moves along its way to make room.
+const under = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+function letter(w, h, named, ways, g, { X, Y, ends, whole, left, covered }) {
+  const p = g.path[g.path.length - 1], here = [X(p) - 10, Y(p) - 10, X(p) + 10, Y(p) + 10], placed = g.over ? [] : [here]; // the mark is drawn over everything, and their own stop's name goes close beside it
+  const dots = (cells, skip = 0) => cells.filter((_, q) => q % 2 && q < cells.length - skip).map(i => [X(i) - 2, Y(i) - 2, X(i) + 2, Y(i) + 2]), lines = ways.flatMap(l => dots(l.cells, 2)), came = whole ? dots(g.path) : [], dotted = named.filter(q => q.big).map(({ x, y }) => [x - 5, y - 5, x + 5, y + 5]);
+  const lay = along => {
+    const pins = ways.map((l, k) => { const i = l.cells[Math.min(l.cells.length - 1, Math.round(l.cells.length * along[k]))]; return [X(i), Y(i)]; }), names = [];
+    const numbers = pins.map(([x, y]) => [x - 12, y - 12, x + 12, y + 12]), boxes = [...covered, ...placed, ...left.map(m => [X(m.c) - 6, Y(m.c) - 11, X(m.c) + 6, Y(m.c) + 2]), ...numbers];
+    let over = 0; numbers.forEach((b, k) => { for (const q of [...placed, ...numbers.slice(0, k)]) over += under(b, q); for (const q of dotted) over += under(b, q) / 100; }); // how much of what has to be read is under something else, and after that, of the dots
+    for (const { s, k, big, x, y, tw } of named) {
+      const mid = clamp(-tw / 2, 6 - x, w - 6 - tw - x), up = k === g.at && !g.over ? 3 : 0, taken = up ? boxes.filter(b => b !== here) : boxes; // over or under it, and pushed in from the side of the paper
+      const sides = [[9, 5], [-9 - tw, 5], [mid, -10 - up], [mid, 20 + up], ...(big ? [[mid, 25], [mid, -19]] : [])];
+      const box = ([dx, dy]) => [x + dx - 2, y + dy - 12, x + dx + tw + 2, y + dy + 4], most = (list, d) => list.reduce((t, q) => t + under(box(d), q), 0), least = (a, f) => a.map(d => [f(d), d]).sort((a, b) => a[0] - b[0])[0];
+      const fits = (ends.has(k) ? [1, 3, 2, 0, 4, 5].map(q => sides[q]) : sides).filter(d => { const b = box(d); return b[0] > 2 && b[2] < w - 2 && (big || (b[1] > 0 && b[3] < h)); }), off = d => { const b = box(d); return (Math.max(0, -b[1]) + Math.max(0, b[3] - h)) * tw; };
+      const clear = fits.filter(d => !most(taken, d) && !off(d)), at = clear.length ? least(clear, d => most(big && whole ? came : lines, d)) : big && (whole || ends.has(k) || k === g.at) && least(fits, d => most(taken, d) + off(d)); if (!at) continue;
+      if (!clear.length) over += at[0]; const [dx, dy] = at[1]; boxes.push(box(at[1])); names.push({ s, k, big, x: x + dx, y: y + dy });
+    }
+    return { along, pins, names, over };
+  };
+  let best = lay(ways.map((_, k) => .5 + k * .07)); ways.forEach((_, k) => { for (const f of [.35, .65, .8]) if (best.over) { const next = lay(best.along.map((o, q) => q === k ? f : o)); if (next.over < best.over) best = next; } });
+  return best;
+}
+
+// ways: the legs on offer, numbered; sel: the one picked; covered: where the page has something over the map.
+export function drawMap(c, w, h, v, g, { ways = [], sel = -1, whole = false, covered = [] } = {}) {
   tint(); known(g); const DP = c.getTransform().a || 1;
   if (!art || art.width !== Math.round(w * DP) || art.height !== Math.round(h * DP)) art = canvas(Math.round(w * DP), Math.round(h * DP));
   const a = art.getContext('2d'); a.setTransform(1, 0, 0, 1, 0, 0); a.globalCompositeOperation = 'source-over'; a.clearRect(0, 0, art.width, art.height); a.setTransform(DP, 0, 0, DP, 0, 0);
@@ -53,24 +79,22 @@ export function drawMap(c, w, h, v, g, { ways = [], sel = -1, whole = false } = 
   c.drawImage(art, 0, 0, w, h);
   c.lineCap = c.lineJoin = 'round';
   const been = g.path; if (been.length > 1) { line(c, been, v); c.strokeStyle = PAPER; c.lineWidth = 5; c.stroke(); c.strokeStyle = RED; c.lineWidth = 2.6; c.stroke(); }
-  const X = i => v.ox + (xOf(i) + .5) * v.s, Y = i => v.oy + (yOf(i) + .5) * v.s, boxes = [], lines = []; // boxes: names and numbers, never written over; lines: the ways, only if there's no room
-  const badge = (l, k) => l.cells[Math.min(l.cells.length - 1, Math.round(l.cells.length * (.5 + k * .07)))]; ways.forEach((l, k) => { const m = badge(l, k); boxes.push([X(m) - 12, Y(m) - 12, X(m) + 12, Y(m) + 12]); l.cells.forEach((i, q) => { if (q % 2 && q < l.cells.length - 2) lines.push([X(i) - 2, Y(i) - 2, X(i) + 2, Y(i) + 2]); }); });
+  const X = i => v.ox + (xOf(i) + .5) * v.s, Y = i => v.oy + (yOf(i) + .5) * v.s;
   ways.forEach((l, k) => { line(c, l.cells, v); c.setLineDash([]); c.strokeStyle = PAPER; c.lineWidth = sel === k ? 7 : 5; c.stroke(); c.setLineDash([7, 6]); c.strokeStyle = sel === k ? RED : INK; c.lineWidth = sel === k ? 3.4 : 2; c.stroke(); c.setLineDash([]); });
   if (g.leg) { line(c, g.leg.cells.slice(g.leg.k), v); c.setLineDash([5, 6]); c.strokeStyle = INK; c.lineWidth = 2; c.stroke(); c.setLineDash([]); }
-  const left = [...(g.marks || []).filter(m => m.found), ...g.graves]; for (const m of left) boxes.push([X(m.c) - 6, Y(m.c) - 11, X(m.c) + 6, Y(m.c) + 2]); // the boards, which no name goes under. Yours are red, like the way you came
+  const left = [...(g.marks || []).filter(m => m.found), ...g.graves]; // the boards. Yours are red, like the way you came
   // Stops anyone has told you of, the far shore, and where the ways lead.
   const ends = new Set(ways.map(l => l.to)); if (g.leg) ends.add(g.leg.to); const rank = { capital: 0, city: 1, town: 2, post: 3, village: 3, landmark: 4 };
-  const show = stops.map((s, k) => ({ s, k })).filter(({ s, k }) => k === trail.end || ends.has(k) || k === g.at || g.been.includes(k) || whole || isKnown(g, s.i)).sort((a, b) => (ends.has(b.k) || b.k === trail.end || b.k === g.at) - (ends.has(a.k) || a.k === trail.end || a.k === g.at) || rank[a.s.kind] - rank[b.s.kind]);
-  for (const { s, k } of show) {
-    const x = X(s.i), y = Y(s.i); if (x < -40 || y < -20 || x > w + 40 || y > h + 20) continue; const big = ends.has(k) || k === trail.end || k === g.at || (whole && k === trail.start); if (!big && v.s < 1.4 && !g.been.includes(k)) continue; const r = big ? 4.6 : s.kind === 'landmark' ? 2.6 : 3;
+  const isBig = k => ends.has(k) || k === trail.end || k === g.at || (whole && k === trail.start);
+  const show = stops.map((s, k) => ({ s, k, big: isBig(k), x: X(s.i), y: Y(s.i) })).filter(({ s, k, big, x, y }) => (big || g.been.includes(k) || (v.s >= 1.4 && (whole || isKnown(g, s.i)))) && x > -40 && y > -20 && x < w + 40 && y < h + 20).sort((a, b) => b.big - a.big || rank[a.s.kind] - rank[b.s.kind]);
+  for (const { s, k, big, x, y } of show) {
+    const r = big ? 4.6 : s.kind === 'landmark' ? 2.6 : 3;
     c.fillStyle = PAPER; c.beginPath(); c.arc(x, y, r + 1.8, 0, 7); c.fill(); c.fillStyle = k === trail.end ? RED : INK; c.beginPath(); if (s.kind === 'landmark') { c.moveTo(x, y - r - 1); c.lineTo(x + r + 1, y + r); c.lineTo(x - r - 1, y + r); } else c.arc(x, y, r, 0, 7); c.fill();
-    if (!big && v.s < 2.1) continue;
-    c.font = `${big ? 600 : 400} ${big ? 15 : 13}px "Zilla Slab", serif`; const tw = c.measureText(s.name).width, mid = clamp(-tw / 2, 6 - x, w - 6 - tw - x); // over or under it, and pushed in from the side of the paper
-    const sides = [[9, 5], [-9 - tw, 5], [mid, -10], [mid, 20], ...(big ? [[mid, 25], [mid, -19]] : [])], box = ([dx, dy]) => [x + dx - 2, y + dy - 12, x + dx + tw + 2, y + dy + 4], hits = (b, list) => list.some(q => q[0] < b[2] && q[2] > b[0] && q[1] < b[3] && q[3] > b[1]);
-    const tries = (ends.has(k) ? [sides[1], sides[3], sides[2], sides[0]] : sides).filter(d => { const b = box(d); return b[0] > 2 && b[2] < w - 2 && b[1] > 0 && b[3] < h && !hits(b, boxes); }), at = tries.find(d => !hits(box(d), lines)) || tries[0] || (big && sides.find(d => { const b = box(d); return b[0] > 2 && b[2] < w - 2; })); if (!at) continue; // the ends always have their names
-    boxes.push(box(at)); c.strokeStyle = PAPER; c.lineWidth = 3.5; c.strokeText(s.name, x + at[0], y + at[1]); c.fillStyle = k === trail.end ? RED : INK; c.fillText(s.name, x + at[0], y + at[1]);
   }
+  const font = big => `${big ? 600 : 400} ${big ? 15 : 13}px "Zilla Slab", serif`, named = show.filter(q => q.big || v.s >= 2.1); for (const q of named) { c.font = font(q.big); q.tw = c.measureText(q.s.name).width; }
+  const { names, pins } = letter(w, h, named, ways, g, { X, Y, ends, whole, left, covered });
+  for (const { s, k, big, x, y } of names) { c.font = font(big); c.strokeStyle = PAPER; c.lineWidth = 3.5; c.strokeText(s.name, x, y); c.fillStyle = k === trail.end ? RED : INK; c.fillText(s.name, x, y); }
   for (const m of left) { const x = X(m.c), y = Y(m.c); c.fillStyle = PAPER; c.fillRect(x - 6, y - 11, 12, 13); c.fillStyle = m.mine || g.graves.includes(m) ? RED : INK; c.beginPath(); c.moveTo(x - 4, y); c.lineTo(x - 4, y - 6); c.arc(x, y - 6, 4, Math.PI, 0); c.lineTo(x + 4, y); c.closePath(); c.fill(); }
-  ways.forEach((l, k) => { const m = badge(l, k), x = X(m), y = Y(m); c.fillStyle = sel === k ? RED : INK; c.beginPath(); c.arc(x, y, 11, 0, 7); c.fill(); c.fillStyle = PAPER; c.font = '600 15px "Zilla Slab", serif'; c.textAlign = 'center'; c.fillText(k + 1, x, y + 5); c.textAlign = 'left'; });
+  pins.forEach(([x, y], k) => { c.fillStyle = sel === k ? RED : INK; c.beginPath(); c.arc(x, y, 11, 0, 7); c.fill(); c.fillStyle = PAPER; c.font = '600 15px "Zilla Slab", serif'; c.textAlign = 'center'; c.fillText(k + 1, x, y + 5); c.textAlign = 'left'; });
   if (!g.over) { const p = g.path[g.path.length - 1], x = X(p), y = Y(p); c.fillStyle = PAPER; c.beginPath(); c.arc(x, y, 9.5, 0, 7); c.fill(); c.fillStyle = RED; c.beginPath(); c.arc(x, y, 7, 0, 7); c.fill(); c.fillStyle = PAPER; c.beginPath(); c.arc(x, y, 2.6, 0, 7); c.fill(); }
 }

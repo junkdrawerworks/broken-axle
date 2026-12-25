@@ -378,6 +378,25 @@ p = await another(); await onTheTrail(p); await p.evaluate(() => { axle.g.pend =
   assert.match(await p.evaluate(() => { [...document.querySelectorAll('#panel button')].find(b => b.textContent === 'Go on').click(); axle.pause(); return document.querySelector('#panel .last').textContent; }), /^In camp, day 1 of 2\. A lame ox\. After two days of grass it walked fine/);
   await again(); assert.match(await last(), /^In camp, day 1 of 2\. /); await day(); assert.match(await last(), /^In camp, day 2 of 2\. /); await again(); assert.match(await last(), /^In camp, day 2 of 2\. /); await day(); assert.doesNotMatch(await onScreen(p), /In camp/); assert.equal(await p.evaluate(() => axle.g.day), 2); }
 await p.context().close();
+// The ways map can be read. On these trails a number used to lie over a town's name, or one name over another. What is written
+// on the map is noted as it is drawn, with the way they came.
+p = await another({}, {}, () => { const C = CanvasRenderingContext2D.prototype, { fillText, lineTo, beginPath, stroke, arc } = C; let line = []; window.drawn = [];
+  C.beginPath = function () { line = []; return beginPath.call(this); }; C.lineTo = function (x, y) { line.push([x, y]); return lineTo.call(this, x, y); }; C.stroke = function (...a) { if (this.strokeStyle === '#b8402a' && line.length > 60) window.route = line; return stroke.apply(this, a); };
+  C.arc = function (x, y, r, ...a) { if (r === 9.5) window.drawn.push(['the wagon', [x - 9.5, y - 9.5, x + 9.5, y + 9.5]]); return arc.call(this, x, y, r, ...a); };
+  C.fillText = function (t, x, y) { const n = this.textAlign === 'center'; window.drawn.push([n ? `number ${t}` : t, n ? [x - 11, y - 16, x + 11, y + 6] : [x - 2, y - 12, x + this.measureText(t).width + 2, y + 4]]); return fillText.call(this, t, x, y); }; });
+{ await p.evaluate(() => document.fonts.ready); const muddled = []; let maps = 0;
+  for (const seed of [193224, 12022, 19577, 21088, 46502]) { await begin(p, seed, 'banker'); await outfit(p);
+    muddled.push(...await p.evaluate(seed => { const { g, G, T } = axle, out = [], hit = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1], chart = document.querySelector('#chart'); window.maps = 0;
+      for (let n = 0; g.at !== T.trail.end; n++) { axle.place(); drawn.length = 0; [...document.querySelectorAll('#panel button')].find(b => /Choose/.test(b.textContent)).click(); maps++; const w = G.waysOn(g.at, g.been), o = chart.getBoundingClientRect(), at = `trail ${seed}, ${T.stops[g.at].name}`;
+        for (const k of [g.at, ...w.map(l => l.to)]) if (!drawn.some(q => q[0] === T.stops[k].name)) out.push(`${at}: no name for ${T.stops[k].name}`); if (drawn.filter(q => /^number/.test(q[0])).length !== w.length) out.push(`${at}: a number is missing`);
+        const over = ['#sign', '#b-map', '#b-menu'].map(q => { const r = document.querySelector(q).getBoundingClientRect(); return [q, [r.left - o.left, r.top - o.top, r.right - o.left, r.bottom - o.top]]; }); drawn.concat(over).forEach(([a, box], i, all) => { for (const [b, other] of all.slice(i + 1)) if (hit(box, other) && !/^#.*#/.test(a + b) && !(b === 'the wagon' && a === T.stops[g.at].name)) out.push(`${at}: ${a} and ${b}`); });
+        const l = w[n % w.length]; g.path.push(...l.cells.slice(1)); g.been.push(g.at); g.at = l.to; }
+      return out; }, seed)); maps += await p.evaluate(() => window.maps);
+    // At the end, the two end names keep clear of the way they came.
+    await p.evaluate(() => { const { g, G } = axle; G.end(g, true); axle.ending(); drawn.length = 0; [...document.querySelectorAll('#panel button')].find(b => /See the map/.test(b.textContent)).click(); }); await p.waitForTimeout(100);
+    muddled.push(...await p.evaluate(seed => { const { T } = axle, ends = [T.trail.start, T.trail.end].map(k => T.stops[k].name), last = ends.map(n => drawn.findLast(q => q[0] === n)); return last.flatMap((q, k) => !q ? `trail ${seed}: no ${ends[k]} at the end` : route.some(([x, y]) => x > q[1][0] && x < q[1][2] && y > q[1][1] && y < q[1][3]) ? `trail ${seed}: the way they came runs through ${ends[k]}` : []); }, seed)); await press('Close', p); }
+  assert.ok(maps > 50); assert.deepEqual(muddled, []); }
+await p.context().close();
 // Two people who die on the day everyone else arrives.
 p = await another(); await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);
 await nearlyThere(p); await p.evaluate(() => { const { g, G } = axle; g.log.length = 0; for (let k = 1; k <= 120; k++) G.say(g, `Entry ${k}.`); }); // a long journal
