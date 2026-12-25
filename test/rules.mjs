@@ -334,6 +334,13 @@ const warned = (id, o, what, n, name) => !COST[what] || (n < 0) === ['days', 'il
 { const g = G.packUsual(G.newGame({ ...T.findTrail(5, 'continent'), names, job: 'banker' })), at = g.at; G.setOut(g, G.waysOn(at, [])[0].to); G.push(g, 'river', { k: 3 }); G.sicken(g, g.party[1], 'fever'); G.push(g, 'sick', { who: 'Burl', ail: 'fever' }); g.leg.to = at; G.mend(g);
   assert.deepEqual([g.leg, g.at, g.halt, g.pend.map(p => p.id)], [null, at, 0, ['sick']]); assert.ok(play(g, 'careless').over, 'a crossing put back at a stop never ended'); }
 
+// A reload changes nothing. Whatever is waiting, a crossing opens from its save just as it was, and one that goes on from there ends as
+// it would have.
+{ const kept = g => JSON.parse(JSON.stringify(g)), met = new Set(), f = T.findTrail(77, 'inland'), end = g => JSON.stringify([g.day, g.over, g.log, g.path, g.reached]); let halves = 0;
+  for (let n = 0; n < 15; n++) { let half = null; const g = play(G.newGame({ ...f, names, job: jobs[n % 5], month: 3 + n % 5, luck: n }), 'careless', g => { for (const e of g.pend) met.add(e.id); const s = kept(g); assert.deepEqual(kept(G.mend(kept(g))), s, `luck ${n}, day ${g.day}: a reload changed the crossing`); if (!half && g.day > 20 && g.pend.length) half = s; });
+    if (half) { halves++; assert.ok(end(play(G.mend(half), 'careless')) === end(g), `luck ${n}: it ended another way after a reload`); } }
+  assert.ok(halves > 10 && met.size > 25, `${halves} went on from a save, and ${met.size} kinds of thing were waiting in one`); }
+
 // Today's trail deals everybody the same luck, and so does a trail that was sent: the same choices come out the same. A number that
 // is typed is dealt new luck each time.
 { const f = T.findTrail(5, 'continent'), day = more => { const g = play(G.newGame({ ...f, names, job: 'doctor', month: 4, ...more })); return JSON.stringify([g.log, g.over]); }, typed = () => G.newGame({ ...f, names, job: 'doctor' });
