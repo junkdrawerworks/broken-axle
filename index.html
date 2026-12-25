@@ -17,6 +17,7 @@
   <link rel="preload" href="fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/zilla-slab.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/app.css">
+  <noscript><style>#stuck { display: none; } #panel > noscript { display: block; }</style></noscript>
 </head>
 <body>
   <main id="app">
@@ -28,11 +29,14 @@
       <div id="corner"><button id="b-map" hidden>Map</button><button id="b-menu" hidden aria-label="Menu">Menu</button></div>
       <div id="hud" hidden></div>
     </div>
-    <section id="panel"></section>
+    <!-- What the panel says until the game starts and puts its first screen here. If a script didn't come, or won't run, it stays. -->
+    <section id="panel">
+      <noscript><p>Broken Axle needs JavaScript to grow the country and drive the wagon.</p></noscript>
+      <p id="stuck">If this stays here, the game didn’t load. Reload the page to try again.</p>
+    </section>
   </main>
   <div id="live" aria-live="polite"></div>
   <div id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheet-name"></div>
-  <noscript>Broken Axle needs JavaScript to grow the country and drive the wagon.</noscript>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

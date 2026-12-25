@@ -245,6 +245,19 @@ const onScreen = p => p.textContent('#panel'), keptBy = (p, k) => p.evaluate(k =
 const goOn = async p => { await press(/Go on from|See how it ended/, p); await p.waitForFunction(() => axle.g); };
 const SAVES = JSON.parse(await readFile(join(root, 'test/old-saves.json'), 'utf8'));
 
+// A page that can't start says so on its first screen. With JavaScript off, that it needs it, and nothing about loading.
+const height = 844, byHand = async (opts = {}) => { clean(); return (await watched({ viewport: { width: 390, height }, isMobile: true, hasTouch: true, serviceWorkers: 'block', ...opts })).newPage(); }, STUCK = 'If this stays here, the game didn’t load. Reload the page to try again.';
+const says = async (p, text) => { const b = await p.locator('#panel p:visible').boundingBox(); assert.equal(await p.locator('#panel p:visible').textContent(), text); assert.ok(b.y > 0 && b.y + b.height < height, `“${text}” is off the screen, at ${b.y}`); };
+{ const off = await byHand({ javaScriptEnabled: false }); await off.goto(base); await says(off, 'Broken Axle needs JavaScript to grow the country and drive the wagon.'); await off.context().close();
+  // With one of its scripts missing, that it didn't load, but not until it has had the time to.
+  const stuck = await byHand(); await stuck.route('**/js/world.js', r => r.abort()); await stuck.goto(base); await stuck.waitForSelector('#stuck'); await says(stuck, STUCK); assert.equal(await stuck.evaluate(() => window.axle), undefined);
+  assert.deepEqual(problems.splice(0).sort(), ['Failed to load resource: net::ERR_FAILED', `failed, net::ERR_FAILED: ${base}js/world.js`], 'the missing script'); await stuck.context().close();
+  // When the scripts are only slow, it goes as the game starts. When they aren't, it is never there: each frame of the first
+  // two seconds is looked at, until the title page has taken its place.
+  const slow = await byHand(); net = 'scripts stalled'; await slow.goto(base, { waitUntil: 'commit' }); await slow.waitForSelector('#stuck'); await unstall(); await slow.waitForFunction(() => window.axle); assert.match(await slow.textContent('#panel'), /^Five people.*Set out across/); assert.equal(await slow.locator('#stuck').count(), 0); await slow.context().close();
+  const quick = await byHand(); await quick.addInitScript(() => { window.seen = []; const look = () => { const e = document.querySelector('#stuck'); if (e) seen.push(getComputedStyle(e).visibility === 'visible' && performance.now() < 2000); if (!window.axle) requestAnimationFrame(look); }; look(); });
+  await quick.goto(base); await quick.waitForFunction(() => window.axle); assert.equal(await quick.locator('#stuck').count(), 0); assert.equal(await quick.evaluate(() => seen.includes(true)), false, 'a page that starts flashes the line for one that doesn’t'); await quick.context().close(); }
+
 // What a browser has kept can be damaged. The page still opens, and leaves it as it was until there's something to save.
 let p = await another({ save: '{}', record: '{}', graves: '[]' });
 assert.equal(await p.locator('#panel button', { hasText: 'Set out across' }).count(), 1, 'a damaged save left the page blank');
