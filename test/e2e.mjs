@@ -579,6 +579,14 @@ assert.deepEqual([await day(p), await p.evaluate(() => axle.g.halt), await p.eva
 await quiet(p); await p.evaluate(() => axle.place()); await press('Rest here', p); await p.waitForTimeout(300); await p.evaluate(async () => { const tap = t => [...document.querySelectorAll('#panel button')].find(b => b.textContent.startsWith(t)).click(); tap('6 days'); tap('Break camp'); }); assert.equal(await mode(p), 'rest', 'a double tap broke camp');
 await p.waitForFunction(() => axle.g.day === 11); await press('Break camp', p); { const now = await day(p); assert.ok(now === 11 || now === 12); assert.deepEqual(await p.evaluate(() => [axle.mode, axle.g.rest, axle.g.halt]), ['stop', null, 0]); await p.waitForTimeout(1600); assert.equal(await day(p), now, 'the rest went on after camp was broken'); }
 await p.context().close();
+// Somebody very badly ill can rest until it's over, on the same In camp screen. It can be left there and come back to, and
+// broken early, which says what that will probably do. The wagon is on its way again the next day.
+p = await another(); await onTheTrail(p); await p.evaluate(() => { Object.assign(axle.g, { medicine: 0, lastEv: 99, sky: { t: 14, kind: 'clear' } }); }); await quiet(p);
+await p.evaluate(() => { const { g, G } = axle; Object.assign(g.party[2], { ail: 'typhoid', left: 11, bad: 2, hp: 80 }); g.pend = [{ id: 'sick', d: { who: 'Clem', ail: 'typhoid' } }]; axle.place(); }); await p.waitForTimeout(300);
+assert.deepEqual(await p.locator('#panel .opts button').evaluateAll(b => b.map(b => [...b.children].map(e => e.textContent).join(': '))), ['Rest until it’s over: 11 days. Clem will probably live', 'Keep going: No time lost. Hardest on Clem']); assert.match(await p.textContent('#panel .stores'), /^Food for \d+ days/); await fits('the very ill', p);
+await press('Rest until', p); assert.equal(await mode(p), 'rest'); await p.waitForFunction(() => axle.g.day === 2); await p.reload(); await goOn(p); assert.match(await onScreen(p), /In camp ?9 more days\..*Break camp ?Clem will probably die/); await p.waitForFunction(() => axle.g.day === 3); await p.waitForTimeout(100); await p.keyboard.press('1');
+{ const now = await day(p); assert.deepEqual(await p.evaluate(() => [axle.mode, axle.g.rest, axle.g.halt, axle.g.odo]), ['trail', null, 0, 0]); await roll(p); await p.waitForFunction(d => axle.g.day > d, now); assert.ok(await p.evaluate(() => axle.g.odo > 0), 'the wagon was still in camp'); }
+await p.context().close();
 
 // On a small phone, and on one turned on its side, the button each screen is for is on the screen without scrolling, and
 // Stop stays in one place whatever the news says.

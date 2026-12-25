@@ -117,6 +117,7 @@ function aDay(g, rest) {
 
 const SKY_GO = { clear: 1, cloud: 1, rain: .84, storm: .55, snow: .7, blizzard: .12, fog: .72, dust: .5 };
 const HUNGER = 7; // the strength a day without food takes
+const CAMPED = .72; // how much of what an illness takes on the road it takes in camp
 export function pull(g) { return clamp(g.oxen / 4, 0, 1) * (.55 + .45 * g.ox / 100); }
 // A board is passed where the wagon goes through a cell within two of it. The boards that are still to be found on a way:
 const passes = (m, c) => Math.abs(xOf(m.c) - xOf(c)) < 2 && Math.abs(yOf(m.c) - yOf(c)) < 2;
@@ -178,7 +179,7 @@ export function prospect(g) {
 function bodies(g, still) {
   const c = here(g), t = g.sky.t, { d, chill } = strain(g, { still, starved: g.starved });
   for (const p of alive(g)) {
-    const q = d + (rnd(g) - .5) * 1.4, ill = p.ail ? AILMENTS[p.ail].hurt * p.bad * (g.job === 'doctor' ? .5 : 1) * (still ? .72 : 1) * (p.dosed ? .6 : 1) : 0;
+    const q = d + (rnd(g) - .5) * 1.4, ill = p.ail ? AILMENTS[p.ail].hurt * p.bad * (g.job === 'doctor' ? .5 : 1) * (still ? CAMPED : 1) * (p.dosed ? .6 : 1) : 0;
     p.hp = clamp(p.hp + q - ill, 0, 100);
     // An illness kills up to its last day, and hunger is the cause once it has been taking more than the illness for a while.
     if (p.hp <= 0) die(g, p, g.starved >= 2 && ill < HUNGER ? 'hunger' : '');
@@ -206,6 +207,12 @@ export function outlook(g, p, { medicine = 'medicine', before = 2 } = {}) {
   const n = p.name, bad = howBad(g, p), it = `a ${BADLY[bad]} ${AILMENTS[p.ail].a || 'case'}`;
   if (p.dosed) return [`${n} should get over it now.`, `It’s ${bad < before ? `${it} now` : `still ${it}`}, but ${n} should live.`, `It’s still ${it}. Without a few days’ rest as well, ${n} will probably die.`][bad];
   return `It’s ${it}, ${[`and ${n} should get over it.`, `but ${n} should live.`, `with ${p.left === 1 ? '1 day' : `${p.left} days`} still to run. Without ${medicine}, or rest until it’s over, ${n} will probably die.`][bad]}`;
+}
+// Whether they will probably live if they rest until it's over: what the illness takes in camp and what the rest gives back, on
+// these meals and in weather like today's, and how many days of it there is food for.
+export function restingUp(g, p) {
+  const takes = AILMENTS[p.ail].hurt * p.bad * (g.job === 'doctor' ? .5 : 1) * (p.dosed ? .6 : 1) * CAMPED, fed = Math.min(p.left, Math.floor(g.food / dailyFood(g)));
+  return { fed, lives: p.hp + (strain(g, { still: true, starved: false }).d - takes) * p.left - HUNGER * (p.left - fed) > 0 };
 }
 // How somebody died, to put after their name: died of cholera, or drowned in the river that was the cause.
 export const fate = cause => /^drowning/.test(cause) ? cause.replace('drowning', 'drowned') : `died of ${cause}`;
@@ -239,7 +246,8 @@ export function answers(g) { const p = g.pend[0]; if (!p) return null; const e =
 // goes under it is in the journal with it (see tell).
 export function answer(g, k) {
   const p = g.pend[0], c = ctx(g), a = answers(g), o = a.opts[k], was = snap(g); g.pend.shift();
-  let res = o.go ? o.go(c, p.d) : ''; if (g.halt > was.halt) g.camped = g.halt; if (typeof res === 'object' && res) return res; // { play: 'raft' }: a game first
+  let res = o.go ? o.go(c, p.d) : ''; if (g.halt > was.halt) g.camped = g.halt;
+  if (typeof res === 'object' && res) { if (res.said) say(g, res.said, a.title); return res; } // { play: 'raft' }, a game first, or { play: 'camp' }, a rest to be seen out
   if (res || !g.pend.some(q => q.id === p.id)) tell(g, was, a.title, res); // unless the same thing is about to be asked again
   if (!alive(g).length) end(g, false);
   return res || '';

@@ -2,6 +2,7 @@
 import * as G from '../js/game.js';
 // Nothing anybody reads should have a hole in it.
 const whole = (...t) => { for (const s of t) if (/undefined|NaN|null|\[object|  /.test(String(s).trim())) throw new Error('a hole in the text: ' + s); };
+const low = g => g.food < 260 && g.bullets > 10 && g.day - g.lastHunt > 4, hunt = g => { G.gain(g, 'food', G.between(g, 80, G.CARRY)); g.bullets -= 9; g.lastHunt = g.day; G.tick(g, { rest: true }); };
 export function play(g, style = 'sensible') {
   const careful = style === 'sensible', want = { banker: [8, 1100, 10, 100, 2, 2, 1, 4], wheelwright: [6, 900, 8, 100, 1, 1, 1, 3], doctor: [6, 900, 8, 100, 1, 1, 1, 2], surveyor: [6, 850, 6, 80, 1, 1, 0, 2], farmer: [4, 600, 5, 60, 0, 1, 0, 1] }[g.job];
   const keys = ['oxen', 'food', 'clothes', 'bullets', 'wheels', 'axles', 'tongues', 'medicine'];
@@ -12,11 +13,14 @@ export function play(g, style = 'sensible') {
       const a = G.answers(g); let k = 0; whole(a.title, a.text, ...a.opts.map(o => `${o.label} ${o.hint || ''}`));
       if (a.id === 'river') { const i = s => a.opts.findIndex(o => o.label.startsWith(s) && !o.off), depth = G.riverNow(g, G.riverHere(g, g.pend[0].d.k)).depth; k = i('Walk') >= 0 ? i('Walk') : depth < 2.7 || !careful ? i('Ford') : i('Take') >= 0 ? i('Take') : i('Look') >= 0 ? i('Look') : i('Caulk') >= 0 ? i('Caulk') : i('Ford'); }
       else if (!careful) k = Math.floor(G.rnd(g) * a.opts.length);
-      else if (a.id === 'sick') k = 0;
+      // Medicine, or the rest that is offered. The long one only if it will save them, and with four weeks' food left after it.
+      else if (a.id === 'sick') k = a.opts[0].label !== 'Rest until it’s over' || (/ live$/.test(a.opts[0].hint) && g.food / G.dailyFood(g) >= g.party.find(p => p.name === g.pend[0].d.who).left + 28) ? 0 : a.opts.length - 1;
       const d = g.pend[0].d, r = G.answer(g, Math.max(0, k)); if (typeof r === 'string') whole(r);
-      if (r && r.play) { G.crossed(g, d.k); if (G.chance(g, .35)) G.wreck(g, .3, 'the river'); }
+      if (r && r.play === 'raft') { G.crossed(g, d.k); if (G.chance(g, .35)) G.wreck(g, .3, 'the river'); }
       continue;
     }
+    // A long rest is seen out. When the food is low the careful break camp to hunt, and then go back to it.
+    if (g.rest) { if (careful && low(g)) { const { left } = g.rest; G.breakCamp(g); if (!g.pend.length) { hunt(g); if (!g.over && left > 1) G.makeCamp(g, left - 1); } } else G.tick(g); continue; }
     if (!g.leg) {
       if (g.at === G.trail.end) break; if (g.been.length) stock(true);
       if (careful && G.feel(g) < 55) { G.camp(g, 4); if (g.pend.length || g.over) continue; }
@@ -24,7 +28,7 @@ export function play(g, style = 'sensible') {
     }
     if (careful) g.pace = 0; else g.pace = 1;
     const left = G.milesLeft(G.here(g)) / 17 * 15; g.rations = g.food < left * .5 ? 1 : 0;
-    if (g.food < 260 && g.bullets > 10 && g.day - g.lastHunt > 4) { G.gain(g, 'food', G.between(g, 80, G.CARRY)); g.bullets -= 9; g.lastHunt = g.day; G.tick(g, { rest: true }); continue; }
+    if (low(g)) { hunt(g); continue; }
     if (careful && G.feel(g) < 32) { G.camp(g, 3); continue; }
     G.tick(g);
   }

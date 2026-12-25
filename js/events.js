@@ -1,7 +1,7 @@
 // What happens on the way. Each event: w(c) how likely it is here (0 for not here), start(c) what it settles before it is
 // shown (names, amounts), text, and opts, each with go() doing the thing and saying what came of it.
 import { B, D, GOODS, makeName, realmDisplay } from './world.js';
-import { rnd, chance, between, one, alive, lose, gain, hurt, sicken, push, say, wreck, list, riverNow, riverHere, howDeep, crossed, AILMENTS, howBad, outlook, PARTS, pass, stay, dose, fate, COUNT, legOf, days } from './game.js';
+import { rnd, chance, between, one, alive, lose, gain, hurt, sicken, push, say, wreck, list, riverNow, riverHere, howDeep, crossed, AILMENTS, howBad, outlook, PARTS, pass, stay, makeCamp, restingUp, dose, fate, COUNT, legOf, days } from './game.js';
 import { stops, trail } from './trail.js';
 
 const local = c => makeName(c.tongue, () => rnd(c.g), { bare: true });
@@ -105,9 +105,12 @@ export const EVENTS = {
   // ---------------------------------------------------------------- sickness, hunger, death
   sick: { title: (c, d) => d.who + (!ill(c, d) ? ' is better' : AILMENTS[d.ail].a ? ' is hurt' : ' is ill'),
     text: (c, d) => { const p = ill(c, d); return !p ? `${d.who} was ill, and is well again.` : `${d.who} ${AILMENTS[p.ail].has}. ${outlook(c.g, p)}`; }, opts: (c, d) => {
-      const g = c.g, p = g.party.find(p => p.name === d.who), left = g.rest ? g.rest.left : 0; // in camp already, nobody keeps going, and three days are only offered when they are longer
-      return [g.medicine > 0 && p.ail && !p.dosed && { label: 'Give medicine', sound: 'better', hint: `${howBad(g, p) ? 'The best cure' : 'It may not be needed'}. ${g.medicine} ${g.medicine > 1 ? 'boxes' : 'box'} left`, go: () => { dose(g, p); return `${p.name} took the medicine, and pulled a face${howBad(g, p) < 2 ? ', which seemed like a good sign' : ''}.`; } },
-        left < 3 && { label: 'Rest three days', hint: `${d.who} weakens more slowly`, go: () => { const n = stay(g, 3); return n ? `You rested ${days(n)}.` : 'You made camp for three days.'; } },
+      // Somebody very badly ill needs more than three days, so there the rest is until it's over, however long that is. In
+      // camp already, it is only offered when it is longer, and nobody is going anywhere.
+      const g = c.g, p = g.party.find(p => p.name === d.who), left = g.rest ? g.rest.left : 0, long = p.ail && howBad(g, p) > 1 && restingUp(g, p), n = d => cap(days(d));
+      return [g.medicine > 0 && p.ail && !p.dosed && { label: 'Give medicine', sound: 'better', hint: `${howBad(g, p) ? 'The best cure' : 'It may not be needed'}. ${g.medicine} ${g.medicine > 1 ? 'boxes' : 'box'} left`, go: () => { dose(g, p); return `${p.name} took the medicine, and pulled a face${howBad(g, p) < 2 ? ', which seemed like a good sign' : ''}.`; } }, 
+        long ? left < p.left && { label: 'Rest until it’s over', hint: `${n(p.left)}${long.fed < p.left ? `, and ${long.fed ? `food for ${COUNT[long.fed] || long.fed}` : 'no food'}` : ''}. ${d.who} will probably ${long.lives ? 'live' : 'die even so'}`, go: () => { makeCamp(g, p.left); return { play: 'camp', said: 'You made camp, to rest until it’s over.' }; } }
+          : left < 3 && { label: 'Rest three days', hint: `${d.who} weakens more slowly`, go: () => { const n = stay(g, 3); return n ? `You rested ${days(n)}.` : 'You made camp for three days.'; } },
         left ? { label: 'Stay in camp', hint: `${left === 1 ? 'One more day' : `${cap(COUNT[left] || String(left))} more days`} of rest`, go: () => '' } : { label: 'Keep going', hint: `No time lost. Hardest on ${d.who}`, go: () => '' }];
     } },
   hungry: { title: 'Out of food', text: () => 'The flour barrel is empty, and so is the other barrel, which you were calling the good barrel. Healthy people last about two weeks like this. Hunt, or get to a town.', opts: () => [go] },

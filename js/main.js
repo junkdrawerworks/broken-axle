@@ -279,15 +279,15 @@ function event() {
   if (p.id === 'death') return deathScreen(p.d);
   const a = G.answers(g); if (PARTS_GO.includes(p.id)) { if (!p.d.tries) sfx.crack(); } else if (p.id === 'sick') sfx.sick(); // it only cracks once, however long it takes to mend
   const m = p.id === 'grave' && g.marks[p.d.m];
-  show(h('h2', {}, a.title), h('p', {}, a.text), m && board(m.n, m.e), h('div.opts', {}, a.opts.map((o, k) => btn(o.label, () => choose(k, o.sound), { hint: o.hint, off: o.off, go: a.opts.length === 1 }))), p.id === 'river' && stores());
+  show(h('h2', {}, a.title), h('p', {}, a.text), m && board(m.n, m.e), h('div.opts', {}, a.opts.map((o, k) => btn(o.label, () => choose(k, o.sound), { hint: o.hint, off: o.off, go: a.opts.length === 1 }))), ['river', 'sick'].includes(p.id) && stores());
 }
 const board = (n, e) => h('div.board', {}, h('b', {}, n), h('span', {}, e || 'No words'));
 async function choose(k, sound) {
   if (twice()) return;
   const head = panel.querySelector('h2').textContent, wrecks = g.stats.wrecks, ev = g.pend[0], t = G.answer(g, k); if (t && t.play === 'raft') return float(t, head); save();
-  if (t) { const s = g.stats.wrecks > wrecks && ev.id === 'river' ? 'splash' : sound; if (s) sfx[s](); after = ev; return note(head, t, next, lastLine()); } next();
+  if (typeof t === 'string' && t) { const s = g.stats.wrecks > wrecks && ev.id === 'river' ? 'splash' : sound; if (s) sfx[s](); after = ev; return note(head, t, next, lastLine()); } next();
 }
-// A rest that was broken into goes on when there's nothing more to answer.
+// A rest that was broken into, or has just been chosen, goes on when there's nothing more to answer.
 const next = () => { after = null; save(); if (g.pend.length || g.over || g.rest || !g.leg) return place(); trailScreen(); play(); };
 const lastLine = () => g.log[g.log.length - 1][3]; // what the last thing in the journal changed, for under it
 // `alone` is for one that comes up by itself while keys and taps are still meant for the hunt or the river: the focus is on the
@@ -334,10 +334,10 @@ function restScreen() {
 // The days in camp are told together at the end of them, or when something breaks in, and before whatever the next screen has to tell.
 let camped = { days: 0, news: '' }; function campOver(then) { const { days, news } = camped; camped = { days: 0, news: '' }; then(); if (days) tell(`${plural(days, 'day')} in camp. ${news}${words}`); }
 // A rest under way: the days left of it are in the crossing (see makeCamp in game.js), so the page can close on it. Breaking
-// camp ends it with the day on the sign.
+// camp ends it with the day on the sign, and says who that will probably kill.
 function inCamp() {
-  mode = 'rest'; chrome(); const line = h('p', {}, ''), p = h('div', {}), up = btn('Break camp', () => { if (twice()) return; clearTimeout(timer); G.breakCamp(g); save(); campOver(place); });
-  const fill = () => { line.textContent = g.rest ? `${plural(g.rest.left, 'more day')}.` : 'Time to go.'; p.replaceChildren(partyRow(), stores()); sign(); }; show(h('h2', {}, 'In camp'), line, p, acts(h('div.opts', {}, up))); fill();
+  mode = 'rest'; chrome(); const line = h('p', {}, ''), p = h('div', {}), risk = h('small', {}), up = btn('Break camp', () => { if (twice()) return; clearTimeout(timer); G.breakCamp(g); save(); campOver(place); }); up.append(risk);
+  const fill = () => { const dying = G.alive(g).filter(q => q.ail && G.howBad(g, q) > 1).map(q => q.name); line.textContent = g.rest ? `${plural(g.rest.left, 'more day')}.` : 'Time to go.'; risk.textContent = dying.length ? `${G.list(dying)} will probably die` : ''; p.replaceChildren(partyRow(), stores()); sign(); }; show(h('h2', {}, 'In camp'), line, p, acts(h('div.opts', {}, up))); fill();
   const step = () => {
     if (mode !== 'rest') return; if (g.pend.length || g.over) return campOver(comeUp); // the days left are still there afterwards (see next)
     if (!g.rest) return campOver(place); const had = g.log[g.log.length - 1]; G.tick(g); camped.days++; if (!g.pend.some(p => G.ASK.includes(p.id)) && since(had)) camped.news += `${since(had)} `; save(); fill(); timer = setTimeout(step, 720);
