@@ -38,6 +38,11 @@ export function rnd(g) { g.rs = (g.rs + 0x6D2B79F5) | 0; let t = g.rs; t = Math.
 export const chance = (g, p) => rnd(g) < p;
 export const between = (g, a, b) => a + Math.floor(rnd(g) * (b - a + 1));
 export const one = (g, a) => a[Math.floor(rnd(g) * a.length)];
+// What comes up again and again has several ways to be told. They are taken in turn, beginning with a different one on each
+// trail, so nothing is told the same way twice running. Which one it is asks nothing of chance: a trail number still plays the
+// same for everybody.
+const nth = (g, what) => { const told = g.told || (g.told = {}); told[what] = (told[what] || 0) + 1; return hash3(g.seed, [...what].reduce((n, c) => n * 31 + c.charCodeAt(0) | 0, 7), 17) % 60 + told[what]; };
+export const fresh = (g, what, ways) => ways[nth(g, what) % ways.length];
 
 // Boards other people left beside the trail. Yours, and any that came with a link, join them (see newGame's marks).
 const LEFT = [['Josiah Tunk', 'He said it was only a stream.'], ['Philippa Rudge', 'She told everyone it was edible.'], ['Old Marsh', 'The ox is fine.'], ['Wilhelmina Catt', 'Never did find the other boot.'], ['Amos Threlkeld', 'Took the cutoff.'], ['Name unknown', 'He had a good hat. We kept it.'], ['Dorothea Vine', 'She was right about the bridge.'], ['Barnaby Stope', '“One more mile.”'], ['Peg Larkin', 'Mended four axles. Not the fifth.'], ['Tobias Quill', 'Dysentery, as he always said it would be.'], ['Hester Boom', 'Could not be told about bears.'], ['Ephraim Gudge', 'He packed the piano himself.']];
@@ -132,12 +137,12 @@ function roll(g) {
     let k = L.k; while (k < leg.cells.length - 1 && leg.at[k + 1] <= L.gone + .001) k++;
     const next = Math.min(stopAt, k < leg.cells.length - 1 ? leg.at[k + 1] : L.miles), sp = speedAt(leg.cells[Math.min(k + 1, leg.cells.length - 1)], leg.cells[k]);
     const run = Math.min(next - L.gone, time * sp); L.gone += run; went += run; time -= run / sp;
-    while (L.k < leg.cells.length - 1 && leg.at[L.k + 1] <= L.gone + .001) { L.k++; g.path.push(leg.cells[L.k]); const c = leg.cells[L.k], m = g.marks.findIndex(m => !m.found && passes(m, c)); if (m >= 0) { g.marks[m].found = true; push(g, 'grave', { m }); time = 0; } }
+    while (L.k < leg.cells.length - 1 && leg.at[L.k + 1] <= L.gone + .001) { L.k++; g.path.push(leg.cells[L.k]); const c = leg.cells[L.k], m = g.marks.findIndex(m => !m.found && passes(m, c)); if (m >= 0) { g.marks[m].found = true; push(g, 'grave', { m, way: nth(g, 'grave') }); time = 0; } }
     if (run < 1e-6) break;
   }
   g.odo += went;
   const b = leg.borders.find(b => !L.paid.includes(b.k) && b.at <= L.gone);
-  if (b) { L.paid.push(b.k); push(g, 'border', { realm: b.realm }); }
+  if (b) { L.paid.push(b.k); push(g, 'border', { realm: b.realm, way: nth(g, 'border') }); }
   if (river && L.gone >= river.at - .01) {
     const r = riverNow(g, river);
     if (r.depth < 2.1 && !r.ice) { L.over.push(river.k); g.stats.rivers++; say(g, `Splashed across ${river.name}, ${r.depth.toFixed(1)} feet deep.`); }
@@ -258,7 +263,7 @@ function happen(g, still) {
   const c = ctx(g), w = [];
   for (const id in EVENTS) { const e = EVENTS[id]; if (!e.w) continue; let k = e.w(c); if (k > 0) { if ((g.recent || []).includes(id)) k *= .12; w.push([id, k]); } }
   const id = pickW(g, w); g.lastEv = g.day; g.recent = [id, ...(g.recent || [])].slice(0, 9);
-  push(g, id, EVENTS[id].start ? EVENTS[id].start(c) || {} : {});
+  push(g, id, { ...(EVENTS[id].start ? EVENTS[id].start(c) : {}), way: nth(g, id) }); // way: which of its tellings, if it has more than one
 }
 // What an event can see: the game, and the ground it is on.
 export function ctx(g) {

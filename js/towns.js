@@ -1,7 +1,7 @@
 // What a stop looks like, what people there say, and what there is to find. The advice is true: it is read off the road ahead.
 import { D, B, GOODS, realmDisplay, hash3, fmtInt, world } from './world.js';
 import { stops, trail, waysOn } from './trail.js';
-import { one, chance, gain, alive, riverNow, howDeep, usual, dateOf, sicken, push, snap, tell } from './game.js';
+import { one, chance, fresh, gain, alive, riverNow, howDeep, usual, dateOf, sicken, push, snap, tell } from './game.js';
 import { POSTS } from './trail.js';
 
 export const FT = 3.2808;
@@ -18,7 +18,8 @@ export function describeStop(g) {
   if (s.kind === 'city') return pickd([`A city that lives on ${good[0]}. People step around your oxen without looking up.`, `There are nine bakers and one wheelwright here, and the wheelwright is at lunch.`]);
   if (s.kind === 'town') return pickd([`A market town. Today’s market is ${good[0]}, and so was yesterday’s.`, `The whole town came out to look at the wagon, then went back in, satisfied.`, `The inn is called The Last Good Bed. There are two beds.`]);
   if (s.kind === 'village') return pickd([`Eleven houses and a dog that belongs to all of them.`, `The village deals in ${good[0]}, when somebody comes. Nobody comes.`, `An old man is sitting outside the only shop. He is the shop.`]);
-  if (s.kind === 'post') return { ferry: 'A landing, a rope and a flat boat with a lot of patches. The ferryman watches you work out that there’s no bridge.', pass: 'A stone hut with a stove, a long way up. The wind has a room here all year round.', wells: 'Three holes in the ground with water at the bottom, and somebody charging for the bucket.', woods: 'Tents, stumps and the sound of axes. Everyone here is missing at least one fingertip and will show you where.', plains: 'One building with a flag on it, and grass to the edge of the world on every side.', ice: 'A hut that smells of furs and lamp oil. They’re pleased to see you in a way that suggests it’s been a while.', marsh: 'A house on legs. You can hear the frogs from here, and probably from anywhere.' }[s.sub];
+  const before = g.been.filter(k => stops[k].kind === 'post' && stops[k].sub === s.sub).length, turn = (...ways) => ways[(world.seed + before) % ways.length]; // the two that come up most take it in turns
+  if (s.kind === 'post') return { ferry: turn('A landing, a rope and a flat boat with a lot of patches. The ferryman watches you work out that there’s no bridge.', 'A landing, a bell, and a flat boat on the far side. You ring. Somebody over there waves, and sits back down.'), pass: 'A stone hut with a stove, a long way up. The wind has a room here all year round.', wells: 'Three holes in the ground with water at the bottom, and somebody charging for the bucket.', woods: turn('Tents, stumps and the sound of axes. Everyone here is missing at least one fingertip and will show you where.', 'A cook tent, a saw pit and smoke. They’ve cut down every tree you can see, and they know about some others.'), plains: 'One building with a flag on it, and grass to the edge of the world on every side.', ice: 'A hut that smells of furs and lamp oil. They’re pleased to see you in a way that suggests it’s been a while.', marsh: 'A house on legs. You can hear the frogs from here, and probably from anywhere.' }[s.sub];
   return { ruin: `Whoever built this meant it to last, and it has, longer than whoever they were.`, tower: 'It stands by itself and looks a long way in every direction. The door’s open.', temple: 'Steps, a great many of them, and somebody sweeping the top one.', cave: 'A cold breath comes out of the hill, and then it goes back in.', battle: 'Flags, mostly rags now. The grass is very green.', monument: 'It has a name on it. The name’s worn away, and people have been adding their own.' }[s.sub];
 }
 
@@ -33,7 +34,7 @@ export function talk(g) {
     if (deepest && deepest.depth > 2.1) { const k = rivers.findIndex(r => r.name === deepest.name && r.at === deepest.at); if (k < 0) rivers.push(deepest); else if (rivers[k].depth < deepest.depth) rivers[k] = deepest; }
     if (l.top > 900) { let m = -1; const cell = l.cells[l.at.indexOf(l.topAt)], now = g.doy + g.day; for (let d = 0; d < 200; d += 5) if (usual(cell, (now + d) % 365) < 0) { m = d; break; } facts.push([4, `“The way to ${to} climbs to ${fmtInt(Math.round(l.top * FT / 100) * 100)} feet. ${m < 0 ? 'It’s open now, and it’ll stay open a good while.' : m < 20 ? 'There’s snow up there already.' : `You want to be over it before ${dateOf(g, g.day + m).month}. After that it’s snow.`}”`]); }
     const dry = (l.land[B.DESERT] || 0) * 6.2; if (dry > 25) facts.push([3.5, `“There’s ${Math.round(dry / 5) * 5} miles of desert before ${to}. Fill everything that holds water. Fill the hats.”`]);
-    const dark = ['JUNGLE', 'TRAIN', 'MARSH'].reduce((t, b) => t + (l.land[B[b]] || 0), 0) * 6.2; if (dark > 40) facts.push([2.5, `“${to}’s ${Math.round(l.miles)} miles, and most of it’s trees and wet. You’ll wish it was farther and drier.”`]);
+    const dark = ['JUNGLE', 'TRAIN', 'MARSH'].reduce((t, b) => t + (l.land[B[b]] || 0), 0) * 6.2; if (dark > 40) facts.push([2.5, [`“${to}’s ${Math.round(l.miles)} miles, and most of it’s trees and wet. You’ll wish it was farther and drier.”`, `“It’s ${Math.round(l.miles)} miles to ${to}, most of it trees and wet. Something grew on my hat.”`]]);
     for (const b of l.borders) facts.push([2, `“You’ll cross into ${ofRealm(D.realms[b.realm])} on the way to ${to}. They charge for it. Be polite about the hat.”`]);
     if (stops[l.to].kind === 'landmark') facts.push([1.6, `“${to}? There’s nothing to buy there. Go and look anyway.”`]);
   });
@@ -44,10 +45,10 @@ export function talk(g) {
   }
   if (ways.length > 1 && g.been.length % 3 === 1) { const q = ways.slice().sort((a, b) => a.days - b.days)[0]; facts.push([2.4, `“Quickest is ${stops[q.to].name}, if quick’s what you want. People who come through here always say it is.”`]); }
   facts.sort((a, b) => b[0] - a[0]);
-  const heard = g.heard || (g.heard = []), fresh = t => !heard.includes(t);
-  const out = facts.map(f => f[1]).slice(0, 2), rest = IDLE.map((t, k) => [hash3(k, seed, 9), t]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
-  while (out.length < 3) { const t = rest.find(t => fresh(t) && !out.includes(t)) || rest.find(t => !out.includes(t)); out.push(t); }
-  for (const t of out) if (IDLE.includes(t) && fresh(t)) heard.push(t);
+  const heard = g.heard || (g.heard = []), unheard = t => !heard.includes(t);
+  const out = facts.slice(0, 2).map(f => Array.isArray(f[1]) ? fresh(g, 'wet', f[1]) : f[1]), rest = IDLE.map((t, k) => [hash3(k, seed, 9), t]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  while (out.length < 3) { const t = rest.find(t => unheard(t) && !out.includes(t)) || rest.find(t => !out.includes(t)); out.push(t); }
+  for (const t of out) if (IDLE.includes(t) && unheard(t)) heard.push(t);
   g.said = { at: g.at, day: g.day, t: out.map((t, k) => ({ who: WHO[(seed + k * 5) % WHO.length], t })) };
   return g.said.t;
 }
