@@ -53,6 +53,21 @@ promise('rain raises the rivers', () => {
   }
   const [wet, dry] = [sum.wet / n.wet, sum.dry / n.dry]; assert.ok(n.wet > 20 && n.dry > 20); assert.ok(wet > .05 && dry < 0, `${r.name} changes by ${wet.toFixed(2)} feet on a day of rain, and by ${dry.toFixed(2)} on a dry one`);
 });
+promise('a high river drops about 3 inches on a dry day beside it, to as low as it gets, and rises if it rains', () => {
+  // Two weeks beside a river, begun high after rain or with the melt, a day at a time: waiting, and in a rest that was chosen there.
+  const seen = { dry: 0, wet: 0, low: 0 }; let three = 0, tries = 0;
+  for (let s = 0; s < 60; s++) { const g = under('banker', { doy: s % 2 ? AUGUST : MAY, wet: .9, rs: s * 7919 }), r = G.legOf(g).crossings[0], flow = r.flow; r.flow = 150; Object.assign(g.leg, { gone: r.at, k: r.k }); let dry = 0; const first = depth(g, r);
+    for (let d = 0; d < 14; d++) {
+      Object.assign(g, { food: 1500, rest: null, pend: [{ id: 'river', d: { k: r.k } }], ...everyone() }); const was = G.riverNow(g, r), a = G.answers(g), wait = a.opts.find(o => o.label === 'Wait a day'); if (was.ice) break;
+      assert.match(a.text, was.high ? /deep at the middle, running high\./ : /deep at the middle, about as low as it gets\./); assert.match(wait.hint, was.high ? /^Drops about 3 inches if it’s dry, rises if it rains$/ : /^It won’t drop much more, and rises if it rains$/);
+      if (d % 3) G.answer(g, a.opts.indexOf(wait)); else { G.makeCamp(g, 1); G.tick(g); } const now = G.riverNow(g, r), fell = was.depth - now.depth; if (now.ice) break;
+      const at = `${was.depth.toFixed(2)} feet and ${now.depth.toFixed(2)} after a day of ${g.sky.kind}, usually ${now.usual.toFixed(2)}`;
+      if (['rain', 'storm'].includes(g.sky.kind)) { seen.wet++; dry = -99; assert.ok(fell < .001, at); } else if (['clear', 'cloud', 'fog', 'dust'].includes(g.sky.kind)) { seen.dry++; if (was.high) assert.ok(Math.abs(fell - Math.min(.25, was.depth - now.usual)) < .02 || (now.full < was.depth - .25 && fell > .25), at); else { seen.low++; assert.ok(fell > -.001 && fell < .2, at); } if (++dry === 3) { tries++; three += first - now.depth; } }
+      if (!G.answers(g).title.match(/ill|hurt/) && d % 3) assert.match(G.answers(g).text, now.high ? /running high\.$/ : /about as low as it gets\.$/);
+    } r.flow = flow; }
+  assert.ok(seen.dry > 100 && seen.wet > 100 && seen.low > 40 && tries > 10, JSON.stringify([seen, tries])); assert.ok(Math.abs(three / tries - .75) < .06, `three dry days took ${(three / tries).toFixed(2)} feet off it`);
+  { const g = under('banker', { wet: .9 }), r = G.legOf(g).crossings[0], was = depth(g, r); g.sky.kind = 'clear'; assert.equal(depth(party('banker', { wet: .9 }), r), was, 'a river nobody has waited at has dropped'); }
+});
 promise('a long frost freezes the rivers', () => {
   const at = stops.reduce((a, b) => D.temp[T.stopCell(a)] < D.temp[T.stopCell(b)] ? a : b), frozen = (doy, days) => { const g = party('banker', { at, doy }); for (let k = 0; k < days; k++) { Object.assign(g, { food: 1500, pend: [], ...everyone() }); G.tick(g, { rest: true }); } return rivers.filter(r => G.riverNow(g, r).ice).length; };
   assert.equal(frozen(JANUARY, 1), 0, 'one cold day froze them'); assert.equal(frozen(JANUARY, 30), rivers.length, 'thirty days of January in the mountains left some of them running'); assert.equal(frozen(AUGUST, 30), 0, 'they froze in August');

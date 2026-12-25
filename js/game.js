@@ -101,8 +101,9 @@ export function tick(g, { rest = !!g.rest } = {}) {
   aDay(g, rest); if (g.rest && (--g.rest.left <= 0 || g.over)) breakCamp(g);
 }
 function aDay(g, rest) {
+  const bank = waitingAt(g), was = bank && riverNow(g, bank).depth;
   g.day++;
-  weather(g);
+  weather(g); if (bank) drop(g, bank, was);
   const still = rest || g.halt > 0 || !g.leg; if (g.halt > 0 && !rest) g.halt--;
   let moved = 0;
   if (!still) moved = roll(g);
@@ -293,11 +294,17 @@ export function tally(was, g, text = '') {
 }
 
 // ------------------------------------------------------------------ rivers
+// Rain and spring melt bring a river up. On every dry day at its bank it goes down by DROP, as far as its usual depth and no
+// further, and what it has gone down by is in g.leg.fell. It is `high` while there is that much to wait for.
+const DROP = .25;
 export function riverNow(g, r) {
   const c = r.cell, mean = D.temp[c], doy = (g.doy + g.day) % 365, melt = mean < 10 && doy > 80 && doy < 175 ? 1.28 : 1;
-  const depth = (1.45 + 1.0 * Math.log2(r.flow / 24)) * melt * (.78 + g.wet * .55) * ((g.leg && g.leg.shoal && g.leg.shoal[r.k]) || 1);
-  return { name: r.name, depth: Math.max(.6, depth), width: Math.round(55 * Math.sqrt(r.flow / 24) * (.9 + g.wet * .3) / 5) * 5, ice: g.cold > 6 && r.flow < 700, flow: r.flow };
+  const size = (1.45 + 1.0 * Math.log2(r.flow / 24)) * ((g.leg && g.leg.shoal && g.leg.shoal[r.k]) || 1), full = size * melt * (.78 + g.wet * .55), usual = size * (.78 + .35 * .55);
+  const depth = Math.max(.6, Math.min(full, Math.max(usual, full - ((g.leg && g.leg.fell && g.leg.fell[r.k]) || 0))));
+  return { name: r.name, depth, full, usual, high: depth - usual > .15, width: Math.round(55 * Math.sqrt(r.flow / 24) * (.9 + g.wet * .3) / 5) * 5, ice: g.cold > 6 && r.flow < 700, flow: r.flow };
 }
+const waitingAt = g => g.leg && legOf(g).crossings.find(r => !g.leg.over.includes(r.k) && r.at - .01 <= g.leg.gone), DRY = ['clear', 'cloud', 'fog', 'dust'];
+function drop(g, r, was) { if (!DRY.includes(g.sky.kind)) return; const fell = g.leg.fell || (g.leg.fell = {}), { full, usual } = riverNow(g, r); fell[r.k] = Math.max(0, Math.min(full - usual, Math.max(fell[r.k] || 0, full - was + DROP))); }
 // How deep that is for a wagon: 0, it can drive through, 1, over the axles, 2, too deep, and somebody can drown from here on
 // (see wreck), 3, much too deep, or 4, over the wagon. It goes by the depth as it is shown, so one number is one answer.
 export const howDeep = depth => [2.6, 3.2, 4.5, 6].filter(ft => +depth.toFixed(1) >= ft).length;
