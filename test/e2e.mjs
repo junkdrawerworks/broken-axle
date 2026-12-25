@@ -806,10 +806,13 @@ p = await another();
 await onTheTrail(p);
 const second = await p.context().newPage(), stillMine = () => keptBy(p, 'save').then(s => JSON.parse(s));
 const deaf = q => q.addInitScript(() => addEventListener('storage', e => e.stopImmediatePropagation(), true));
+// What one window keeps reaches the other a moment later. Nobody is quicker than that from one window to the next, but a
+// test can be, and then the older window rightly thinks that it's the newer.
+const reached = async (q, from) => { const s = await keptBy(from, 'save'); await q.waitForFunction(([k, s]) => (localStorage[k] ?? null) === s, [KEPT.save, s]); };
 await deaf(second);
 await second.goto(base); await goOn(second);
 await p.evaluate(() => { Object.assign(axle.g, { day: 80 }); axle.save(); });
-await roll(second);
+await reached(second, p); await roll(second);
 await second.waitForSelector('text=went on in another window');
 assert.match(await onScreen(second), /It has reached June 20 there/);
 assert.equal((await stillMine()).day, 80, 'an older window wrote over the crossing');
@@ -822,11 +825,11 @@ await press('Go on from June 21', p);
 await p.waitForFunction(() => axle.g?.day === 81);
 // Nor does it bring back a crossing that has ended, or put it in the record book.
 await p.evaluate(() => { const g = axle.g; g.leg = null; g.at = axle.T.trail.end; axle.G.end(g, true); axle.place(); });
-await second.evaluate(() => { const g = axle.g; g.leg = null; g.at = axle.T.trail.end; axle.G.end(g, true); axle.save(); });
+await reached(second, p); await second.evaluate(() => { const g = axle.g; g.leg = null; g.at = axle.T.trail.end; axle.G.end(g, true); axle.save(); });
 await second.waitForSelector('text=it has ended there');
 assert.equal(await rows(p), 1, 'two windows put one crossing in the record book twice');
 await press('Title page', p);
-await second.reload();
+await reached(second, p); await second.reload();
 await press('Set out across', second);
 await second.evaluate(() => axle.title());
 assert.equal(await second.locator('#panel button', { hasText: /Go on from|See how/ }).count(), 0, 'a crossing that was left came back');
