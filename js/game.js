@@ -481,7 +481,8 @@ export function met(g) {
   return `${wagonOf(by)} ${n > 0 ? `came through here on ${date}, ${days(n)} ahead of you.` : n ? `won’t get here until ${date}. You’re ${days(-n)} ahead.` : 'came through here today too. You’re even.'}`;
 }
 // Their way on the map of the country it is in, or nothing if it can't be drawn. What a link says of it may not be so.
-export const theirWay = sent => { const path = sent && sent.way && retrace(sent.way.map(([k]) => k), sent.on); return path && (path[path.length - 1] === stopCell(trail.end)) === (sent.how[1] > 0) ? path : null; };
+// Somebody who arrived made the last stop. Somebody who was lost never did, though they may have been in sight of it.
+export const theirWay = sent => { const made = sent && sent.way && sent.way.map(([k]) => k), path = made && retrace(made, sent.on); return path && (made[made.length - 1] === trail.end) === (sent.how[1] > 0) ? path : null; };
 // What a link says of your own: only when it can be drawn again from that to the cell, since a wrong line is worse than none.
 export function ownWay(g) {
   const on = g.leg ? [g.leg.to, g.leg.k] : undefined, path = retrace(g.reached.map(([k]) => k), on);

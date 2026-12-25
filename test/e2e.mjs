@@ -412,6 +412,7 @@ p = await another(); await begin(p, 286401, 'farmer'); await outfit(p);
 await p.evaluate(() => { const { g, G, T } = axle; for (const to of ['Redwick', 'Marford']) { const l = G.waysOn(g.at, g.been).find(l => T.stops[l.to].name === to); g.path.push(...l.cells.slice(1)); g.odo += l.miles; g.been.push(g.at); g.at = l.to; } G.setOut(g, G.waysOn(g.at, g.been)[0].to); axle.place(); });
 assert.equal(await p.textContent('#panel .west'), '139 of 1,916 miles west'); assert.ok(Math.abs(parseFloat(await p.evaluate(() => document.querySelector('#panel .way i').style.width)) - 7.25) < .1, 'the bar is not as full as the count');
 await p.evaluate(() => { const { g, G } = axle; g.party.forEach(q => G.die(g, q, 'cholera')); g.graves.forEach(q => { q.done = 1; }); g.pend = []; G.end(g, false); axle.ending(); }); assert.match(await onScreen(p), /The wagon stands 139 miles west of Fernholt, 1,777 short of /);
+await p.evaluate(() => { const { g, T } = axle; g.path.push(T.stopCell(T.trail.end)); axle.ending(); }); assert.match(await onScreen(p), /The wagon stands 1,916 miles west of Fernholt, just short of /);
 await p.context().close();
 // A way says how far there is still to go after it, and on getting there the map and the trail say the same, all the way to the sea.
 p = await another({}, { viewport: { width: 360, height: 640 } }); await begin(p, 286401, 'banker'); await outfit(p);

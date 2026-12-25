@@ -348,5 +348,9 @@ const warned = (id, o, what, n, name) => !COST[what] || (n < 0) === ['days', 'il
     // Where they both came through, it says when: by the date, whenever each of them left.
     for (const [k, d] of way.slice(0, 2)) for (const [off, says] of [[6, `came through here on ${G.dateOf({ doy: 90 }, d).text}, six days ahead of you.`], [1, `came through here on ${G.dateOf({ doy: 90 }, d).text}, a day ahead of you.`], [0, 'came through here today too. You’re even.'], [-12, `won’t get here until ${G.dateOf({ doy: 90 }, d).text}. You’re 12 days ahead.`]]) { met++; assert.equal(G.met({ sent, at: k, doy: 60, day: d + 30 + off }), `Moss’s wagon ${says}`); }
     assert.equal(G.met({ sent, at: T.trail.start, doy: 90, day: 0 }), ''); assert.equal(G.met({ sent: { ...sent, way: null }, at: way[0]?.[0], doy: 90, day: 9 }), ''); assert.equal(G.met({ sent: null, at: 1 }), ''); }
-  assert.ok(there > 8 && lost > 4 && met > 100, `${there} arrived, ${lost} lost, ${met} met`); }
+  assert.ok(there > 8 && lost > 4 && met > 100, `${there} arrived, ${lost} lost, ${met} met`);
+  // A wagon whose last people died on the day it came to the sea was lost, on the last cell of the way there. That is a way like any other.
+  const g = G.packUsual(G.newGame({ ...T.findTrail(77, 'inland'), names, job: 'banker' })); for (let l; ;) { l = G.waysOn(g.at, g.been)[0]; G.setOut(g, l.to); g.path.push(...l.cells.slice(1)); if (l.to === T.trail.end) { g.leg.k = l.cells.length - 1; g.leg.gone = l.miles; break; } g.reached.push([l.to, 9]); g.been.push(g.at); g.at = l.to; g.leg = null; }
+  g.day = 10; g.party.forEach(q => G.die(g, q, 'cholera')); G.end(g, false); const { way, on } = G.ownWay(g), sent = { by: 'Moss', how: [0, 0, 10], out: 90, way, on };
+  assert.deepEqual(G.theirWay(sent), g.path, 'a wagon lost in sight of the sea can’t be raced'); assert.ok(!G.theirWay({ ...sent, how: [900, 3, 10] })); }
 console.log(`rules: ${crossings} crossings, ${arrived.sensible} of 40 careful ones arrived and ${arrived.careless} of 40 careless ones; ${answered} answers say what they changed`);

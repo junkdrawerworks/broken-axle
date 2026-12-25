@@ -469,7 +469,7 @@ function enter() {
   keep(BOOK, [...book(), { ...row, score: g.over.score.total, to: T.stops[T.trail.end].name, alive: G.alive(g).length }].sort((x, y) => y.score - x.score).slice(0, 40));
 }
 function ending() {
-  pause(); mode = 'end'; chrome(); save(); const o = g.over, start = T.stops[T.trail.start].name, to = T.stops[T.trail.end].name, a = G.alive(g), west = Math.round(G.west(g));
+  pause(); mode = 'end'; chrome(); save(); const o = g.over, start = T.stops[T.trail.start].name, to = T.stops[T.trail.end].name, a = G.alive(g), west = Math.round(G.west(g)), short = T.trail.miles - west;
   if (o.there) sfx.arrive();
   // What a link carries: the country, the luck, the boards you left, your first traveler's name, how it went, the day you left,
   // and the stops you made with the day you reached each. How it works says so.
@@ -480,7 +480,7 @@ function ending() {
   const more = [h('div.opts.two', {}, send, btn('Cross this country again', () => { leave(); setup(same); }, { hint: boardsAt(g.seed + g.shape).some(m => !m.sent) ? 'Your graves are still there' : '' }), h('div.pair', {}, btn('Read the journal', () => journalSheet(start, to)), btn('See the map', mapSheet)), btn('Title page', () => { leave(); title(); })), h('p.dim.small', { style: 'margin-top:12px' }, `${G.trailName(g)}.`),
     acts(h('div.row', {}, btn('Make a poster', () => posterSheet(start, to)), btn('Set out again', () => { leave(); setup({}); }, { go: 1 })))];
   const cost = G.cost(g) && h('p', {}, G.cost(g));
-  if (!o.there) return show(h('h2', {}, 'Nobody got there'), h('p', {}, `The wagon stands ${plural(west, 'mile')} west of ${start}, ${fmtInt(T.trail.miles - west)} short of ${to}. Grass is coming up through the floor. Somebody will find it, and look inside.`), g.sent && h('p', {}, against(g.sent)), g.graves.map(q => h('p', {}, h('b', {}, q.n), `, ${G.dateOf(g, q.day).text}, ${G.fate(q.cause)}.`, q.e ? h('i', {}, ` “${q.e}”`) : '')), cost, more);
+  if (!o.there) return show(h('h2', {}, 'Nobody got there'), h('p', {}, `The wagon stands ${plural(west, 'mile')} west of ${start}, ${short ? fmtInt(short) : 'just'} short of ${to}. Grass is coming up through the floor. Somebody will find it, and look inside.`), g.sent && h('p', {}, against(g.sent)), g.graves.map(q => h('p', {}, h('b', {}, q.n), `, ${G.dateOf(g, q.day).text}, ${G.fate(q.cause)}.`, q.e ? h('i', {}, ` “${q.e}”`) : '')), cost, more);
   const s = o.score; show(h('h2', {}, `${to}, at last`), h('p.score', {}, h('span.big', {}, `Score ${fmtInt(s.total)}`), ' ', h('span.dim', {}, placing(s.total)), ' ', g.sent && h('span', {}, against(g.sent))), h('p', {}, `You reached the western sea on ${o.date}, after ${G.list([plural(g.day, 'day'), plural(Math.round(g.odo), 'mile'), g.stats.rivers && plural(g.stats.rivers, 'river')].filter(Boolean))}. It looks a good deal like the other one.`), G.became(g).map(([name, then]) => h('p', {}, h('b', {}, name), then)), g.graves.length ? h('p', {}, `Left beside the trail: ${G.list(g.graves.map(q => q.n))}.`) : '', cost,
     h('table', { style: 'margin-top:14px' }, s.rows.map(r => h('tr', {}, h('td', {}, `${fmtInt(r[0])} ${r[1]}`), h('td', {}, fmtInt(r[2])))), h('tr', {}, h('td', {}, `For a ${G.TRADES[g.job].label.toLowerCase()}`), h('td', {}, `× ${s.times}`)), h('tr.total', {}, h('td', {}, 'Score'), h('td', {}, fmtInt(s.total)))), more);
 }
